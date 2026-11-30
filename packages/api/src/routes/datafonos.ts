@@ -461,8 +461,14 @@ router.post('/admin/empresas/:titularId/sincronizar', authenticate, requireAdmin
   try {
     res.json({ ok: true, resumen: await sincronizarEmpresa(req.params.titularId, { desdeMs: desde }) });
   } catch (err: any) {
-    const mensaje = err instanceof KushkiError ? descripcionDeError(err) : 'No se pudo sincronizar con Kushki';
-    logger.warn('Sincronización manual de ventas de datáfono fallida', { err: err.message, status: err.status });
+    let mensaje = err instanceof KushkiError ? descripcionDeError(err) : 'No se pudo sincronizar con Kushki';
+    if (err instanceof KushkiError && (err.status === 401 || err.status === 403)) {
+      // Kushki rechazó la llave: se dice en claro y se muestra lo que Kushki contestó (sin llaves), para saber qué revisar
+      const cuerpo = typeof err.respuesta === 'string' ? err.respuesta : err.respuesta ? JSON.stringify(err.respuesta) : '';
+      const generico = /^Request failed with status code/.test(err.message);
+      mensaje = `${mensaje} · Kushki rechazó la llave privada de esta cuenta (${err.status})${generico && cuerpo ? ` · respuesta de Kushki: ${cuerpo.slice(0, 200)}` : ''}. Revisa en la consola de Kushki que la llave del Branch de datáfonos siga vigente y vuelve a guardarla con "Asignar".`;
+    }
+    logger.warn('Sincronización manual de ventas de datáfono fallida', { err: err.message, status: err.status, respuesta: err instanceof KushkiError ? err.respuesta : undefined });
     res.status(502).json({ ok: false, mensaje });
   }
 });
