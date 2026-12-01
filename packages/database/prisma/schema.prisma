@@ -227,6 +227,7 @@ model Withdrawal {
   payoutTicket    String?   @map("payout_ticket") // ticketNumber de la dispersión en Kushki
   payoutReference String?   @map("payout_reference") // transactionReference de la dispersión
   payoutRespuestas Json?    @map("payout_respuestas") // todas las respuestas de Kushki (exigido por la certificación)
+  payoutComercioId String?  @map("payout_comercio_id") // Branch con cuyas llaves se envió (null = comercio de TrendPay)
   aprobadoPor     String?   @map("aprobado_por")
   aprobadoAt      DateTime? @map("aprobado_at")
   createdAt       DateTime  @default(now()) @map("created_at")
@@ -405,6 +406,8 @@ model ComercioKushki {
   privateMerchantIdCif String   @map("private_merchant_id_cifrado")
   ambiente             String   @default("produccion") // produccion | pruebas
   activo               Boolean  @default(true)
+  // Retiros por ACH/Bre-B con las llaves de ESTE Branch (sale del saldo de dispersión del cliente en Kushki). Apagado = los retiros del cliente se transfieren a mano.
+  dispersionActiva     Boolean  @default(false) @map("dispersion_activa")
   createdAt            DateTime @default(now()) @map("created_at")
   updatedAt            DateTime @updatedAt @map("updated_at")
 

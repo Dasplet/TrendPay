@@ -346,22 +346,25 @@ const FRAGMENTOS_BANCO: Array<[string, string]> = [
 
 const normalizar = (s: string) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().trim();
 
-let cacheBancos: { lista: BancoKushki[]; hasta: number } | null = null;
+// La lista de bancos es por ambiente (y por comercio): se guarda aparte para cada llave pública
+const cacheBancos = new Map<string, { lista: BancoKushki[]; hasta: number }>();
 
-async function listarBancosDispersion(): Promise<BancoKushki[]> {
-  if (cacheBancos && cacheBancos.hasta > Date.now()) return cacheBancos.lista;
-  const { data } = await axios.get<BancoKushki[]>(`${BASE_URL}/payouts/transfer/v1/bankList`, {
-    headers: { 'Public-Merchant-Id': PUBLIC_MERCHANT_ID },
+async function listarBancosDispersion(cred: CredencialesKushki): Promise<BancoKushki[]> {
+  const clave = `${cred.baseUrl}|${cred.publicId}`;
+  const guardada = cacheBancos.get(clave);
+  if (guardada && guardada.hasta > Date.now()) return guardada.lista;
+  const { data } = await axios.get<BancoKushki[]>(`${cred.baseUrl}/payouts/transfer/v1/bankList`, {
+    headers: { 'Public-Merchant-Id': cred.publicId },
   });
-  cacheBancos = { lista: data, hasta: Date.now() + 6 * 3_600_000 };
+  cacheBancos.set(clave, { lista: data, hasta: Date.now() + 6 * 3_600_000 });
   return data;
 }
 
-export async function codigoBancoKushki(bancoNombre: string): Promise<string | null> {
+export async function codigoBancoKushki(bancoNombre: string, cred: CredencialesKushki = credencialesGlobales()): Promise<string | null> {
   const nombre = normalizar(bancoNombre);
   const fragmento = FRAGMENTOS_BANCO.find(([clave]) => nombre.includes(clave))?.[1];
   if (!fragmento) return null;
-  const lista = await listarBancosDispersion();
+  const lista = await listarBancosDispersion(cred);
   return lista.find((b) => normalizar(b.name).includes(fragmento))?.code ?? null;
 }
 
@@ -401,10 +404,11 @@ export function webhooksDeInit(): { webhooks?: { events: string[]; urls: string[
   return { webhooks: [{ events: EVENTOS_WEBHOOK_DISPERSION, urls: [url] }] };
 }
 
-export async function iniciarDispersion(datos: DatosDispersion): Promise<KushkiPayoutResult> {
+// `cred`: con qué llaves se envía. Por defecto las de TrendPay; los retiros de un cliente con Branch propio usan las de su Branch.
+export async function iniciarDispersion(datos: DatosDispersion, cred: CredencialesKushki = credencialesGlobales()): Promise<KushkiPayoutResult> {
   let bankId: string | null;
   try {
-    bankId = await codigoBancoKushki(datos.bancoNombre);
+    bankId = await codigoBancoKushki(datos.bancoNombre, cred);
   } catch (err: any) {
     throw errorDeKushki(err, 'bankList');
   }
@@ -416,7 +420,7 @@ export async function iniciarDispersion(datos: DatosDispersion): Promise<KushkiP
   let tk: any;
   try {
     ({ data: tk } = await axios.post(
-      `${BASE_URL}/payouts/transfer/v1/tokens`,
+      `${cred.baseUrl}/payouts/transfer/v1/tokens`,
       {
         documentType: 'CC',
         documentNumber: datos.cedulaTitular,
@@ -426,7 +430,7 @@ export async function iniciarDispersion(datos: DatosDispersion): Promise<KushkiP
         totalAmount: datos.monto,
         currency: 'COP',
       },
-      { headers: { 'Public-Merchant-Id': PUBLIC_MERCHANT_ID, 'Content-Type': 'application/json' } }
+      { headers: { 'Public-Merchant-Id': cred.publicId, 'Content-Type': 'application/json' } }
     ));
   } catch (err: any) {
     throw errorDeKushki(err, 'tokens');
@@ -434,9 +438,9 @@ export async function iniciarDispersion(datos: DatosDispersion): Promise<KushkiP
 
   try {
     const { data } = await axios.post(
-      `${BASE_URL}/payouts/transfer/v1/init`,
+      `${cred.baseUrl}/payouts/transfer/v1/init`,
       { token: tk.token, amount: { subtotalIva: 0, subtotalIva0: datos.monto, iva: 0 }, ...webhooksDeInit() },
-      { headers: { 'Private-Merchant-Id': PRIVATE_MERCHANT_ID, 'Content-Type': 'application/json' } }
+      { headers: { 'Private-Merchant-Id': cred.privateId, 'Content-Type': 'application/json' } }
     );
     return {
       ticketNumber: data.ticketNumber,
@@ -460,10 +464,10 @@ export interface KushkiPayoutDetalle {
   respuesta?: unknown;
 }
 
-export async function getPayoutDetalle(ticketNumber: string): Promise<KushkiPayoutDetalle> {
+export async function getPayoutDetalle(ticketNumber: string, cred: CredencialesKushki = credencialesGlobales()): Promise<KushkiPayoutDetalle> {
   try {
-    const { data } = await axios.get(`${BASE_URL}/payouts/transfer/v1/transaction/${ticketNumber}`, {
-      headers: { 'Private-Merchant-Id': PRIVATE_MERCHANT_ID },
+    const { data } = await axios.get(`${cred.baseUrl}/payouts/transfer/v1/transaction/${ticketNumber}`, {
+      headers: { 'Private-Merchant-Id': cred.privateId },
     });
     const raw = String(data.transactionStatus || data.status || '').toUpperCase();
     let estado: KushkiTransferState = 'pendiente';

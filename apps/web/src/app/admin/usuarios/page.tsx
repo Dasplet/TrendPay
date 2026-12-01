@@ -16,7 +16,7 @@ interface Sede {
 interface Cuenta extends Omit<Sede, 'puedeRecargar'> {
   saldo: number;
   subcuentas: Sede[];
-  comercio: { activo: boolean; ambiente: string; publicTermina: string; actualizado: string } | null;
+  comercio: { activo: boolean; dispersionActiva: boolean; ambiente: string; publicTermina: string; actualizado: string } | null;
 }
 
 const LIMITE = 50;
@@ -158,6 +158,12 @@ export default function UsuariosPage() {
     onError: (err: any) => toast.error(err.response?.data?.mensaje || 'No se pudo consultar a Kushki'),
   });
 
+  const dispersionBranch = useMutation({
+    mutationFn: ({ c, activa }: { c: Cuenta; activa: boolean }) => adminApi.kushkiDispersionComercio(c.userId, activa),
+    onSuccess: (_r, { c, activa }) => { toast.success(activa ? `${c.nombre}: los retiros se enviarán por Kushki con sus llaves` : `${c.nombre}: los retiros vuelven a ser a mano`); refrescar(); },
+    onError: (err: any) => toast.error(err.response?.data?.mensaje || 'No se pudo cambiar'),
+  });
+
   const quitarBranch = useMutation({
     mutationFn: (c: Cuenta) => adminApi.kushkiQuitarComercio(c.userId),
     onSuccess: () => { toast.success('Branch quitado'); refrescar(); },
@@ -226,6 +232,7 @@ export default function UsuariosPage() {
             ? <Etiqueta color={c.comercio.activo ? 'verde' : 'amarillo'}>{c.comercio.activo ? 'Branch activo' : 'Desactivado'}</Etiqueta>
             : <Etiqueta color="gris">Sin Branch</Etiqueta>}
           {v !== undefined && <Etiqueta color={v ? 'verde' : 'amarillo'}>{v ? 'Bre-B activo' : 'Sin Bre-B'}</Etiqueta>}
+          {c.comercio && <Etiqueta color={c.comercio.dispersionActiva ? 'verde' : 'gris'}>{c.comercio.dispersionActiva ? 'Retiros por Kushki' : 'Retiros a mano'}</Etiqueta>}
         </div>
         {c.comercio && (
           <span style={{ fontSize: 10, fontFamily: 'monospace', color: 'rgba(var(--adm-fg-rgb),.45)' }}>
@@ -238,6 +245,17 @@ export default function UsuariosPage() {
             <>
               <Btn variant="ghost" disabled={verificarBranch.isPending} onClick={() => verificarBranch.mutate(c)} style={{ padding: '4px 10px' }}
                 title="Pregunta a Kushki qué métodos tiene activos este Branch">Verificar</Btn>
+              <Btn variant="ghost" disabled={dispersionBranch.isPending} style={{ padding: '4px 10px' }}
+                title="Encendido: los retiros de este cliente se envían por Kushki y salen de SU saldo de dispersión. Apagado: se transfieren a mano."
+                onClick={() => {
+                  const activar = !c.comercio!.dispersionActiva;
+                  const aviso = activar
+                    ? `¿Enviar los retiros de ${c.nombre} por Kushki con las llaves de su Branch?
+
+El dinero saldrá del saldo de dispersión de ${c.nombre} en Kushki (ambiente ${c.comercio!.ambiente}). Si no tiene saldo, Kushki rechaza el envío.`
+                    : `¿Volver a transferir a mano los retiros de ${c.nombre}?`;
+                  if (window.confirm(aviso)) dispersionBranch.mutate({ c, activa: activar });
+                }}>{c.comercio.dispersionActiva ? 'Apagar retiros' : 'Activar retiros'}</Btn>
               <Btn variant="danger" disabled={quitarBranch.isPending} style={{ padding: '4px 10px' }}
                 onClick={() => { if (window.confirm(`¿Quitar el Branch de ${c.nombre}? Sus clientes dejarán de ver Bre-B.`)) quitarBranch.mutate(c); }}>Quitar</Btn>
             </>

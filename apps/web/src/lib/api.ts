@@ -208,6 +208,7 @@ export const adminApi = {
     api.put(`/admin/kushki/comercios/${userId}`, data),
   kushkiVerificarComercio: (userId: string) => api.post(`/admin/kushki/comercios/${userId}/verificar`),
   kushkiQuitarComercio: (userId: string) => api.delete(`/admin/kushki/comercios/${userId}`),
+  kushkiDispersionComercio: (userId: string, activa: boolean) => api.put(`/admin/kushki/comercios/${userId}/dispersion`, { activa }),
   kushkiConfigTransferencias: () => api.get('/admin/kushki/config-transferencias'),
   kushkiProbarTokenBreB: (monto?: number) => api.post('/admin/kushki/bre-b/probar-token', monto ? { monto } : {}),
   kushkiLimpiarWebhooks: () => api.delete('/admin/kushki/webhooks'),

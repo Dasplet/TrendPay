@@ -4,6 +4,7 @@ import app, { prisma } from '../index';
 import { limpiarBaseDeDatos, crearUsuarioDePrueba, tokenPara } from '../tests/testUtils';
 import { dispersionHabilitada, iniciarDispersion, getPayoutDetalle, KushkiError } from '../utils/kushki';
 import { conciliarRetirosEnProceso } from '../utils/retiros';
+import { encrypt } from '../utils/security';
 
 jest.mock('../utils/kushki', () => ({
   ...jest.requireActual('../utils/kushki'),
@@ -282,6 +283,56 @@ describe('Withdrawals API', () => {
 
       const comoUsuario = await request(app).get(`/api/withdrawals/${withdrawal.id}/kushki`).set('Authorization', `Bearer ${tokenPara(user)}`);
       expect(comoUsuario.status).toBe(403);
+    });
+
+    describe('con el Branch propio del cliente', () => {
+      const crearBranch = (userId: string, dispersionActiva: boolean) =>
+        prisma.comercioKushki.create({ data: { userId, publicMerchantId: 'PUBLICAKEY1234567890ab', privateMerchantIdCif: encrypt('PRIVADAKEY1234567890cd'), ambiente: 'produccion', activo: true, dispersionActiva } });
+      const pendientes = (admin: any) => request(app).get('/api/withdrawals/pending').set('Authorization', `Bearer ${tokenPara(admin)}`);
+
+      it('con dispersión encendida se envía con las llaves de su Branch, y el estado se consulta con esas mismas', async () => {
+        const { user, admin, withdrawal } = await retiroPendiente();
+        const branch = await crearBranch(user.id, true);
+
+        expect((await pendientes(admin)).body.retiros[0]).toMatchObject({ ach: true, via_branch: true });
+        const res = await aprobar(withdrawal.id, admin);
+        expect(res.status).toBe(200);
+        expect(mockIniciar).toHaveBeenCalledWith(expect.objectContaining({ monto: 30000 }), expect.objectContaining({ publicId: 'PUBLICAKEY1234567890ab', privateId: 'PRIVADAKEY1234567890cd' }));
+        expect((await prisma.withdrawal.findUnique({ where: { id: withdrawal.id } }))?.payoutComercioId).toBe(branch.id);
+        expect(mockDetalle).toHaveBeenCalledWith('T-1', expect.objectContaining({ privateId: 'PRIVADAKEY1234567890cd' }));
+      });
+
+      it('con Branch pero la dispersión apagada NO usa el saldo de TrendPay: queda para transferir a mano', async () => {
+        const { user, admin, withdrawal } = await retiroPendiente();
+        await crearBranch(user.id, false);
+
+        expect((await pendientes(admin)).body.retiros[0]).toMatchObject({ ach: false, via_branch: false });
+        const res = await aprobar(withdrawal.id, admin);
+        expect(res.status).toBe(200);
+        expect(mockIniciar).not.toHaveBeenCalled();
+        expect((await prisma.withdrawal.findUnique({ where: { id: withdrawal.id } }))?.status).toBe('procesado');
+      });
+
+      it('el admin enciende o apaga la dispersión del Branch; solo admin y solo si el Branch existe', async () => {
+        const { user, admin } = await retiroPendiente();
+        const poner = (token: any, id: string, activa: boolean) => request(app).put(`/api/admin/kushki/comercios/${id}/dispersion`).set('Authorization', `Bearer ${token}`).send({ activa });
+
+        expect((await poner(tokenPara(admin), user.id, true)).status).toBe(404); // sin Branch
+        const branch = await crearBranch(user.id, false);
+        expect((await poner(tokenPara(user), user.id, true)).status).toBe(403);
+        expect((await poner(tokenPara(admin), user.id, true)).body).toMatchObject({ ok: true, dispersionActiva: true });
+        expect((await prisma.comercioKushki.findUnique({ where: { id: branch.id } }))?.dispersionActiva).toBe(true);
+        expect((await poner(tokenPara(admin), user.id, false)).body.dispersionActiva).toBe(false);
+        expect(await prisma.auditLog.count({ where: { accion: { in: ['ACTIVAR_DISPERSION_COMERCIO', 'DESACTIVAR_DISPERSION_COMERCIO'] } } })).toBe(2);
+      });
+
+      it('no se puede quitar el Branch mientras haya retiros en proceso enviados con sus llaves', async () => {
+        const { user, admin, withdrawal } = await retiroPendiente();
+        await crearBranch(user.id, true);
+        await aprobar(withdrawal.id, admin); // queda en_proceso con ese Branch
+        const res = await request(app).delete(`/api/admin/kushki/comercios/${user.id}`).set('Authorization', `Bearer ${tokenPara(admin)}`);
+        expect(res.status).toBe(409);
+      });
     });
 
     it('el admin ve el historial de respuestas guardadas y un usuario normal no', async () => {

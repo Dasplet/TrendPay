@@ -567,6 +567,7 @@ router.get('/kushki/comercios', authenticate, requireAdmin, async (req: Request,
         subcuentas: subcuentas.map(({ permisoRecargar, ...s }) => ({ ...basico(s), bloqueada: s.bloqueado, puedeRecargar: permisoRecargar })),
         comercio: comercioKushki ? {
           activo: comercioKushki.activo,
+          dispersionActiva: comercioKushki.dispersionActiva,
           ambiente: comercioKushki.ambiente,
           publicTermina: terminaEn(comercioKushki.publicMerchantId),
           actualizado: comercioKushki.updatedAt,
@@ -608,6 +609,21 @@ router.put('/kushki/comercios/:userId', authenticate, requireAdmin, async (req: 
   } catch (e: any) { res.status(500).json({ ok: false, mensaje: e.message }); }
 });
 
+// PUT /api/admin/kushki/comercios/:userId/dispersion  { activa }  → enciende o apaga los retiros con las llaves de este Branch.
+// Encendido: los retiros del cliente se envían por Kushki y salen de SU saldo de dispersión. Apagado: se transfieren a mano.
+router.put('/kushki/comercios/:userId/dispersion', authenticate, requireAdmin, async (req: Request, res: Response) => {
+  const parse = z.object({ activa: z.boolean() }).safeParse(req.body);
+  if (!parse.success) return res.status(400).json({ ok: false, mensaje: 'Indica si la dispersión debe quedar activa o no' });
+  try {
+    const comercio = await prisma.comercioKushki.findUnique({ where: { userId: req.params.userId } });
+    if (!comercio) return res.status(404).json({ ok: false, mensaje: 'Este cliente aún no tiene un Branch configurado' });
+    if (parse.data.activa && !comercio.activo) return res.status(400).json({ ok: false, mensaje: 'El Branch está desactivado: actívalo antes de encender la dispersión' });
+    await prisma.comercioKushki.update({ where: { id: comercio.id }, data: { dispersionActiva: parse.data.activa } });
+    await prisma.auditLog.create({ data: { userId: req.user!.id, accion: parse.data.activa ? 'ACTIVAR_DISPERSION_COMERCIO' : 'DESACTIVAR_DISPERSION_COMERCIO', tabla: 'comercios_kushki', registroId: comercio.id, ip: req.ip, datos: { clienteId: req.params.userId, ambiente: comercio.ambiente } } }).catch(() => {});
+    res.json({ ok: true, dispersionActiva: parse.data.activa });
+  } catch (e: any) { res.status(500).json({ ok: false, mensaje: e.message }); }
+});
+
 // POST /api/admin/kushki/comercios/:userId/verificar  → qué procesadores tiene activos el Branch del cliente
 router.post('/kushki/comercios/:userId/verificar', authenticate, requireAdmin, async (req: Request, res: Response) => {
   try {
@@ -638,6 +654,8 @@ router.delete('/kushki/comercios/:userId', authenticate, requireAdmin, async (re
     if (!comercio) return res.status(404).json({ ok: false, mensaje: 'Este cliente no tiene un Branch configurado' });
     const pendientes = await prisma.kushkiPayment.count({ where: { comercioId: comercio.id, estado: 'pendiente' } });
     if (pendientes > 0) return res.status(409).json({ ok: false, mensaje: `Hay ${pendientes} pago(s) pendientes con este Branch. Desactívalo en lugar de quitarlo, o espera a que se resuelvan` });
+    const retirosEnCurso = await prisma.withdrawal.count({ where: { payoutComercioId: comercio.id, status: 'en_proceso' } });
+    if (retirosEnCurso > 0) return res.status(409).json({ ok: false, mensaje: `Hay ${retirosEnCurso} retiro(s) en proceso enviados con este Branch. Espera a que el banco los confirme` });
     await prisma.comercioKushki.delete({ where: { id: comercio.id } });
     olvidarCacheBreB();
     await prisma.auditLog.create({ data: { userId: req.user!.id, accion: 'QUITAR_COMERCIO_KUSHKI', tabla: 'comercios_kushki', registroId: req.params.userId, ip: req.ip } }).catch(() => {});

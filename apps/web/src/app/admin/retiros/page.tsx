@@ -120,8 +120,8 @@ export default function RetirosPage() {
         <Td style={{ fontSize:11, color:'rgba(var(--adm-fg-rgb),.35)', whiteSpace:'nowrap' }}>{fmtDate(w.created_at)}</Td>
         <Td>
           <div style={{ display:'flex', flexDirection:'column', gap:5 }}>
-            <Btn variant="primary" onClick={() => approveMut.mutate({ id: w.id })} disabled={approveMut.isPending}><Check size={14} /> {ach ? 'Enviar por ACH' : 'Transferido'}</Btn>
-            {ach && <Btn variant="ghost" onClick={() => approveMut.mutate({ id: w.id, manual: true })} disabled={approveMut.isPending}>Ya lo transferí a mano</Btn>}
+            <Btn variant="primary" onClick={() => approveMut.mutate({ id: w.id })} disabled={approveMut.isPending}><Check size={14} /> {w.ach ? (w.via_branch ? 'Enviar por ACH (Branch del cliente)' : 'Enviar por ACH') : 'Transferido'}</Btn>
+            {w.ach && <Btn variant="ghost" onClick={() => approveMut.mutate({ id: w.id, manual: true })} disabled={approveMut.isPending}>Ya lo transferí a mano</Btn>}
             <Btn variant="danger"  onClick={() => { setShowReject(w); setMotivo(''); }}><X size={14} /> Rechazar</Btn>
           </div>
         </Td>
@@ -135,7 +135,7 @@ export default function RetirosPage() {
       {/* Pending queue */}
       <Panel style={{ border:'1px solid rgba(212,160,23,.25)' }}>
         <PanelHeader title={`Cola de aprobación · ${pendientes.length} pendiente${pendientes.length!==1?'s':''}`} icon={<Clock size={16} />}
-          actions={<span style={{ fontSize:11, color:'rgba(212,160,23,.7)' }}>{ach ? 'Se envía por ACH vía Kushki · el banco confirma en minutos u horas hábiles' : 'Para procesar: transfiere manualmente y marca como aprobado'}</span>}
+          actions={<span style={{ fontSize:11, color:'rgba(212,160,23,.7)' }}>{ach ? 'Los marcados "Enviar por ACH" salen por Kushki · el banco confirma en minutos u horas hábiles. Los demás: transfiere manualmente y marca como aprobado' : 'Para procesar: transfiere manualmente y marca como aprobado'}</span>}
         />
         <Table headers={['Referencia','Usuario','Banco destino','Datos de transferencia','Monto','Solicitado','Acciones']}>
           {pendRows}

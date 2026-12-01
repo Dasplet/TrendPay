@@ -8,7 +8,8 @@ import { logger } from '../utils/logger';
 import { exigir2fa } from '../utils/verificacion2fa';
 
 import { conCuenta, miembrosDe, saldoVisible } from '../utils/cuentas';
-import { dispersionHabilitada, iniciarDispersion, getPayoutDetalle, mensajeKushki, KushkiError } from '../utils/kushki';
+import { iniciarDispersion, getPayoutDetalle, mensajeKushki, KushkiError } from '../utils/kushki';
+import { destinoDeDispersion, credencialesDePago } from '../utils/comerciosKushki';
 import { anexarRespuesta, completarRetiro, revertirRetiro, resolverRetiroEnProceso, EstadoRetiro } from '../utils/retiros';
 
 const router = Router();
@@ -154,7 +155,10 @@ router.get('/pending', authenticate, requireAdmin, async (_req: Request, res: Re
       orderBy: { createdAt: 'asc' },
       include: { user: { select: { nombre: true, cedula: true } } },
     });
-    res.json({ ok: true, ach: dispersionHabilitada(), retiros: withdrawals.map((w) => mapWithdrawal(w)) });
+    // Cada retiro dice si se puede enviar por Kushki (con las llaves de su Branch o las de TrendPay) o hay que transferirlo a mano
+    const destinos = await Promise.all(withdrawals.map((w) => destinoDeDispersion(w.userId)));
+    const retiros = withdrawals.map((w, i) => ({ ...mapWithdrawal(w), ach: destinos[i].tipo !== 'manual', via_branch: destinos[i].tipo === 'branch' }));
+    res.json({ ok: true, ach: retiros.some((r) => r.ach), retiros });
   } catch (err: any) {
     logger.error('Error consultando retiros pendientes', { err: err.message });
     res.status(500).json({ ok: false, mensaje: 'Error consultando retiros pendientes' });
@@ -184,7 +188,8 @@ router.get('/:id/kushki', authenticate, requireAdmin, async (req: Request, res: 
     if (!withdrawal) return res.status(404).json({ ok: false, mensaje: 'Retiro no encontrado' });
     if (!withdrawal.payoutTicket) return res.status(404).json({ ok: false, mensaje: 'Este retiro no se envió por Kushki' });
 
-    const detalle = await getPayoutDetalle(withdrawal.payoutTicket);
+    const cred = await credencialesDePago({ comercioId: withdrawal.payoutComercioId });
+    const detalle = cred ? await getPayoutDetalle(withdrawal.payoutTicket, cred) : await getPayoutDetalle(withdrawal.payoutTicket);
     res.json({ ok: true, ticket: withdrawal.payoutTicket, referencia: withdrawal.payoutReference, ...detalle });
   } catch (err: any) {
     const status = err instanceof KushkiError ? err.status : 500;
@@ -226,8 +231,11 @@ router.put('/:id/approve', authenticate, requireAdmin, async (req: Request, res:
       return res.status(400).json({ ok: false, mensaje: 'Este retiro ya fue procesado' });
     }
 
+    // Con qué llaves se envía: las del Branch del cliente (si tiene la dispersión encendida), las de TrendPay, o a mano
+    const destino = await destinoDeDispersion(withdrawal.userId);
+
     // manual: el admin ya transfirió por su cuenta (banco no soportado, Kushki caído, etc.)
-    if (withdrawal.status === 'en_proceso' || req.body?.manual === true || !dispersionHabilitada()) {
+    if (withdrawal.status === 'en_proceso' || req.body?.manual === true || destino.tipo === 'manual') {
       const ok = await prisma.$transaction((tx) => completarRetiro(tx, withdrawal, { desde: ['pendiente', 'en_proceso'], actorId: req.user!.id, ip: req.ip }));
       if (!ok) return res.status(400).json({ ok: false, mensaje: 'Este retiro ya fue procesado' });
       return res.json({ ok: true, mensaje: 'Retiro aprobado' });
@@ -242,13 +250,14 @@ router.put('/:id/approve', authenticate, requireAdmin, async (req: Request, res:
 
     let envio;
     try {
-      envio = await iniciarDispersion({
+      const datos = {
         bancoNombre: withdrawal.bancoNombre,
         tipoCuenta: withdrawal.tipoCuenta,
         numeroCuenta: decrypt(withdrawal.numeroCuenta),
         cedulaTitular: decrypt(withdrawal.cedulaTitular),
         monto: Number.parseFloat(withdrawal.montoNeto.toString()),
-      });
+      };
+      envio = destino.tipo === 'branch' ? await iniciarDispersion(datos, destino.cred) : await iniciarDispersion(datos);
     } catch (err: any) {
       const definitivo = err instanceof KushkiError && err.status < 500;
       logger.error('Error iniciando dispersión de retiro', { err: err.message, id: withdrawal.id, definitivo, respuesta: err.respuesta });
@@ -269,7 +278,7 @@ router.put('/:id/approve', authenticate, requireAdmin, async (req: Request, res:
 
     const enviado = await prisma.withdrawal.update({
       where: { id: withdrawal.id },
-      data: { payoutTicket: envio.ticketNumber, payoutReference: envio.transactionReference },
+      data: { payoutTicket: envio.ticketNumber, payoutReference: envio.transactionReference, payoutComercioId: destino.tipo === 'branch' ? destino.comercioId : null },
     });
     await anexarRespuesta(withdrawal.id, 'init', envio.respuestas);
     await prisma.auditLog.create({ data: { userId: req.user!.id, accion: 'RETIRO_DISPERSION_INICIADA', tabla: 'withdrawals', registroId: withdrawal.id, ip: req.ip || null, datos: { monto: Number.parseFloat(withdrawal.monto.toString()), banco: withdrawal.bancoNombre, ticket: envio.ticketNumber } } });

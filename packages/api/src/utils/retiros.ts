@@ -2,6 +2,7 @@ import type { Prisma, Withdrawal } from '@prisma/client';
 import { prisma } from '../index';
 import { genCodigo } from './security';
 import { getPayoutDetalle, KushkiError } from './kushki';
+import { credencialesDePago } from './comerciosKushki';
 import { logger } from './logger';
 
 export type EstadoRetiro = 'procesado' | 'rechazado' | 'en_proceso';
@@ -116,7 +117,9 @@ export async function resolverRetiroEnProceso(withdrawal: Withdrawal): Promise<E
 
   let detalle;
   try {
-    detalle = await getPayoutDetalle(withdrawal.payoutTicket);
+    // Se consulta con las mismas llaves con las que se envió (las del Branch del cliente o las de TrendPay)
+    const cred = await credencialesDePago({ comercioId: withdrawal.payoutComercioId });
+    detalle = cred ? await getPayoutDetalle(withdrawal.payoutTicket, cred) : await getPayoutDetalle(withdrawal.payoutTicket);
   } catch (err: any) {
     if (err instanceof KushkiError && err.respuesta) await anexarRespuesta(withdrawal.id, 'estado_error', err.respuesta);
     throw err;
