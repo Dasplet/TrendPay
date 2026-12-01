@@ -108,10 +108,31 @@ export default function CobrarQrPage() {
           await refreshUser();
           queryClient.invalidateQueries();
           toast.success('El pago llegó justo al vencer el QR; tu saldo fue actualizado');
+        } else if (breb) {
+          setVerificando({ token: breb.token, monto: breb.monto, hasta: Date.now() + 90_000 });
         }
       })
       .catch(() => { /* el servidor sigue vigilando el QR unas horas */ });
   }, [tokenVencido, refreshUser, queryClient]);
+
+  // Después de cancelar o de que venza el QR, se sigue verificando 90 s si el banco alcanzó a cobrarlo (el servidor lo vigila 2 h más)
+  const [verificando, setVerificando] = useState<{ token: string; monto: number; hasta: number } | null>(null);
+  useEffect(() => {
+    if (!verificando) return;
+    const consulta = setInterval(async () => {
+      if (Date.now() > verificando.hasta) { setVerificando(null); return; }
+      try {
+        const { data } = await kushkiApi.confirmarPSE(verificando.token);
+        if (data.estado === 'completado') {
+          setVerificando(null);
+          await refreshUser();
+          queryClient.invalidateQueries();
+          toast.success(`Llegó un pago de ${verificando.monto.toLocaleString('es-CO')} COP de ese QR y ya quedó acreditado`, { duration: 10000 });
+        }
+      } catch { /* se reintenta */ }
+    }, 4000);
+    return () => clearInterval(consulta);
+  }, [verificando, refreshUser, queryClient]);
 
   const brebMutation = useMutation({
     mutationFn: async () => (await kushkiApi.iniciarBreB(Number(brebMonto))).data as { qr: string; token: string; expiraEnSegundos: number },
@@ -132,6 +153,7 @@ export default function CobrarQrPage() {
         toast.success('El pago ya había sido aprobado; tu saldo fue actualizado');
       } else {
         toast.success('Código QR cancelado');
+        if (breb) setVerificando({ token: breb.token, monto: breb.monto, hasta: Date.now() + 90_000 });
       }
       setBreb(null);
     },
@@ -151,6 +173,7 @@ export default function CobrarQrPage() {
         ) : (!breb || brebVencido) ? (
           <>
             {brebVencido && <p style={{ fontSize: 13, opacity: 0.8 }}>El código QR venció. Genera uno nuevo para cobrar.</p>}
+            {verificando && <p style={{ fontSize: 13, opacity: 0.8 }}>Verificando si el banco alcanzó a cobrar ese QR… si llega un pago, se acredita solo.</p>}
             <label className="tp-form-field">
               <span>Monto a cobrar (mínimo $1.000)</span>
               <input value={brebMonto} onChange={(e) => setBrebMonto(e.target.value.replaceAll(/\D/g, ''))} placeholder="Ej. 50000" inputMode="numeric" />

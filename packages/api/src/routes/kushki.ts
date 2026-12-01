@@ -296,7 +296,8 @@ router.post('/consignar/pse/confirmar', authenticate, walletLimiter, conCuenta('
     const pago = await prisma.kushkiPayment.findUnique({ where: { reference: token } });
     if (!pago || pago.userId !== req.user!.id) return res.status(404).json({ ok: false, mensaje: 'Pago no encontrado' });
 
-    if (pago.estado !== 'pendiente') {
+    // Un QR Bre-B cancelado o vencido (rechazado) se vuelve a mirar: si el banco alcanzó a cobrarlo, se acredita
+    if (pago.estado !== 'pendiente' && !(pago.metodo === 'breb' && pago.estado === 'rechazado')) {
       return res.json({ ok: true, estado: pago.estado });
     }
 
