@@ -286,8 +286,8 @@ describe('Withdrawals API', () => {
     });
 
     describe('con el Branch propio del cliente', () => {
-      const crearBranch = (userId: string, dispersionActiva: boolean) =>
-        prisma.comercioKushki.create({ data: { userId, publicMerchantId: 'PUBLICAKEY1234567890ab', privateMerchantIdCif: encrypt('PRIVADAKEY1234567890cd'), ambiente: 'produccion', activo: true, dispersionActiva } });
+      const crearBranch = (userId: string, dispersionActiva: boolean, dispersionCuenta: 'branch' | 'trendpay' = 'branch') =>
+        prisma.comercioKushki.create({ data: { userId, publicMerchantId: 'PUBLICAKEY1234567890ab', privateMerchantIdCif: encrypt('PRIVADAKEY1234567890cd'), ambiente: 'produccion', activo: true, dispersionActiva, dispersionCuenta } });
       const pendientes = (admin: any) => request(app).get('/api/withdrawals/pending').set('Authorization', `Bearer ${tokenPara(admin)}`);
 
       it('con dispersión encendida se envía con las llaves de su Branch, y el estado se consulta con esas mismas', async () => {
@@ -313,17 +313,26 @@ describe('Withdrawals API', () => {
         expect((await prisma.withdrawal.findUnique({ where: { id: withdrawal.id } }))?.status).toBe('procesado');
       });
 
-      it('el admin enciende o apaga la dispersión del Branch; solo admin y solo si el Branch existe', async () => {
+      it('el admin elige cómo salen los retiros del cliente: a mano, cuenta de TrendPay o su Branch; solo admin y solo si el Branch existe', async () => {
         const { user, admin } = await retiroPendiente();
-        const poner = (token: any, id: string, activa: boolean) => request(app).put(`/api/admin/kushki/comercios/${id}/dispersion`).set('Authorization', `Bearer ${token}`).send({ activa });
+        const poner = (token: any, id: string, modo: string) => request(app).put(`/api/admin/kushki/comercios/${id}/dispersion`).set('Authorization', `Bearer ${token}`).send({ modo });
 
-        expect((await poner(tokenPara(admin), user.id, true)).status).toBe(404); // sin Branch
+        expect((await poner(tokenPara(admin), user.id, 'trendpay')).status).toBe(404); // sin Branch
         const branch = await crearBranch(user.id, false);
-        expect((await poner(tokenPara(user), user.id, true)).status).toBe(403);
-        expect((await poner(tokenPara(admin), user.id, true)).body).toMatchObject({ ok: true, dispersionActiva: true });
-        expect((await prisma.comercioKushki.findUnique({ where: { id: branch.id } }))?.dispersionActiva).toBe(true);
-        expect((await poner(tokenPara(admin), user.id, false)).body.dispersionActiva).toBe(false);
-        expect(await prisma.auditLog.count({ where: { accion: { in: ['ACTIVAR_DISPERSION_COMERCIO', 'DESACTIVAR_DISPERSION_COMERCIO'] } } })).toBe(2);
+        expect((await poner(tokenPara(user), user.id, 'branch')).status).toBe(403);
+        expect((await poner(tokenPara(admin), user.id, 'inventado')).status).toBe(400);
+
+        expect((await poner(tokenPara(admin), user.id, 'branch')).body).toMatchObject({ ok: true, modo: 'branch' });
+        expect(await prisma.comercioKushki.findUnique({ where: { id: branch.id } })).toMatchObject({ dispersionActiva: true, dispersionCuenta: 'branch' });
+        expect((await poner(tokenPara(admin), user.id, 'trendpay')).body.modo).toBe('trendpay');
+        expect(await prisma.comercioKushki.findUnique({ where: { id: branch.id } })).toMatchObject({ dispersionActiva: true, dispersionCuenta: 'trendpay' });
+        expect((await poner(tokenPara(admin), user.id, 'manual')).body.modo).toBe('manual');
+        expect((await prisma.comercioKushki.findUnique({ where: { id: branch.id } }))?.dispersionActiva).toBe(false);
+        expect(await prisma.auditLog.count({ where: { accion: { in: ['ACTIVAR_DISPERSION_COMERCIO', 'DESACTIVAR_DISPERSION_COMERCIO'] } } })).toBe(3);
+
+        // la cuenta de TrendPay solo se puede elegir si está configurada en el servidor
+        mockHabilitada.mockReturnValue(false);
+        expect((await poner(tokenPara(admin), user.id, 'trendpay')).status).toBe(400);
       });
 
       describe('retiro directo (sin aprobación de un admin)', () => {
@@ -393,6 +402,30 @@ describe('Withdrawals API', () => {
           const res = await pedir(user, { pin: '1234' });
           expect(res.status).toBe(422);
           expect(await saldoDe(user.id)).toBe(100000);
+        });
+
+        it('con la cuenta de payouts de TrendPay sale directo (con PIN) usando las llaves de Railway, no las del Branch', async () => {
+          const user = await crearUsuarioDePrueba({ saldo: 100000 });
+          await crearBranch(user.id, true, 'trendpay');
+
+          expect((await pedir(user)).status).toBe(400); // pide PIN
+          const res = await pedir(user, { pin: '1234' });
+          expect(res.status).toBe(201);
+          expect(res.body).toMatchObject({ ok: true, estado: 'en_proceso', saldo: 70000 });
+          expect(mockIniciar).toHaveBeenCalledTimes(1);
+          expect(mockIniciar.mock.calls[0]).toHaveLength(1); // sin llaves del Branch: usa las globales
+          expect(await unico(user.id)).toMatchObject({ status: 'en_proceso', payoutTicket: 'T-1', payoutComercioId: null, aprobadoPor: user.id });
+        });
+
+        it('si la cuenta de payouts de TrendPay no está configurada, el retiro espera al admin (nunca falla en silencio)', async () => {
+          mockHabilitada.mockReturnValue(false);
+          const user = await crearUsuarioDePrueba({ saldo: 100000 });
+          await crearBranch(user.id, true, 'trendpay');
+
+          const res = await pedir(user);
+          expect(res.status).toBe(201);
+          expect(mockIniciar).not.toHaveBeenCalled();
+          expect((await unico(user.id)).status).toBe('pendiente');
         });
 
         it('con la dispersión apagada el retiro espera al admin y no pide PIN', async () => {

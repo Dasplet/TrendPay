@@ -408,6 +408,8 @@ model ComercioKushki {
   activo               Boolean  @default(true)
   // Retiros por ACH/Bre-B con las llaves de ESTE Branch (sale del saldo de dispersión del cliente en Kushki). Apagado = los retiros del cliente se transfieren a mano.
   dispersionActiva     Boolean  @default(false) @map("dispersion_activa")
+  // Con qué llaves salen esos retiros: "trendpay" = la cuenta de payouts de TrendPay (variables de Railway); "branch" = las llaves de este Branch
+  dispersionCuenta     String   @default("trendpay") @map("dispersion_cuenta")
   createdAt            DateTime @default(now()) @map("created_at")
   updatedAt            DateTime @updatedAt @map("updated_at")
 

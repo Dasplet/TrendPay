@@ -35,22 +35,28 @@ export async function credencialesDePago(pago: { comercioId: string | null }): P
   return cred;
 }
 
-// Con qué llaves se envía el retiro de una cuenta:
-// - su Branch, si el cliente tiene uno activo con la dispersión encendida (sale del saldo de dispersión del cliente en Kushki);
-// - a mano, si tiene Branch pero la dispersión sigue apagada (NUNCA se usa el saldo de TrendPay para pagar dinero de un cliente con Branch);
-// - las llaves de TrendPay, si el cliente no tiene Branch y la dispersión global está encendida; si no, a mano.
+// Con qué llaves se envía el retiro de una cuenta, y si sale directo (sin aprobación de un admin):
+// - Cliente con Branch y retiros activados ("directo"): con la cuenta de payouts de TrendPay (llaves de Railway, la opción normal) o con las
+//   llaves de su propio Branch, según `dispersionCuenta`. El dinero sale de ese saldo de dispersión, que es de TrendPay o del cliente.
+// - Cliente con Branch pero retiros apagados: a mano. NUNCA se paga por Kushki sin que TrendPay lo haya encendido para ese cliente.
+// - Cliente sin Branch: llaves de TrendPay con aprobación de un admin si la dispersión global está encendida; si no, a mano.
 export type DestinoDispersion =
   | { tipo: 'branch'; comercioId: string; cred: CredencialesKushki }
-  | { tipo: 'global' }
+  | { tipo: 'global'; directo: boolean }
   | { tipo: 'manual' };
+
+export const esDirecto = (d: DestinoDispersion) => d.tipo === 'branch' || (d.tipo === 'global' && d.directo);
 
 export async function destinoDeDispersion(userId: string): Promise<DestinoDispersion> {
   const usuario = await prisma.user.findUnique({ where: { id: userId }, select: { cuentaPadreId: true } });
   const c = await prisma.comercioKushki.findUnique({ where: { userId: usuario?.cuentaPadreId ?? userId } });
-  if (!c?.activo) return dispersionHabilitada() ? { tipo: 'global' } : { tipo: 'manual' };
+  if (!c?.activo) return dispersionHabilitada() ? { tipo: 'global', directo: false } : { tipo: 'manual' };
   if (!c.dispersionActiva) return { tipo: 'manual' };
-  const cred = credencialesDeComercio(c);
-  return cred ? { tipo: 'branch', comercioId: c.id, cred } : { tipo: 'manual' };
+  if (c.dispersionCuenta === 'branch') {
+    const cred = credencialesDeComercio(c);
+    return cred ? { tipo: 'branch', comercioId: c.id, cred } : { tipo: 'manual' };
+  }
+  return dispersionHabilitada() ? { tipo: 'global', directo: true } : { tipo: 'manual' };
 }
 
 export function terminaEn(llave: string): string {

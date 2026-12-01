@@ -11,7 +11,7 @@ import { conCuenta, miembrosDe, saldoVisible } from '../utils/cuentas';
 import { getPayoutDetalle, KushkiError } from '../utils/kushki';
 import { enviarRetiroPorKushki } from '../utils/enviarRetiro';
 import { pinValido } from './auth';
-import { destinoDeDispersion, credencialesDePago } from '../utils/comerciosKushki';
+import { destinoDeDispersion, credencialesDePago, esDirecto } from '../utils/comerciosKushki';
 import { completarRetiro, revertirRetiro, EstadoRetiro } from '../utils/retiros';
 
 const router = Router();
@@ -55,7 +55,7 @@ router.post('/', authenticate, walletLimiter, conCuenta('retirar'), exigir2fa, a
     // Retiro directo: si el cliente tiene Branch con la dispersión encendida, el retiro sale solo por Kushki, sin aprobación de un admin.
     // Como nadie lo revisa antes de salir, exige el PIN de quien lo pide (además del código por correo si tiene verificación en dos pasos).
     const destino = await destinoDeDispersion(req.user!.id);
-    const directo = destino.tipo === 'branch';
+    const directo = esDirecto(destino);
     if (directo) {
       if (typeof req.body?.pin !== 'string' || req.body.pin === '') return res.status(400).json({ ok: false, requierePin: true, mensaje: 'Ingresa tu PIN de 4 dígitos para confirmar el retiro' });
       const pin = await pinValido(req.user!.id, req.body.pin);
@@ -135,11 +135,11 @@ router.post('/', authenticate, walletLimiter, conCuenta('retirar'), exigir2fa, a
     });
 
     logger.info('Retiro solicitado', { userId: req.user!.id, monto, directo });
-    if (destino.tipo !== 'branch') {
+    if (destino.tipo === 'manual' || !directo) {
       return res.status(201).json({ ok: true, mensaje: 'Solicitud de retiro creada · se envía por transferencia ACH', saldo: saldoVisible(req.cuenta, nuevoSaldo) });
     }
 
-    // Retiro directo: se envía por Kushki ahora mismo con las llaves del Branch
+    // Retiro directo: se envía por Kushki ahora mismo (con la cuenta de payouts de TrendPay o con las llaves del Branch del cliente)
     const r = await enviarRetiroPorKushki(retiro, destino, { actorId: req.user!.id, ip: req.ip, automatico: true });
     const saldoActual = async () => saldoVisible(req.cuenta, Number.parseFloat((await prisma.wallet.findUnique({ where: { userId: req.cuenta!.titularId } }))!.saldo.toString()));
     if (r.tipo === 'rechazado_por_kushki') {
@@ -165,7 +165,7 @@ router.post('/', authenticate, walletLimiter, conCuenta('retirar'), exigir2fa, a
 // Le dice a la pantalla de retiro si el retiro de esta cuenta sale directo por Kushki (pide PIN) o espera la aprobación de TrendPay.
 router.get('/modo', authenticate, conCuenta(), async (req: Request, res: Response) => {
   try {
-    res.json({ ok: true, directo: (await destinoDeDispersion(req.user!.id)).tipo === 'branch' });
+    res.json({ ok: true, directo: esDirecto(await destinoDeDispersion(req.user!.id)) });
   } catch (err: any) {
     logger.error('Error consultando el modo de retiro', { err: err.message, userId: req.user?.id });
     res.status(500).json({ ok: false, mensaje: 'Error consultando el modo de retiro' });
@@ -198,7 +198,7 @@ router.get('/pending', authenticate, requireAdmin, async (_req: Request, res: Re
     });
     // Cada retiro dice si se puede enviar por Kushki (con las llaves de su Branch o las de TrendPay) o hay que transferirlo a mano
     const destinos = await Promise.all(withdrawals.map((w) => destinoDeDispersion(w.userId)));
-    const retiros = withdrawals.map((w, i) => ({ ...mapWithdrawal(w), ach: destinos[i].tipo !== 'manual', via_branch: destinos[i].tipo === 'branch' }));
+    const retiros = withdrawals.map((w, i) => ({ ...mapWithdrawal(w), ach: destinos[i].tipo !== 'manual', via_branch: destinos[i].tipo === 'branch', directo: esDirecto(destinos[i]) }));
     res.json({ ok: true, ach: retiros.some((r) => r.ach), retiros });
   } catch (err: any) {
     logger.error('Error consultando retiros pendientes', { err: err.message });

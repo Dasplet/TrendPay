@@ -7,7 +7,7 @@ import { authenticate, requireAdmin } from '../middleware/auth';
 import { conciliarPagosPendientes } from '../utils/kushkiPayments';
 import { TICKET_PRUEBA_WEBHOOK, firmarAvisoDePrueba } from '../utils/kushkiWebhook';
 import { cifradoV2Activo } from '../utils/security';
-import { getConfigTransferencias, solicitarTokenBreB, olvidarCacheBreB, AMBIENTES_KUSHKI, KushkiError } from '../utils/kushki';
+import { getConfigTransferencias, solicitarTokenBreB, olvidarCacheBreB, AMBIENTES_KUSHKI, KushkiError, dispersionHabilitada } from '../utils/kushki';
 import { cifrarLlavePrivada, credencialesDeComercio, terminaEn } from '../utils/comerciosKushki';
 import { modoAlmacenamiento, cifradoDelBucket } from '../utils/storage';
 import { PERMISOS_SEDE } from '../utils/cuentas';
@@ -568,6 +568,7 @@ router.get('/kushki/comercios', authenticate, requireAdmin, async (req: Request,
         comercio: comercioKushki ? {
           activo: comercioKushki.activo,
           dispersionActiva: comercioKushki.dispersionActiva,
+          dispersionModo: comercioKushki.dispersionActiva ? comercioKushki.dispersionCuenta : 'manual',
           ambiente: comercioKushki.ambiente,
           publicTermina: terminaEn(comercioKushki.publicMerchantId),
           actualizado: comercioKushki.updatedAt,
@@ -609,18 +610,25 @@ router.put('/kushki/comercios/:userId', authenticate, requireAdmin, async (req: 
   } catch (e: any) { res.status(500).json({ ok: false, mensaje: e.message }); }
 });
 
-// PUT /api/admin/kushki/comercios/:userId/dispersion  { activa }  → enciende o apaga los retiros con las llaves de este Branch.
-// Encendido: los retiros del cliente se envían por Kushki y salen de SU saldo de dispersión. Apagado: se transfieren a mano.
+// PUT /api/admin/kushki/comercios/:userId/dispersion  { modo }  → cómo salen los retiros de este cliente:
+//   manual   = los transfiere TrendPay a mano (aprobación de un admin)
+//   trendpay = directo por Kushki con la cuenta de payouts de TrendPay (llaves de Railway); sale del saldo de dispersión de TrendPay
+//   branch   = directo por Kushki con las llaves del Branch del cliente; sale del saldo de dispersión del cliente
 router.put('/kushki/comercios/:userId/dispersion', authenticate, requireAdmin, async (req: Request, res: Response) => {
-  const parse = z.object({ activa: z.boolean() }).safeParse(req.body);
-  if (!parse.success) return res.status(400).json({ ok: false, mensaje: 'Indica si la dispersión debe quedar activa o no' });
+  const parse = z.object({ modo: z.enum(['manual', 'trendpay', 'branch']) }).safeParse(req.body);
+  if (!parse.success) return res.status(400).json({ ok: false, mensaje: 'Elige cómo salen los retiros: a mano, por la cuenta de TrendPay o por el Branch del cliente' });
+  const { modo } = parse.data;
   try {
     const comercio = await prisma.comercioKushki.findUnique({ where: { userId: req.params.userId } });
     if (!comercio) return res.status(404).json({ ok: false, mensaje: 'Este cliente aún no tiene un Branch configurado' });
-    if (parse.data.activa && !comercio.activo) return res.status(400).json({ ok: false, mensaje: 'El Branch está desactivado: actívalo antes de encender la dispersión' });
-    await prisma.comercioKushki.update({ where: { id: comercio.id }, data: { dispersionActiva: parse.data.activa } });
-    await prisma.auditLog.create({ data: { userId: req.user!.id, accion: parse.data.activa ? 'ACTIVAR_DISPERSION_COMERCIO' : 'DESACTIVAR_DISPERSION_COMERCIO', tabla: 'comercios_kushki', registroId: comercio.id, ip: req.ip, datos: { clienteId: req.params.userId, ambiente: comercio.ambiente } } }).catch(() => {});
-    res.json({ ok: true, dispersionActiva: parse.data.activa });
+    if (modo !== 'manual' && !comercio.activo) return res.status(400).json({ ok: false, mensaje: 'El Branch está desactivado: actívalo antes de encender los retiros' });
+    if (modo === 'trendpay' && !dispersionHabilitada()) return res.status(400).json({ ok: false, mensaje: 'La cuenta de payouts de TrendPay no está configurada en el servidor (faltan las llaves o KUSHKI_PAYOUTS_ENABLED). Configúrala en Railway primero' });
+    await prisma.comercioKushki.update({
+      where: { id: comercio.id },
+      data: modo === 'manual' ? { dispersionActiva: false } : { dispersionActiva: true, dispersionCuenta: modo },
+    });
+    await prisma.auditLog.create({ data: { userId: req.user!.id, accion: modo === 'manual' ? 'DESACTIVAR_DISPERSION_COMERCIO' : 'ACTIVAR_DISPERSION_COMERCIO', tabla: 'comercios_kushki', registroId: comercio.id, ip: req.ip, datos: { clienteId: req.params.userId, modo, ambiente: comercio.ambiente } } }).catch(() => {});
+    res.json({ ok: true, modo });
   } catch (e: any) { res.status(500).json({ ok: false, mensaje: e.message }); }
 });
 

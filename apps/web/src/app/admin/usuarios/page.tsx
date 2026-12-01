@@ -16,7 +16,7 @@ interface Sede {
 interface Cuenta extends Omit<Sede, 'puedeRecargar'> {
   saldo: number;
   subcuentas: Sede[];
-  comercio: { activo: boolean; dispersionActiva: boolean; ambiente: string; publicTermina: string; actualizado: string } | null;
+  comercio: { activo: boolean; dispersionActiva: boolean; dispersionModo: 'manual' | 'trendpay' | 'branch'; ambiente: string; publicTermina: string; actualizado: string } | null;
 }
 
 const LIMITE = 50;
@@ -159,8 +159,8 @@ export default function UsuariosPage() {
   });
 
   const dispersionBranch = useMutation({
-    mutationFn: ({ c, activa }: { c: Cuenta; activa: boolean }) => adminApi.kushkiDispersionComercio(c.userId, activa),
-    onSuccess: (_r, { c, activa }) => { toast.success(activa ? `${c.nombre}: los retiros se enviarán por Kushki con sus llaves` : `${c.nombre}: los retiros vuelven a ser a mano`); refrescar(); },
+    mutationFn: ({ c, modo }: { c: Cuenta; modo: 'manual' | 'trendpay' | 'branch' }) => adminApi.kushkiDispersionComercio(c.userId, modo),
+    onSuccess: (_r, { c, modo }) => { toast.success(modo === 'manual' ? `${c.nombre}: los retiros vuelven a ser a mano` : `${c.nombre}: los retiros salen directo por Kushki (${modo === 'trendpay' ? 'cuenta de TrendPay' : 'Branch propio'})`); refrescar(); },
     onError: (err: any) => toast.error(err.response?.data?.mensaje || 'No se pudo cambiar'),
   });
 
@@ -232,7 +232,7 @@ export default function UsuariosPage() {
             ? <Etiqueta color={c.comercio.activo ? 'verde' : 'amarillo'}>{c.comercio.activo ? 'Branch activo' : 'Desactivado'}</Etiqueta>
             : <Etiqueta color="gris">Sin Branch</Etiqueta>}
           {v !== undefined && <Etiqueta color={v ? 'verde' : 'amarillo'}>{v ? 'Bre-B activo' : 'Sin Bre-B'}</Etiqueta>}
-          {c.comercio && <Etiqueta color={c.comercio.dispersionActiva ? 'verde' : 'gris'}>{c.comercio.dispersionActiva ? 'Retiros por Kushki' : 'Retiros a mano'}</Etiqueta>}
+          {c.comercio && <Etiqueta color={c.comercio.dispersionModo === 'manual' ? 'gris' : 'verde'}>{{ manual: 'Retiros a mano', trendpay: 'Retiros por Kushki · cuenta TrendPay', branch: 'Retiros por Kushki · Branch propio' }[c.comercio.dispersionModo]}</Etiqueta>}
         </div>
         {c.comercio && (
           <span style={{ fontSize: 10, fontFamily: 'monospace', color: 'rgba(var(--adm-fg-rgb),.45)' }}>
@@ -245,17 +245,26 @@ export default function UsuariosPage() {
             <>
               <Btn variant="ghost" disabled={verificarBranch.isPending} onClick={() => verificarBranch.mutate(c)} style={{ padding: '4px 10px' }}
                 title="Pregunta a Kushki qué métodos tiene activos este Branch">Verificar</Btn>
-              <Btn variant="ghost" disabled={dispersionBranch.isPending} style={{ padding: '4px 10px' }}
-                title="Encendido: los retiros de este cliente se envían por Kushki y salen de SU saldo de dispersión. Apagado: se transfieren a mano."
-                onClick={() => {
-                  const activar = !c.comercio!.dispersionActiva;
-                  const aviso = activar
-                    ? `¿Enviar los retiros de ${c.nombre} por Kushki con las llaves de su Branch?
+              <select value={c.comercio.dispersionModo} disabled={dispersionBranch.isPending} aria-label={`Cómo salen los retiros de ${c.nombre}`}
+                title="Cómo salen los retiros de este cliente"
+                style={{ padding: '4px 8px', borderRadius: 8, fontSize: 12, background: 'transparent', color: 'inherit', border: '1px solid rgba(var(--adm-fg-rgb),.2)' }}
+                onChange={(e) => {
+                  const modo = e.target.value as 'manual' | 'trendpay' | 'branch';
+                  const aviso = {
+                    manual: `¿Volver a transferir a mano los retiros de ${c.nombre}?`,
+                    trendpay: `¿Enviar los retiros de ${c.nombre} directo por Kushki con la cuenta de payouts de TrendPay?
 
-El dinero saldrá del saldo de dispersión de ${c.nombre} en Kushki (ambiente ${c.comercio!.ambiente}). Si no tiene saldo, Kushki rechaza el envío.`
-                    : `¿Volver a transferir a mano los retiros de ${c.nombre}?`;
-                  if (window.confirm(aviso)) dispersionBranch.mutate({ c, activa: activar });
-                }}>{c.comercio.dispersionActiva ? 'Apagar retiros' : 'Activar retiros'}</Btn>
+Salen del saldo de dispersión de TrendPay y el cliente solo confirma con su PIN, sin aprobación de un admin. Si ese saldo no alcanza, Kushki rechaza el envío y se devuelve el saldo al cliente.`,
+                    branch: `¿Enviar los retiros de ${c.nombre} directo por Kushki con las llaves de su propio Branch?
+
+Salen del saldo de dispersión de ${c.nombre} en Kushki (ambiente ${c.comercio!.ambiente}).`,
+                  }[modo];
+                  if (window.confirm(aviso)) dispersionBranch.mutate({ c, modo });
+                }}>
+                <option value="manual">Retiros a mano</option>
+                <option value="trendpay">Retiros directos · cuenta TrendPay</option>
+                <option value="branch">Retiros directos · Branch propio</option>
+              </select>
               <Btn variant="danger" disabled={quitarBranch.isPending} style={{ padding: '4px 10px' }}
                 onClick={() => { if (window.confirm(`¿Quitar el Branch de ${c.nombre}? Sus clientes dejarán de ver Bre-B.`)) quitarBranch.mutate(c); }}>Quitar</Btn>
             </>
