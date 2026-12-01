@@ -5,7 +5,7 @@ import { authenticate } from '../middleware/auth';
 import { walletLimiter, webhookLimiter } from '../middleware/rateLimiter';
 import { registrarWebhook } from '../utils/kushkiWebhookLog';
 import { genCodigo } from '../utils/security';
-import { chargeCardToken, initTransfer, iniciarPagoBreB, cancelarPagoBreB, brebHabilitado, credencialesGlobales, AMBIENTES_KUSHKI, KushkiError } from '../utils/kushki';
+import { chargeCardToken, initTransfer, iniciarPagoBreB, cancelarPagoBreB, getTransferStatus, brebHabilitado, credencialesGlobales, AMBIENTES_KUSHKI, KushkiError } from '../utils/kushki';
 import { resolverPagoPse } from '../utils/kushkiPayments';
 import { comercioDeTitular, credencialesDePago } from '../utils/comerciosKushki';
 import { anexarRespuesta, resolverRetiroEnProceso } from '../utils/retiros';
@@ -389,7 +389,10 @@ router.post('/consignar/breb/cancelar', authenticate, walletLimiter, conCuenta('
     }
 
     await prisma.kushkiPayment.updateMany({ where: { id: pago.id, estado: 'pendiente' }, data: { estado: 'rechazado' } });
-    logger.info('Bre-B cancelado por el cliente', { userId: req.user!.id });
+    // Se deja constancia de qué dice Kushki justo después de cancelar (sirve para saber si el QR quedó realmente anulado)
+    let estadoKushkiDespues = 'sin consulta';
+    try { estadoKushkiDespues = (await getTransferStatus(pago.reference, await credencialesDePago(pago)))?.estadoKushki ?? 'sin consulta'; } catch { /* solo es para el registro */ }
+    logger.info('Bre-B cancelado por el cliente', { userId: req.user!.id, estadoKushkiDespues });
     res.json({ ok: true, estado: 'cancelado' });
   } catch (err: any) {
     if (err instanceof KushkiError) return res.status(502).json({ ok: false, mensaje: err.message });

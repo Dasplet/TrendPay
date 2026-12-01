@@ -113,6 +113,15 @@ export type KushkiTransferState = 'aprobada' | 'pendiente' | 'rechazada';
 export interface KushkiTransferStatus {
   estado: KushkiTransferState;
   ticketNumber?: string;
+  estadoKushki?: string; // el texto tal cual lo devolvió Kushki (para diagnosticar; nunca decide por sí solo)
+}
+
+// Lo rechazado se decide ANTES que lo aprobado: "NOT_AUTHORIZED" contiene "AUTHORIZED" y nunca debe leerse como aprobado.
+export function interpretarEstadoTransferencia(raw: string): KushkiTransferState {
+  const texto = raw.toUpperCase();
+  if (ESTADOS_RECHAZADOS.some((s) => texto.includes(s))) return 'rechazada';
+  if (texto === 'OK' || ESTADOS_APROBADOS.some((s) => texto.includes(s))) return 'aprobada';
+  return 'pendiente';
 }
 
 // El código de estado real que Kushki devuelve para PSE aprobado no está
@@ -121,8 +130,8 @@ export interface KushkiTransferStatus {
 // propia doc de Kushki). Por seguridad, solo se acredita saldo si el estado
 // coincide claramente con uno de estos indicadores de aprobación; cualquier
 // valor no reconocido se trata como pendiente, nunca como aprobado.
-const ESTADOS_APROBADOS = ['OK', 'APPROVED', 'AUTHORIZED', 'SUCCESS', 'APROBAD'];
-const ESTADOS_RECHAZADOS = ['NOT_AUTHORIZED', 'DECLINED', 'FAILED', 'REJECTED', 'RECHAZAD', 'FALLID', 'EXPIRED', 'CANCELLED'];
+const ESTADOS_APROBADOS = ['APPROVED', 'AUTHORIZED', 'SUCCESS', 'APROBAD'];
+const ESTADOS_RECHAZADOS = ['NOT_AUTHORIZED', 'NOT AUTHORIZED', 'UNAUTHORIZED', 'DECLINED', 'DENIED', 'FAILED', 'REJECTED', 'RECHAZAD', 'FALLID', 'EXPIRE', 'CANCEL'];
 
 export async function getTransferStatus(token: string, cred: CredencialesKushki = credencialesGlobales()): Promise<KushkiTransferStatus> {
   try {
@@ -130,10 +139,7 @@ export async function getTransferStatus(token: string, cred: CredencialesKushki 
       headers: { 'Private-Merchant-Id': cred.privateId },
     });
     const raw = String(data.processorState || data.status || '').toUpperCase();
-    let estado: KushkiTransferState = 'pendiente';
-    if (ESTADOS_APROBADOS.some((s) => raw.includes(s))) estado = 'aprobada';
-    else if (ESTADOS_RECHAZADOS.some((s) => raw.includes(s))) estado = 'rechazada';
-    return { estado, ticketNumber: data.ticketNumber };
+    return { estado: interpretarEstadoTransferencia(raw), ticketNumber: data.ticketNumber, estadoKushki: raw };
   } catch (err: any) {
     const kushkiMessage = err.response?.data?.message;
     throw new KushkiError(kushkiMessage || err.message || 'Error comunicando con Kushki', err.response?.status || 502);
