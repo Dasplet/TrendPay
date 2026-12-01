@@ -11,7 +11,7 @@ import { comercioDeTitular, credencialesDePago } from '../utils/comerciosKushki'
 import { anexarRespuesta, resolverRetiroEnProceso } from '../utils/retiros';
 import { firmaKushkiValida, sanitizarWebhook, TICKET_PRUEBA_WEBHOOK } from '../utils/kushkiWebhook';
 import { logger } from '../utils/logger';
-import { comisionGeneralPct, calcularComision } from '../utils/comision';
+import { comisionGeneralPct, comisionBrebPct, calcularComision } from '../utils/comision';
 import { conCuenta, miembrosDe, saldoVisible } from '../utils/cuentas';
 
 const router = Router();
@@ -336,7 +336,7 @@ router.post('/consignar/breb/iniciar', authenticate, walletLimiter, conCuenta('r
   if (!parse.success) return res.status(400).json({ ok: false, mensaje: 'Datos de pago inválidos' });
 
   const { monto } = parse.data;
-  const comisionPct = await comisionGeneralPct();
+  const comisionPct = await comisionBrebPct(); // por ahora 0%: el cliente paga el monto exacto
   const totalACobrar = monto + calcularComision(monto, comisionPct);
 
   try {

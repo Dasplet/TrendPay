@@ -390,7 +390,7 @@ describe('Kushki routes', () => {
       expect(res.body.breb).toBe(false);
     });
 
-    it('abre el pago con el Branch del cliente, devuelve el QR y no acredita saldo todavía (monto + 3%)', async () => {
+    it('abre el pago con el Branch del cliente, devuelve el QR y no acredita saldo todavía (sin comisión por defecto)', async () => {
       const user = await crearUsuarioDePrueba({ saldo: 0 });
       const branch = await crearBranch(user.id);
       (iniciarPagoBreB as jest.Mock).mockResolvedValue({ token: 'tok_breb_1234567890', qr: QR, ticketNumber: 'T1' });
@@ -399,12 +399,25 @@ describe('Kushki routes', () => {
 
       expect(res.status).toBe(200);
       expect(res.body).toEqual({ ok: true, qr: QR, token: 'tok_breb_1234567890', expiraEnSegundos: 600 });
-      expect(iniciarPagoBreB).toHaveBeenCalledWith(30900, CRED_BRANCH);
+      expect(iniciarPagoBreB).toHaveBeenCalledWith(30000, CRED_BRANCH);
       const wallet = await prisma.wallet.findUnique({ where: { userId: user.id } });
       expect(Number(wallet!.saldo)).toBe(0);
       const pago = await prisma.kushkiPayment.findUnique({ where: { reference: 'tok_breb_1234567890' } });
       expect(pago).toMatchObject({ metodo: 'breb', estado: 'pendiente', userId: user.id, comercioId: branch.id });
       expect(Number(pago!.monto)).toBe(30000);
+      expect(Number(pago!.comisionPct)).toBe(0);
+    });
+
+    it('la comisión del Bre-B es propia (comision_breb_pct) y no cambia con la comisión general', async () => {
+      const user = await crearUsuarioDePrueba({ saldo: 0 });
+      await crearBranch(user.id);
+      await prisma.config.upsert({ where: { clave: 'comision_pct' }, create: { clave: 'comision_pct', valor: '7' }, update: { valor: '7' } });
+      await prisma.config.upsert({ where: { clave: 'comision_breb_pct' }, create: { clave: 'comision_breb_pct', valor: '2' }, update: { valor: '2' } });
+      (iniciarPagoBreB as jest.Mock).mockResolvedValue({ token: 'tok_breb_comision_1', qr: QR });
+      const res = await request(app).post('/api/kushki/consignar/breb/iniciar').set('Authorization', `Bearer ${tokenPara(user)}`).send({ monto: 10000 });
+      expect(res.status).toBe(200);
+      expect(iniciarPagoBreB).toHaveBeenCalledWith(10200, CRED_BRANCH);
+      await prisma.config.deleteMany({ where: { clave: { in: ['comision_pct', 'comision_breb_pct'] } } });
     });
 
     it('una subcuenta genera el QR con el Branch de su cuenta padre', async () => {
@@ -414,7 +427,7 @@ describe('Kushki routes', () => {
       (iniciarPagoBreB as jest.Mock).mockResolvedValue({ token: 'tok_breb_subcuenta_1', qr: QR });
       const res = await request(app).post('/api/kushki/consignar/breb/iniciar').set('Authorization', `Bearer ${tokenPara(hija)}`).send({ monto: 10000 });
       expect(res.status).toBe(200);
-      expect(iniciarPagoBreB).toHaveBeenCalledWith(10300, CRED_BRANCH);
+      expect(iniciarPagoBreB).toHaveBeenCalledWith(10000, CRED_BRANCH);
       expect((await prisma.kushkiPayment.findUnique({ where: { reference: 'tok_breb_subcuenta_1' } }))!.comercioId).toBe(branch.id);
     });
 
@@ -454,7 +467,7 @@ describe('Kushki routes', () => {
       const res = await request(app).post('/api/kushki/consignar/pse/confirmar').set('Authorization', `Bearer ${tokenPara(user)}`).send({ token: 'tok_breb_aprobado_1' });
       expect(res.body).toMatchObject({ ok: true, estado: 'completado', saldo: 20000 });
       const tx = await prisma.transaction.findFirst({ where: { userId: user.id, categoria: 'consigna' } });
-      expect(tx!.descripcion).toBe('Consignación Bre-B vía Kushki');
+      expect(tx!.descripcion).toBe('Cobro Bre-B por QR vía Kushki');
 
       const otra = await request(app).post('/api/kushki/consignar/pse/confirmar').set('Authorization', `Bearer ${tokenPara(user)}`).send({ token: 'tok_breb_aprobado_1' });
       expect(otra.body.estado).toBe('completado');

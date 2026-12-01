@@ -1,11 +1,11 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import toast from 'react-hot-toast';
-import { Copy, KeyRound, Plus, RefreshCw, Smartphone, Trash2 } from 'lucide-react';
+import { Copy, KeyRound, Plus, QrCode, RefreshCw, Smartphone, Trash2 } from 'lucide-react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useAuthStore } from '@/store/authStore';
-import { llavesBrebApi, walletApi } from '@/lib/api';
+import { kushkiApi, llavesBrebApi, walletApi } from '@/lib/api';
 import { InfoDestination, RealQr, ThemeButton, UserModal } from '@/components/user/UserTheme';
 
 interface GeneratedQr {
@@ -99,9 +99,104 @@ export default function CobrarQrPage() {
   const personalUrl = shareUrlFor(personalToken);
   const qrUrl = shareUrlFor(qr?.token);
 
+  // ── QR Bre-B (cualquier banco): lo genera Kushki con el Branch de la empresa ──
+  // Solo se ofrece si Kushki confirma que Bre-B está activo en ese Branch.
+  const refreshUser = useAuthStore((s) => s.refreshUser);
+  const metodosQ = useQuery({
+    queryKey: ['kushki-metodos'],
+    queryFn: async () => (await kushkiApi.metodos()).data as { breb: boolean; pruebas?: boolean },
+    staleTime: 60_000,
+  });
+  const brebActivo = !!metodosQ.data?.breb;
+  const [brebMonto, setBrebMonto] = useState('');
+  const [breb, setBreb] = useState<{ qr: string; token: string; monto: number; venceEn: number } | null>(null);
+  const [ahora, setAhora] = useState(() => Date.now());
+  const segundosRestantes = breb ? Math.max(0, Math.ceil((breb.venceEn - ahora) / 1000)) : 0;
+  const brebVencido = !!breb && segundosRestantes === 0;
+
+  // Mientras el QR esté vigente se pregunta cada 4 s si el banco ya aprobó el pago; el servidor lo acredita igual
+  // (conciliación cada 5 min) aunque esta pantalla se cierre.
+  useEffect(() => {
+    if (!breb || brebVencido) return;
+    const reloj = setInterval(() => setAhora(Date.now()), 1000);
+    const consulta = setInterval(async () => {
+      try {
+        const { data } = await kushkiApi.confirmarPSE(breb.token);
+        if (data.estado === 'completado') {
+          clearInterval(consulta);
+          await refreshUser();
+          queryClient.invalidateQueries();
+          toast.success(`¡Pago recibido! ${breb.monto.toLocaleString('es-CO')} COP acreditados`);
+          setBreb(null);
+          setBrebMonto('');
+        } else if (data.estado === 'rechazado') {
+          clearInterval(consulta);
+          toast.error('El pago no fue autorizado. Genera un nuevo QR para intentarlo de nuevo');
+          setBreb(null);
+        }
+      } catch { /* se reintenta en el siguiente ciclo */ }
+    }, 4000);
+    return () => { clearInterval(reloj); clearInterval(consulta); };
+  }, [breb, brebVencido, refreshUser, queryClient]);
+
+  const brebMutation = useMutation({
+    mutationFn: async () => (await kushkiApi.iniciarBreB(Number(brebMonto))).data as { qr: string; token: string; expiraEnSegundos: number },
+    onSuccess: (data) => {
+      setAhora(Date.now());
+      setBreb({ qr: data.qr, token: data.token, monto: Number(brebMonto), venceEn: Date.now() + data.expiraEnSegundos * 1000 });
+    },
+    onError: (err: any) => toast.error(err.response?.data?.mensaje || err.message || 'No se pudo generar el código QR'),
+  });
+
+  const cancelarBreb = useMutation({
+    mutationFn: async () => (await kushkiApi.cancelarBreB(breb!.token)).data as { estado: string },
+    onSuccess: async (data) => {
+      if (data.estado === 'completado') {
+        // El banco alcanzó a aprobarlo antes de cancelar: ya se acreditó
+        await refreshUser();
+        queryClient.invalidateQueries();
+        toast.success('El pago ya había sido aprobado; tu saldo fue actualizado');
+      } else {
+        toast.success('Código QR cancelado');
+      }
+      setBreb(null);
+    },
+    onError: (err: any) => toast.error(err.response?.data?.mensaje || 'No se pudo cancelar el código QR'),
+  });
+
   return (
     <UserModal title="Cobrar con QR" subtitle="El dinero llega a tu billetera virtual" size="lg">
       <div className="tp-modal-content">
+        {brebActivo && (
+          <>
+            <p className="tp-modal-label"><QrCode size={15} style={{ verticalAlign: '-2px', marginRight: 6 }} />QR Bre-B · lo paga un cliente desde cualquier banco</p>
+            {(!breb || brebVencido) ? (
+              <>
+                {brebVencido && <p style={{ fontSize: 13, opacity: 0.8 }}>El código QR venció. Genera uno nuevo para cobrar.</p>}
+                <label className="tp-form-field">
+                  <span>Monto a cobrar (mínimo $1.000)</span>
+                  <input value={brebMonto} onChange={(e) => setBrebMonto(e.target.value.replaceAll(/\D/g, ''))} placeholder="Ej. 50000" inputMode="numeric" />
+                </label>
+                <ThemeButton disabled={Number(brebMonto) < 1000 || brebMutation.isPending} onClick={() => { setBreb(null); brebMutation.mutate(); }}>
+                  <QrCode size={18} /> {brebMutation.isPending ? 'Generando QR...' : brebVencido ? 'Generar nuevo QR' : 'Generar QR Bre-B'}
+                </ThemeButton>
+              </>
+            ) : (
+              <>
+                <img src={breb.qr} alt="Código QR de Bre-B" width={240} height={240} style={{ display: 'block', margin: '0 auto', background: '#fff', padding: 8, borderRadius: 12 }} />
+                <p style={{ textAlign: 'center', fontSize: 15 }}><strong>${breb.monto.toLocaleString('es-CO')} COP</strong></p>
+                <p style={{ textAlign: 'center', fontSize: 13, opacity: 0.75 }}>
+                  El cliente abre la app de su banco, elige pagar con QR y lo escanea. Vence en {Math.floor(segundosRestantes / 60)}:{String(segundosRestantes % 60).padStart(2, '0')}. Esta pantalla avisa sola cuando llegue el pago.
+                </p>
+                <ThemeButton tone="secondary" disabled={cancelarBreb.isPending} onClick={() => cancelarBreb.mutate()}>
+                  {cancelarBreb.isPending ? 'Cancelando...' : 'Cancelar este QR'}
+                </ThemeButton>
+              </>
+            )}
+            <hr className="tp-divider" />
+          </>
+        )}
+
         <p className="tp-modal-label">QR de TrendPay · tu QR personal, siempre el mismo y sin vencimiento</p>
         {cargandoPersonal ? (
           <p>Generando tu QR...</p>

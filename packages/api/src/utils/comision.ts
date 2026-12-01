@@ -8,6 +8,17 @@ export const CLAVE_COMISION_GENERAL = 'comision_pct';
 export const COMISION_POR_DEFECTO = 3;
 export const COMISION_MAXIMA = 20;
 
+// Cobros por QR Bre-B: tienen su propia cifra (Config "comision_breb_pct"), que por ahora es 0 mientras se prueba el cobro.
+// No usa la comisión general de consignaciones: así cambiar aquella nunca altera lo que se cobra por Bre-B.
+export const CLAVE_COMISION_BREB = 'comision_breb_pct';
+export const COMISION_BREB_POR_DEFECTO = 0;
+
+export async function comisionBrebPct(): Promise<number> {
+  const cfg = await prisma.config.findUnique({ where: { clave: CLAVE_COMISION_BREB } });
+  const pct = cfg ? Number.parseFloat(cfg.valor) : COMISION_BREB_POR_DEFECTO;
+  return Number.isFinite(pct) && pct >= 0 && pct <= COMISION_MAXIMA ? pct : COMISION_BREB_POR_DEFECTO;
+}
+
 export async function comisionGeneralPct(): Promise<number> {
   const cfg = await prisma.config.findUnique({ where: { clave: CLAVE_COMISION_GENERAL } });
   const pct = cfg ? Number.parseFloat(cfg.valor) : COMISION_POR_DEFECTO;
