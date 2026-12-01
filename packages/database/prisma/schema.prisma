@@ -384,6 +384,8 @@ model KushkiPayment {
   estado        String   @default("pendiente")
   // Comisión general con la que se cobró (la del momento de iniciar el pago)
   comisionPct   Decimal  @default(3) @map("comision_pct") @db.Decimal(5, 2)
+  // Parte fija en pesos de esa comisión (la del momento de iniciar el pago); la comisión total = % del monto + esta cifra
+  comisionFija  Decimal  @default(0) @map("comision_fija") @db.Decimal(18, 2)
   // Branch de Kushki con el que se creó el pago (null = el comercio de TrendPay). Para consultar o cancelar el
   // pago hay que usar las mismas llaves con las que se generó.
   comercioId    String?  @map("comercio_id")
@@ -473,6 +475,8 @@ model CobroDatafono {
   clientTransactionId  String   @unique @map("client_transaction_id")
   monto                Decimal  @db.Decimal(18, 2)
   comisionPct          Decimal  @default(0) @map("comision_pct") @db.Decimal(5, 2)
+  // Parte fija en pesos de la comisión (la que había al cobrar); comisión total = % del monto + esta cifra
+  comisionFija         Decimal  @default(0) @map("comision_fija") @db.Decimal(18, 2)
   // pendiente | aprobado | rechazado | cancelado | expirado | revision | reembolsando | reembolsado | error
   estado               String   @default("pendiente")
   // Reembolso (anulación) del cobro: UUID propio que une los avisos de Kushki de la anulación con este cobro

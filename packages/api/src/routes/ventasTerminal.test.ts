@@ -73,6 +73,17 @@ describe('Ventas y reembolsos hechos en el datáfono (webhook de card present)',
       expect([Number(tx.montoBruto), Number(tx.comisionValor), Number(tx.comisionPct)]).toEqual([40000, 1000, 2.5]);
     });
 
+    it('la comisión es porcentaje + parte fija: en una venta de 100.000 con 3,5% + $450 se acreditan 96.050', async () => {
+      const { e } = await empresa();
+      await prisma.config.createMany({ data: [{ clave: 'comision_datafono_pct', valor: '3.5' }, { clave: 'comision_fija', valor: '450' }] });
+      await enviar(aviso({ approved_transaction_amount: 100000, request_amount: 100000 }));
+      expect(await saldoDe(e.id)).toBe(96050);
+      const tx = await prisma.transaction.findFirstOrThrow({ where: { categoria: 'datafono' } });
+      expect([Number(tx.montoBruto), Number(tx.comisionValor), Number(tx.montoNeto)]).toEqual([100000, 3950, 96050]);
+      expect(Number((await prisma.cobroDatafono.findFirstOrThrow()).comisionFija)).toBe(450);
+      await prisma.config.deleteMany({ where: { clave: 'comision_fija' } });
+    });
+
     it('el mismo aviso repetido (Kushki reintenta) no acredita dos veces', async () => {
       const { e } = await empresa();
       const a = aviso();

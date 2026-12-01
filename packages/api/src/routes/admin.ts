@@ -12,7 +12,7 @@ import { cifrarLlavePrivada, credencialesDeComercio, terminaEn } from '../utils/
 import { modoAlmacenamiento, cifradoDelBucket } from '../utils/storage';
 import { PERMISOS_SEDE } from '../utils/cuentas';
 import { logger } from '../utils/logger';
-import { comisionGeneralPct, guardarComisionGeneralPct, COMISION_MAXIMA } from '../utils/comision';
+import { comisionGeneralPct, guardarComisionGeneralPct, comisionBrebPct, guardarComisionBrebPct, comisionFijaPesos, guardarComisionFija, COMISION_MAXIMA, COMISION_FIJA_MAXIMA } from '../utils/comision';
 import { comisionDatafonoPct } from '../utils/datafonos';
 import { periodoDe, rangoDelPeriodo, filtroDeFecha, construirSerie, tipoDeCategoria } from '../utils/periodos';
 import { contarDatos, limpiarDatos, limpiezaPermitida, FRASE_LIMPIEZA } from '../utils/limpiarDatos';
@@ -49,10 +49,11 @@ router.get('/metrics', authenticate, requireAdmin, async (req: Request, res: Res
       por_tipo[tipo].cantidad += cantidad; por_tipo[tipo].monto += monto;
     }
     const comision_pct     = await comisionGeneralPct();
+    const comision_fija    = await comisionFijaPesos();
     const comision_datafono_pct = await comisionDatafonoPct();
     res.json({ ok: true, metricas: {
       total_usuarios: totalUsuarios, saldo_plataforma: n(saldoAgg._sum.saldo), billeteras, total_volumen, total_comisiones, retiros_pendientes: retirosPend,
-      comision_pct, comision_datafono_pct, periodo: rango.periodo, periodo_etiqueta: rango.etiqueta, operaciones, operaciones_exitosas: exitosas, por_tipo,
+      comision_pct, comision_fija, comision_datafono_pct, periodo: rango.periodo, periodo_etiqueta: rango.etiqueta, operaciones, operaciones_exitosas: exitosas, por_tipo,
     } });
   } catch (e: any) { res.status(500).json({ ok: false, mensaje: e.message }); }
 });
@@ -211,19 +212,32 @@ router.delete('/users/:id', authenticate, requireAdmin, async (req: Request, res
 });
 
 // ══ GET/PUT /api/admin/comision ══
-// La comisión general de TrendPay (consignaciones y envíos entre cuentas). Se guarda en la base de datos y aplica a las
-// operaciones nuevas; las ya hechas conservan la comisión con la que se cobraron.
+// La comisión de TrendPay = porcentaje + una parte fija en pesos (la misma para todos los medios de pago). `comisionPct` aplica a las
+// recargas por PSE/tarjeta y envíos entre cuentas, `comisionBrebPct` a los cobros por QR Bre-B y `comisionFija` a todos (los datáfonos
+// tienen su porcentaje en Admin → Datáfonos). Se guarda en la base de datos y aplica a las operaciones nuevas; las ya hechas
+// conservan la comisión con la que se cobraron.
+const estadoComision = async () => ({ comisionPct: await comisionGeneralPct(), comisionBrebPct: await comisionBrebPct(), comisionFija: await comisionFijaPesos() });
+
 router.get('/comision', authenticate, requireAdmin, async (_req: Request, res: Response) => {
-  res.json({ ok: true, comisionPct: await comisionGeneralPct() });
+  res.json({ ok: true, ...(await estadoComision()) });
 });
 
 router.put('/comision', authenticate, requireAdmin, async (req: Request, res: Response) => {
-  const parse = z.object({ comisionPct: z.number().min(0).max(COMISION_MAXIMA) }).safeParse(req.body);
-  if (!parse.success) return res.status(400).json({ ok: false, mensaje: `La comisión debe estar entre 0% y ${COMISION_MAXIMA}%` });
-  const anterior = await comisionGeneralPct();
-  await guardarComisionGeneralPct(parse.data.comisionPct);
-  await prisma.auditLog.create({ data: { userId: req.user!.id, accion: 'COMISION_MODIFICADA', tabla: 'configs', registroId: 'comision_pct', ip: req.ip, datos: { antes: { comision: anterior }, despues: { comision: parse.data.comisionPct } } } }).catch(() => {});
-  res.json({ ok: true, comisionPct: parse.data.comisionPct });
+  const parse = z.object({
+    comisionPct: z.number().min(0).max(COMISION_MAXIMA).optional(),
+    comisionBrebPct: z.number().min(0).max(COMISION_MAXIMA).optional(),
+    comisionFija: z.number().min(0).max(COMISION_FIJA_MAXIMA).optional(),
+  }).safeParse(req.body);
+  if (!parse.success || Object.keys(parse.data).length === 0) {
+    return res.status(400).json({ ok: false, mensaje: `La comisión debe estar entre 0% y ${COMISION_MAXIMA}%, y la parte fija entre $0 y $${COMISION_FIJA_MAXIMA.toLocaleString('es-CO')}` });
+  }
+  const antes = await estadoComision();
+  if (parse.data.comisionPct !== undefined) await guardarComisionGeneralPct(parse.data.comisionPct);
+  if (parse.data.comisionBrebPct !== undefined) await guardarComisionBrebPct(parse.data.comisionBrebPct);
+  if (parse.data.comisionFija !== undefined) await guardarComisionFija(parse.data.comisionFija);
+  const despues = await estadoComision();
+  await prisma.auditLog.create({ data: { userId: req.user!.id, accion: 'COMISION_MODIFICADA', tabla: 'configs', registroId: 'comision_pct', ip: req.ip, datos: { antes: { comision: antes.comisionPct, breb: antes.comisionBrebPct, fija: antes.comisionFija }, despues: { comision: despues.comisionPct, breb: despues.comisionBrebPct, fija: despues.comisionFija } } } }).catch(() => {});
+  res.json({ ok: true, ...despues });
 });
 
 // ══ GET /api/admin/alertas ══

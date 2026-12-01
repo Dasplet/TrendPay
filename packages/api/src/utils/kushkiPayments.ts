@@ -4,7 +4,7 @@ import { genCodigo } from './security';
 import { getTransferStatus } from './kushki';
 import { credencialesDePago } from './comerciosKushki';
 import { logger } from './logger';
-import { calcularComision } from './comision';
+import { calcularComision, comisionDescontada } from './comision';
 import { conciliarRetirosEnProceso } from './retiros';
 
 const HORAS_REVISAR_CANCELADOS = 2; // cuánto tiempo se sigue vigilando un QR Bre-B cancelado o vencido
@@ -14,6 +14,7 @@ export type EstadoPago = 'completado' | 'pendiente' | 'rechazado';
 export interface ResultadoPago {
   estado: EstadoPago;
   saldo?: number;
+  acreditado?: number; // lo que de verdad llegó a la billetera (en un cobro Bre-B, el monto menos la comisión)
 }
 
 // Consulta el estado real en Kushki y, si el banco aprobó, acredita el saldo.
@@ -38,7 +39,11 @@ export async function resolverPagoPse(pago: KushkiPayment): Promise<ResultadoPag
 
   const monto = Number(pago.monto);
   const comisionPct = Number(pago.comisionPct); // la que se cobró al iniciar el pago, aunque la cifra haya cambiado después
-  const comisionValor = calcularComision(monto, comisionPct);
+  const comisionFija = Number(pago.comisionFija);
+  // PSE: la comisión se pagó ENCIMA del monto, así que se acredita completo. Bre-B: la comisión se DESCUENTA de lo cobrado.
+  const esBreb = pago.metodo === 'breb';
+  const comisionValor = esBreb ? comisionDescontada(monto, comisionPct, comisionFija) : calcularComision(monto, comisionPct, comisionFija);
+  const neto = esBreb ? monto - comisionValor : monto;
 
   const resultado = await prisma.$transaction(async (tx): Promise<ResultadoPago> => {
     const reclamo = await tx.kushkiPayment.updateMany({
@@ -55,7 +60,7 @@ export async function resolverPagoPse(pago: KushkiPayment): Promise<ResultadoPag
     const wallet = await tx.wallet.findUnique({ where: { userId: pagador?.cuentaPadreId ?? pago.userId } });
     if (!wallet) throw new Error('Billetera no encontrada');
 
-    const updated = await tx.wallet.update({ where: { id: wallet.id }, data: { saldo: { increment: monto } } });
+    const updated = await tx.wallet.update({ where: { id: wallet.id }, data: { saldo: { increment: neto } } });
     const saldoDespues = Number.parseFloat(updated.saldo.toString());
 
     await tx.transaction.create({
@@ -68,8 +73,8 @@ export async function resolverPagoPse(pago: KushkiPayment): Promise<ResultadoPag
         montoBruto: monto,
         comisionPct,
         comisionValor,
-        montoNeto: monto,
-        saldoAntes: saldoDespues - monto,
+        montoNeto: neto,
+        saldoAntes: saldoDespues - neto,
         saldoDespues,
         status: 'exitosa',
       },
@@ -80,11 +85,11 @@ export async function resolverPagoPse(pago: KushkiPayment): Promise<ResultadoPag
         userId: pago.userId,
         tipo: 'ok',
         titulo: 'Consignación exitosa',
-        mensaje: `Se acreditaron ${monto.toLocaleString('es-CO')} COP a tu billetera`,
+        mensaje: `Se acreditaron ${neto.toLocaleString('es-CO')} COP a tu billetera`,
       },
     });
 
-    return { estado: 'completado', saldo: saldoDespues };
+    return { estado: 'completado', saldo: saldoDespues, acreditado: neto };
   });
 
   if (resultado.saldo !== undefined) {

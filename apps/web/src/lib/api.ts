@@ -214,7 +214,7 @@ export const adminApi = {
   kushkiProbarTokenBreB: (monto?: number) => api.post('/admin/kushki/bre-b/probar-token', monto ? { monto } : {}),
   kushkiLimpiarWebhooks: () => api.delete('/admin/kushki/webhooks'),
   comision:       () => api.get('/admin/comision'),
-  guardarComision: (comisionPct: number) => api.put('/admin/comision', { comisionPct }),
+  guardarComision: (cambios: { comisionPct?: number; comisionBrebPct?: number; comisionFija?: number }) => api.put('/admin/comision', cambios),
   limpiezaEstado: () => api.get('/admin/limpieza'),
   limpiarDatos:   (frase: string, incluirVinculaciones = false) => api.post('/admin/limpieza', { frase, incluirVinculaciones }),
 };

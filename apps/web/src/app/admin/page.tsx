@@ -155,7 +155,7 @@ export default function AdminDashboard() {
         <KpiRing title="Volumen procesado" value={fmt(volumen)} ringPct={pct(exitosas, operaciones)} ringLabel={`${Math.round(pct(exitosas, operaciones))}%`}
           color={ACCENT_L} sub={`${exitosas} de ${operaciones} operaciones exitosas`} />
         <KpiRing title="Comisiones cobradas" value={fmt(comisiones)} ringPct={pct(tasaEfectiva, comisionPct)} ringLabel={`${tasaEfectiva.toFixed(1)}%`}
-          color={GREEN} sub={`Tasa efectiva · general ${comisionPct}% · datáfonos ${m.comision_datafono_pct ?? 0}%`} />
+          color={GREEN} sub={`Tasa efectiva · general ${comisionPct}% + ${fmt(num(m.comision_fija))} · datáfonos ${m.comision_datafono_pct ?? 0}%`} />
         <KpiRing title="Clientes" value={String(clientes.length)} ringPct={pct(verificados, clientes.length)} ringLabel={`${Math.round(pct(verificados, clientes.length))}%`}
           color={BLUE} sub={`${verificados} verificados${subcuentas ? ` · ${subcuentas} sede${subcuentas > 1 ? 's' : ''}` : ''}`} />
         <KpiRing title="Retiros pendientes" value={String(m.retiros_pendientes ?? pendientes.length)} ringPct={pct(m.retiros_pendientes ?? pendientes.length, retiros.length)} ringLabel={String(m.retiros_pendientes ?? pendientes.length)}

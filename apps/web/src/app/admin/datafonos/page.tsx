@@ -232,7 +232,7 @@ export default function DatafonosAdminPage() {
             <Btn variant="primary" disabled={comision === null || guardarComision.isPending || Number.isNaN(Number(comision)) || comision.trim() === ''} onClick={() => guardarComision.mutate(Number(comision))}>Guardar</Btn>
           </div>
           <p style={{ margin: '0 0 16px', fontSize: 12, opacity: 0.7, maxWidth: 420 }}>
-            Se descuenta del cobro antes de acreditar a la empresa. 0 = sin comisión. Aplica a los cobros nuevos; los ya hechos no cambian.
+            Se descuenta del cobro antes de acreditar a la empresa, y a este porcentaje se le suma la parte fija en pesos de Admin → Comisiones. Aplica a los cobros nuevos; los ya hechos no cambian.
           </p>
         </div>
       </Panel>

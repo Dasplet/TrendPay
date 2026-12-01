@@ -4,6 +4,7 @@ import { prisma } from '../index';
 import { genCodigo, decrypt } from './security';
 import { logger } from './logger';
 import { comisionDatafonoDeEmpresa } from './datafonos';
+import { comisionDatafono, comisionFijaPesos } from './comision';
 
 // ══════════════════════════════════════
 // VENTAS HECHAS EN EL DATÁFONO
@@ -54,7 +55,7 @@ export function fechaDelAviso(b: Aviso): Date {
   return Number.isFinite(ms) && ms > ahora - 400 * 86_400_000 && ms <= ahora + 5 * 60_000 ? new Date(ms) : new Date(ahora);
 }
 
-export interface OpcionesAviso { comisionPct?: number }
+export interface OpcionesAviso { comisionPct?: number; comisionFija?: number }
 
 export type Clasificacion = { tipo: 'venta' | 'reembolso' } | { ignorar: string };
 
@@ -100,8 +101,10 @@ const esWeb = (t: TerminalKushki) => t.modelo === 'WEB';
 // ── Venta aprobada en el datáfono: acredita el neto en la billetera de la empresa ──
 async function registrarVenta(terminal: TerminalKushki, b: Aviso, clave: string, monto: number, opciones: OpcionesAviso = {}): Promise<ResultadoAviso> {
   const pct = opciones.comisionPct ?? await comisionDatafonoDeEmpresa(terminal.titularId);
+  // Al importar ventas viejas con un % propio no se suma la parte fija, a menos que se indique
+  const fija = opciones.comisionFija ?? (opciones.comisionPct === undefined ? await comisionFijaPesos() : 0);
   const fecha = fechaDelAviso(b);
-  const comision = Math.round((monto * pct) / 100);
+  const comision = comisionDatafono(monto, pct, fija);
   const neto = monto - comision;
   const userId = terminal.sedeId ?? terminal.titularId; // quién "cobró": la tienda del datáfono, o la empresa si no tiene tienda
 
@@ -109,7 +112,7 @@ async function registrarVenta(terminal: TerminalKushki, b: Aviso, clave: string,
     await prisma.$transaction(async (tx) => {
       const cobro = await tx.cobroDatafono.create({
         data: {
-          terminalId: terminal.id, userId, clientTransactionId: `terminal:${clave}`, monto, comisionPct: pct, estado: 'aprobado',
+          terminalId: terminal.id, userId, clientTransactionId: `terminal:${clave}`, monto, comisionPct: pct, comisionFija: fija, estado: 'aprobado',
           estadoTerminal: 'APPROVAL', origen: 'terminal', tipo: 'cobro', createdAt: fecha,
           transactionReference: texto(b.transaction_reference) ?? clave, ticketNumber: texto(b.ticket_number, 40),
         },

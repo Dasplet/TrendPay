@@ -5,6 +5,7 @@ import { genCodigo, encrypt, decrypt } from './security';
 import { logger } from './logger';
 import { randomBytes } from 'node:crypto';
 import { buscarTransaccion, businessCodeDeTitular } from './kushkiOne';
+import { comisionDatafono } from './comision';
 
 // ══════════════════════════════════════
 // COBROS CON DATÁFONO (Kushki One)
@@ -131,9 +132,9 @@ async function sedeDelCobro(tx: Tx, cobro: CobroConTerminal): Promise<string | n
 }
 
 // Lo que se le acreditó a la billetera por este cobro (monto menos la comisión que había al cobrar)
-export const netoDelCobro = (cobro: { monto: unknown; comisionPct: unknown }) => {
+export const netoDelCobro = (cobro: { monto: unknown; comisionPct: unknown; comisionFija?: unknown }) => {
   const monto = Number(cobro.monto);
-  return monto - Math.round((monto * Number(cobro.comisionPct)) / 100);
+  return monto - comisionDatafono(monto, Number(cobro.comisionPct), Number(cobro.comisionFija ?? 0));
 };
 
 const ESTADOS_REEMBOLSABLES = ['aprobado'];
@@ -143,7 +144,7 @@ const ESTADOS_REEMBOLSABLES = ['aprobado'];
 export async function completarReembolso(cobro: CobroConTerminal, adminId?: string | null): Promise<ResultadoCobro> {
   const monto = Number(cobro.monto);
   const pct = Number(cobro.comisionPct);
-  const comision = Math.round((monto * pct) / 100);
+  const comision = comisionDatafono(monto, pct, Number(cobro.comisionFija));
   const neto = monto - comision;
 
   const resultado = await prisma.$transaction(async (tx): Promise<ResultadoCobro> => {
@@ -227,7 +228,7 @@ export async function acreditarCobro(cobro: CobroConTerminal, conf: Confirmacion
   }
 
   const pct = Number(cobro.comisionPct);
-  const comision = Math.round((monto * pct) / 100);
+  const comision = comisionDatafono(monto, pct, Number(cobro.comisionFija));
   const neto = monto - comision;
 
   const resultado = await prisma.$transaction(async (tx): Promise<ResultadoCobro> => {

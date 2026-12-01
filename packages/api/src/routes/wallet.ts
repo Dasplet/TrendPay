@@ -7,7 +7,7 @@ import { genCodigo, genQrToken } from '../utils/security';
 import { logger } from '../utils/logger';
 import { exigir2fa } from '../utils/verificacion2fa';
 
-import { comisionGeneralPct, calcularComision } from '../utils/comision';
+import { comisionGeneralPct, comisionFijaPesos, calcularComision } from '../utils/comision';
 import { conCuenta, saldoVisible } from '../utils/cuentas';
 import { transferenciasInternas } from '../utils/transferenciasInternas';
 
@@ -35,7 +35,7 @@ function mapTransaction(t: any) {
 // ══ GET /api/wallet/comision ══
 // La comisión general vigente, para que las pantallas de consignar y enviar muestren la cifra real
 router.get('/comision', authenticate, conCuenta(), async (_req: Request, res: Response) => {
-  res.json({ ok: true, comisionPct: await comisionGeneralPct() });
+  res.json({ ok: true, comisionPct: await comisionGeneralPct(), comisionFija: await comisionFijaPesos() });
 });
 
 // ══ GET /api/wallet/balance ══
@@ -181,7 +181,7 @@ router.post('/enviar', transferenciasInternas, authenticate, walletLimiter, conC
     if (receptor.bloqueado) throw new ApiError(400, 'El destinatario tiene la cuenta bloqueada');
 
     const comisionPct = await comisionGeneralPct();
-    const comisionValor = calcularComision(monto, comisionPct);
+    const comisionValor = calcularComision(monto, comisionPct, await comisionFijaPesos());
     const total = monto + comisionValor;
     const codigo = genCodigo('ENV');
     const notaSuffix = nota ? ` · ${nota}` : '';

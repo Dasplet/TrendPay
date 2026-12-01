@@ -1,7 +1,7 @@
 import request from 'supertest';
 import app, { prisma } from '../index';
 import { limpiarBaseDeDatos, crearUsuarioDePrueba, tokenPara } from '../tests/testUtils';
-import { calcularComision } from '../utils/comision';
+import { calcularComision, comisionDescontada, comisionDatafono } from '../utils/comision';
 
 jest.mock('../utils/kushki', () => {
   const actual = jest.requireActual('../utils/kushki');
@@ -11,10 +11,10 @@ import { chargeCardToken, initTransfer, getTransferStatus } from '../utils/kushk
 import { resolverPagoPse } from '../utils/kushkiPayments';
 
 describe('Comisión general configurable', () => {
-  afterAll(async () => { await limpiarBaseDeDatos(); await prisma.config.deleteMany({ where: { clave: 'comision_pct' } }); await prisma.$disconnect(); });
+  afterAll(async () => { await limpiarBaseDeDatos(); await prisma.config.deleteMany({ where: { clave: { in: ['comision_pct', 'comision_breb_pct', 'comision_fija'] } } }); await prisma.$disconnect(); });
   beforeEach(async () => {
     await limpiarBaseDeDatos();
-    await prisma.config.deleteMany({ where: { clave: 'comision_pct' } });
+    await prisma.config.deleteMany({ where: { clave: { in: ['comision_pct', 'comision_breb_pct', 'comision_fija'] } } });
     jest.clearAllMocks();
   });
 
@@ -62,7 +62,7 @@ describe('Comisión general configurable', () => {
 
     const auditoria = await prisma.auditLog.findMany({ where: { accion: 'COMISION_MODIFICADA' }, orderBy: { createdAt: 'asc' } });
     expect(auditoria).toHaveLength(2);
-    expect(auditoria[1].datos).toEqual({ antes: { comision: 0 }, despues: { comision: 20 } });
+    expect(auditoria[1].datos).toEqual({ antes: { comision: 0, breb: 0, fija: 0 }, despues: { comision: 20, breb: 0, fija: 0 } });
   });
 
   it('un cliente ve la comisión vigente para mostrar el total real antes de pagar', async () => {
@@ -71,6 +71,58 @@ describe('Comisión general configurable', () => {
     expect((await request(app).get('/api/wallet/comision').set('Authorization', `Bearer ${token}`)).body.comisionPct).toBe(3);
     await fijar(await admin(), 1.5);
     expect((await request(app).get('/api/wallet/comision').set('Authorization', `Bearer ${token}`)).body.comisionPct).toBe(1.5);
+  });
+
+  it('la comisión suma el porcentaje y una parte fija en pesos; en los cobros descontados nunca pasa del monto', () => {
+    expect(calcularComision(100000, 3.5, 450)).toBe(3950);
+    expect(calcularComision(1000, 0, 450)).toBe(450);
+    expect(calcularComision(10001, 3.5, 450)).toBe(801);   // 350.035 → 351 + 450
+    expect(comisionDescontada(100000, 3.5, 450)).toBe(3950);
+    expect(comisionDescontada(300, 3.5, 450)).toBe(300);   // tope: el neto queda en 0, no negativo
+    expect(comisionDatafono(100000, 3.5, 450)).toBe(3950);
+    expect(comisionDatafono(12345, 3.5, 450)).toBe(432 + 450); // el datáfono redondea al peso más cercano: 432,075 → 432
+    expect(comisionDatafono(200, 3.5, 450)).toBe(200);
+  });
+
+  it('el administrador fija la parte fija y la del Bre-B; queda guardada, auditada y la ven los clientes', async () => {
+    const token = await admin();
+    expect((await request(app).get('/api/admin/comision').set('Authorization', `Bearer ${token}`)).body).toMatchObject({ comisionPct: 3, comisionBrebPct: 0, comisionFija: 0 });
+    const res = await request(app).put('/api/admin/comision').set('Authorization', `Bearer ${token}`).send({ comisionPct: 3.5, comisionBrebPct: 3.5, comisionFija: 450 });
+    expect(res.status).toBe(200);
+    expect(res.body).toMatchObject({ comisionPct: 3.5, comisionBrebPct: 3.5, comisionFija: 450 });
+    expect((await request(app).put('/api/admin/comision').set('Authorization', `Bearer ${token}`).send({ comisionFija: -1 })).status).toBe(400);
+    expect((await request(app).put('/api/admin/comision').set('Authorization', `Bearer ${token}`).send({})).status).toBe(400);
+    const cliente = tokenPara(await crearUsuarioDePrueba({ saldo: 0 }));
+    expect((await request(app).get('/api/wallet/comision').set('Authorization', `Bearer ${cliente}`)).body).toMatchObject({ comisionPct: 3.5, comisionFija: 450 });
+    const metricas = await request(app).get('/api/admin/metrics').set('Authorization', `Bearer ${token}`);
+    expect(metricas.body.metricas.comision_fija).toBe(450);
+  });
+
+  it('PSE y tarjeta: la comisión (% + fija) se cobra ENCIMA y la billetera recibe el monto completo', async () => {
+    const token = await admin();
+    await request(app).put('/api/admin/comision').set('Authorization', `Bearer ${token}`).send({ comisionPct: 3.5, comisionFija: 450 });
+    const user = await crearUsuarioDePrueba({ saldo: 0 });
+    (chargeCardToken as jest.Mock).mockResolvedValue({ ticketNumber: 'tk-fija', transactionReference: 'ref-fija' });
+    const res = await request(app).post('/api/kushki/consignar/tarjeta').set('Authorization', `Bearer ${tokenPara(user)}`).send({ token: 'tok_tarjeta_fija_1234', monto: 100000 });
+    expect(res.status).toBe(200);
+    expect(chargeCardToken).toHaveBeenCalledWith('tok_tarjeta_fija_1234', 103950); // 100.000 + 3,5% + 450
+    const tx = await prisma.transaction.findFirstOrThrow({ where: { userId: user.id } });
+    expect(Number(tx.comisionValor)).toBe(3950);
+    expect(Number(tx.montoNeto)).toBe(100000);
+
+    (initTransfer as jest.Mock).mockResolvedValue({ redirectUrl: 'https://banco.test/pagar', transactionReference: 'tr-fija' });
+    const pse = await request(app).post('/api/kushki/consignar/pse/iniciar').set('Authorization', `Bearer ${tokenPara(user)}`)
+      .send({ token: 'tok_pse_fija_1234567', monto: 100000, documentType: 'CC', documentNumber: '1023456789', email: 'a@b.co', nombreCompleto: 'Marta Gómez' });
+    expect(pse.status).toBe(200);
+    expect(initTransfer).toHaveBeenCalledWith('tok_pse_fija_1234567', 103950, expect.anything());
+    const pago = await prisma.kushkiPayment.findFirstOrThrow({ where: { reference: 'tok_pse_fija_1234567' } });
+    expect(Number(pago.comisionFija)).toBe(450);
+    await request(app).put('/api/admin/comision').set('Authorization', `Bearer ${token}`).send({ comisionFija: 0 }); // cambia antes de acreditar
+    (getTransferStatus as jest.Mock).mockResolvedValue({ estado: 'aprobada', ticketNumber: 'tk-pse-fija' });
+    await resolverPagoPse(pago);
+    const txPse = await prisma.transaction.findFirstOrThrow({ where: { userId: user.id, categoria: 'consigna', montoBruto: 100000 }, orderBy: { createdAt: 'desc' } });
+    expect(Number(txPse.comisionValor)).toBe(3950); // la original (con la fija de 450)
+    expect(Number(txPse.montoNeto)).toBe(100000);
   });
 
   describe('se aplica en las operaciones', () => {

@@ -289,7 +289,7 @@ describe('Kushki routes', () => {
 
     it('un QR Bre-B cancelado o vencido que el banco igual alcanzó a cobrar se acredita una sola vez', async () => {
       const user = await crearUsuarioDePrueba({ saldo: 0 });
-      await prisma.kushkiPayment.create({ data: { userId: user.id, reference: 'tok_breb_cancelado_1', metodo: 'breb', monto: 15000, estado: 'rechazado', createdAt: haceMinutos(20) } });
+      await prisma.kushkiPayment.create({ data: { userId: user.id, reference: 'tok_breb_cancelado_1', metodo: 'breb', monto: 15000, comisionPct: 0, estado: 'rechazado', createdAt: haceMinutos(20) } });
       (getTransferStatus as jest.Mock).mockResolvedValue({ estado: 'aprobada', ticketNumber: 'BREB-TARDE' });
 
       const resumen = await conciliarPagosPendientes();
@@ -305,9 +305,9 @@ describe('Kushki routes', () => {
 
     it('un QR Bre-B cancelado que sigue sin pagarse se queda rechazado, y los rechazados de PSE o de hace horas no se revisan', async () => {
       const user = await crearUsuarioDePrueba({ saldo: 0 });
-      await prisma.kushkiPayment.create({ data: { userId: user.id, reference: 'tok_breb_cancelado_2', metodo: 'breb', monto: 15000, estado: 'rechazado', createdAt: haceMinutos(20) } });
+      await prisma.kushkiPayment.create({ data: { userId: user.id, reference: 'tok_breb_cancelado_2', metodo: 'breb', monto: 15000, comisionPct: 0, estado: 'rechazado', createdAt: haceMinutos(20) } });
       await prisma.kushkiPayment.create({ data: { userId: user.id, reference: 'tok_pse_rechazado_1', metodo: 'pse', monto: 15000, estado: 'rechazado', createdAt: haceMinutos(20) } });
-      await prisma.kushkiPayment.create({ data: { userId: user.id, reference: 'tok_breb_viejo_1', metodo: 'breb', monto: 15000, estado: 'rechazado', createdAt: haceMinutos(60 * 5) } });
+      await prisma.kushkiPayment.create({ data: { userId: user.id, reference: 'tok_breb_viejo_1', metodo: 'breb', monto: 15000, comisionPct: 0, estado: 'rechazado', createdAt: haceMinutos(60 * 5) } });
       (getTransferStatus as jest.Mock).mockResolvedValue({ estado: 'pendiente' });
 
       const resumen = await conciliarPagosPendientes();
@@ -428,7 +428,7 @@ describe('Kushki routes', () => {
       const res = await request(app).post('/api/kushki/consignar/breb/iniciar').set('Authorization', `Bearer ${tokenPara(user)}`).send({ monto: 30000 });
 
       expect(res.status).toBe(200);
-      expect(res.body).toEqual({ ok: true, qr: QR, token: 'tok_breb_1234567890', expiraEnSegundos: 600 });
+      expect(res.body).toEqual({ ok: true, qr: QR, token: 'tok_breb_1234567890', expiraEnSegundos: 600, comision: 0, neto: 30000 });
       expect(iniciarPagoBreB).toHaveBeenCalledWith(30000, CRED_BRANCH);
       const wallet = await prisma.wallet.findUnique({ where: { userId: user.id } });
       expect(Number(wallet!.saldo)).toBe(0);
@@ -438,16 +438,38 @@ describe('Kushki routes', () => {
       expect(Number(pago!.comisionPct)).toBe(0);
     });
 
-    it('la comisión del Bre-B es propia (comision_breb_pct) y no cambia con la comisión general', async () => {
+    it('la comisión del Bre-B (% propio + parte fija) se descuenta de lo cobrado: el QR sale por el monto exacto', async () => {
       const user = await crearUsuarioDePrueba({ saldo: 0 });
       await crearBranch(user.id);
       await prisma.config.upsert({ where: { clave: 'comision_pct' }, create: { clave: 'comision_pct', valor: '7' }, update: { valor: '7' } });
-      await prisma.config.upsert({ where: { clave: 'comision_breb_pct' }, create: { clave: 'comision_breb_pct', valor: '2' }, update: { valor: '2' } });
+      await prisma.config.upsert({ where: { clave: 'comision_breb_pct' }, create: { clave: 'comision_breb_pct', valor: '3.5' }, update: { valor: '3.5' } });
+      await prisma.config.upsert({ where: { clave: 'comision_fija' }, create: { clave: 'comision_fija', valor: '450' }, update: { valor: '450' } });
       (iniciarPagoBreB as jest.Mock).mockResolvedValue({ token: 'tok_breb_comision_1', qr: QR });
-      const res = await request(app).post('/api/kushki/consignar/breb/iniciar').set('Authorization', `Bearer ${tokenPara(user)}`).send({ monto: 10000 });
+      const res = await request(app).post('/api/kushki/consignar/breb/iniciar').set('Authorization', `Bearer ${tokenPara(user)}`).send({ monto: 100000 });
       expect(res.status).toBe(200);
-      expect(iniciarPagoBreB).toHaveBeenCalledWith(10200, CRED_BRANCH);
-      await prisma.config.deleteMany({ where: { clave: { in: ['comision_pct', 'comision_breb_pct'] } } });
+      expect(iniciarPagoBreB).toHaveBeenCalledWith(100000, CRED_BRANCH); // el cliente paga el precio exacto
+      expect(res.body).toMatchObject({ comision: 3950, neto: 96050 });
+      const pago = await prisma.kushkiPayment.findUnique({ where: { reference: 'tok_breb_comision_1' } });
+      expect(Number(pago!.comisionPct)).toBe(3.5); // la del Bre-B, no la general (7)
+      expect(Number(pago!.comisionFija)).toBe(450);
+
+      // Al aprobarse el banco, a la billetera llega el neto y el movimiento muestra la comisión
+      (getTransferStatus as jest.Mock).mockResolvedValue({ estado: 'aprobada', ticketNumber: 'BREB-COM' });
+      const conf = await request(app).post('/api/kushki/consignar/pse/confirmar').set('Authorization', `Bearer ${tokenPara(user)}`).send({ token: 'tok_breb_comision_1' });
+      expect(conf.body).toMatchObject({ ok: true, estado: 'completado', saldo: 96050, acreditado: 96050 });
+      const tx = await prisma.transaction.findFirst({ where: { userId: user.id, categoria: 'consigna' } });
+      expect(Number(tx!.montoBruto)).toBe(100000);
+      expect(Number(tx!.comisionValor)).toBe(3950);
+      expect(Number(tx!.montoNeto)).toBe(96050);
+      await prisma.config.deleteMany({ where: { clave: { in: ['comision_pct', 'comision_breb_pct', 'comision_fija'] } } });
+    });
+
+    it('la comisión de un cobro Bre-B nunca pasa del monto cobrado (el neto no queda negativo)', async () => {
+      const user = await crearUsuarioDePrueba({ saldo: 0 });
+      await prisma.kushkiPayment.create({ data: { userId: user.id, reference: 'tok_breb_chico_001', metodo: 'breb', monto: 300, comisionPct: 3.5, comisionFija: 450, estado: 'pendiente' } });
+      (getTransferStatus as jest.Mock).mockResolvedValue({ estado: 'aprobada', ticketNumber: 'BREB-CH' });
+      const conf = await request(app).post('/api/kushki/consignar/pse/confirmar').set('Authorization', `Bearer ${tokenPara(user)}`).send({ token: 'tok_breb_chico_001' });
+      expect(conf.body).toMatchObject({ estado: 'completado', saldo: 0, acreditado: 0 });
     });
 
     it('una subcuenta genera el QR con el Branch de su cuenta padre', async () => {
@@ -491,7 +513,7 @@ describe('Kushki routes', () => {
 
     it('al aprobarse en Kushki se acredita una sola vez, con descripción Bre-B (confirmar y conciliación)', async () => {
       const user = await crearUsuarioDePrueba({ saldo: 0 });
-      await prisma.kushkiPayment.create({ data: { userId: user.id, reference: 'tok_breb_aprobado_1', metodo: 'breb', monto: 20000, estado: 'pendiente' } });
+      await prisma.kushkiPayment.create({ data: { userId: user.id, reference: 'tok_breb_aprobado_1', metodo: 'breb', monto: 20000, comisionPct: 0, estado: 'pendiente' } });
       (getTransferStatus as jest.Mock).mockResolvedValue({ estado: 'aprobada', ticketNumber: 'BREB-1' });
 
       const res = await request(app).post('/api/kushki/consignar/pse/confirmar').set('Authorization', `Bearer ${tokenPara(user)}`).send({ token: 'tok_breb_aprobado_1' });
@@ -508,7 +530,7 @@ describe('Kushki routes', () => {
     describe('POST /consignar/breb/cancelar', () => {
       const cancelar = (user: any, token: string) => request(app).post('/api/kushki/consignar/breb/cancelar').set('Authorization', `Bearer ${tokenPara(user)}`).send({ token });
       const crearPendiente = (userId: string, reference: string, metodo = 'breb') =>
-        prisma.kushkiPayment.create({ data: { userId, reference, metodo, monto: 20000, estado: 'pendiente' } });
+        prisma.kushkiPayment.create({ data: { userId, reference, metodo, monto: 20000, comisionPct: 0, estado: 'pendiente' } });
 
       it('cancela el QR en Kushki y cierra el pago sin acreditar nada', async () => {
         const user = await crearUsuarioDePrueba({ saldo: 0 });
@@ -524,7 +546,7 @@ describe('Kushki routes', () => {
       it('un pago de un Branch se cancela y se consulta con las llaves de ese Branch', async () => {
         const user = await crearUsuarioDePrueba({ saldo: 0 });
         const branch = await crearBranch(user.id);
-        await prisma.kushkiPayment.create({ data: { userId: user.id, reference: 'tok_breb_branch_001', metodo: 'breb', monto: 20000, estado: 'pendiente', comercioId: branch.id } });
+        await prisma.kushkiPayment.create({ data: { userId: user.id, reference: 'tok_breb_branch_001', metodo: 'breb', monto: 20000, comisionPct: 0, estado: 'pendiente', comercioId: branch.id } });
         (cancelarPagoBreB as jest.Mock).mockResolvedValue(false);
         (getTransferStatus as jest.Mock).mockResolvedValue({ estado: 'aprobada', ticketNumber: 'BREB-B1' });
         const res = await cancelar(user, 'tok_breb_branch_001');
@@ -547,7 +569,7 @@ describe('Kushki routes', () => {
         const otro = await crearUsuarioDePrueba();
         await crearPendiente(dueno.id, 'tok_breb_ajeno_123');
         await crearPendiente(otro.id, 'tok_pse_no_breb_12', 'pse');
-        await prisma.kushkiPayment.create({ data: { userId: otro.id, reference: 'tok_breb_ya_hecho_1', metodo: 'breb', monto: 1000, estado: 'completado' } });
+        await prisma.kushkiPayment.create({ data: { userId: otro.id, reference: 'tok_breb_ya_hecho_1', metodo: 'breb', monto: 1000, comisionPct: 0, estado: 'completado' } });
 
         expect((await cancelar(otro, 'tok_breb_ajeno_123')).status).toBe(404);
         expect((await cancelar(otro, 'tok_pse_no_breb_12')).status).toBe(404);
@@ -567,7 +589,7 @@ describe('Kushki routes', () => {
 
     it('la conciliación automática también revisa los pagos Bre-B pendientes', async () => {
       const user = await crearUsuarioDePrueba({ saldo: 0 });
-      const pago = await prisma.kushkiPayment.create({ data: { userId: user.id, reference: 'tok_breb_concilia_1', metodo: 'breb', monto: 10000, estado: 'pendiente' } });
+      const pago = await prisma.kushkiPayment.create({ data: { userId: user.id, reference: 'tok_breb_concilia_1', metodo: 'breb', monto: 10000, comisionPct: 0, estado: 'pendiente' } });
       await prisma.$executeRaw`UPDATE kushki_payments SET created_at = NOW() - INTERVAL '10 minutes' WHERE id = ${pago.id}`;
       (getTransferStatus as jest.Mock).mockResolvedValue({ estado: 'rechazada' });
       const resumen = await conciliarPagosPendientes();

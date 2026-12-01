@@ -33,7 +33,7 @@ describe('Webhook de Kushki para consignaciones (Bre-B / PSE)', () => {
   });
 
   const crearPago = (userId: string, reference: string, metodo = 'breb') =>
-    prisma.kushkiPayment.create({ data: { userId, reference, metodo, monto: 20000, estado: 'pendiente' } });
+    prisma.kushkiPayment.create({ data: { userId, reference, metodo, monto: 20000, comisionPct: 0, estado: 'pendiente' } });
   const saldoDe = async (userId: string) => Number((await prisma.wallet.findUnique({ where: { userId } }))!.saldo);
 
   it('rechaza un aviso sin firma o con firma falsa y no consulta ni acredita nada', async () => {

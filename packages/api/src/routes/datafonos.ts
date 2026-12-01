@@ -18,6 +18,7 @@ import { terminalDelAviso, webhookSecretDeTitular, procesarAvisoTerminal, claveD
 import { encrypt } from '../utils/security';
 import { sincronizarEmpresa } from '../utils/sincronizarVentas';
 import { importarVentasCsv } from '../utils/importarVentas';
+import { comisionFijaPesos, comisionDatafono } from '../utils/comision';
 import multer from 'multer';
 import { terminaEn } from '../utils/comerciosKushki';
 
@@ -88,7 +89,7 @@ router.post('/cobros', authenticate, walletLimiter, conCuenta('recargar'), async
   if (await terminalOcupado(terminal.id)) return res.status(409).json({ ok: false, mensaje: 'Ese datáfono tiene un cobro en curso. Espera a que termine' });
 
   const cobro = await prisma.cobroDatafono.create({
-    data: { terminalId: terminal.id, userId: req.user!.id, clientTransactionId: randomUUID(), monto, comisionPct: await comisionDatafonoDeEmpresa(terminal.titularId) },
+    data: { terminalId: terminal.id, userId: req.user!.id, clientTransactionId: randomUUID(), monto, comisionPct: await comisionDatafonoDeEmpresa(terminal.titularId), comisionFija: await comisionFijaPesos() },
     include: { terminal: true },
   });
 
@@ -198,8 +199,8 @@ export function inicioDePeriodo(periodo: Periodo, ahora = Date.now()): Date {
 interface FilaResumen { cobros: number; bruto: number; comision: number; neto: number }
 const vacia = (): FilaResumen => ({ cobros: 0, bruto: 0, comision: 0, neto: 0 });
 // monto ya viene con signo (negativo en un reembolso); el contador solo cuenta cobros, no reembolsos
-function sumar(fila: FilaResumen, monto: number, pct: number, signo = 1) {
-  const comision = Math.round((monto * pct) / 100);
+function sumar(fila: FilaResumen, monto: number, pct: number, signo = 1, fija = 0) {
+  const comision = signo < 0 ? 0 : comisionDatafono(monto, pct, fija); // un reembolso no lleva comisión
   fila.cobros += signo > 0 ? 1 : 0; fila.bruto += monto; fila.comision += comision; fila.neto += monto - comision;
 }
 
@@ -218,7 +219,7 @@ async function resumenDeCobros(where: object, desde: Date) {
         where,
       ],
     },
-    select: { tipo: true, monto: true, comisionPct: true, terminal: { select: { id: true, alias: true, modelo: true, sedeId: true, sede: { select: { nombre: true } }, titular: { select: { id: true, nombre: true } } } } },
+    select: { tipo: true, monto: true, comisionPct: true, comisionFija: true, terminal: { select: { id: true, alias: true, modelo: true, sedeId: true, sede: { select: { nombre: true } }, titular: { select: { id: true, nombre: true } } } } },
   });
   const total = vacia();
   const porCanal = { datafono: vacia(), web: vacia() };
@@ -227,13 +228,14 @@ async function resumenDeCobros(where: object, desde: Date) {
     const signo = c.tipo === 'reembolso' ? -1 : 1;
     const monto = Number(c.monto) * signo;
     const pct = c.tipo === 'reembolso' ? 0 : Number(c.comisionPct); // el reembolso no devuelve la comisión
+    const fija = c.tipo === 'reembolso' ? 0 : Number(c.comisionFija);
     const t = c.terminal;
     const clave = `${t.titular.id}:${t.sedeId ?? ''}`;
     let tienda = tiendas.get(clave);
     if (!tienda) { tienda = { ...vacia(), empresa: t.titular.nombre, sedeId: t.sedeId, nombre: t.sede?.nombre ?? 'Sin tienda asignada', terminales: new Map() }; tiendas.set(clave, tienda); }
     let term = tienda.terminales.get(t.id);
     if (!term) { term = { ...vacia(), id: t.id, alias: t.alias, canal: t.modelo === 'WEB' ? 'web' : 'datafono' }; tienda.terminales.set(t.id, term); }
-    sumar(total, monto, pct, signo); sumar(tienda, monto, pct, signo); sumar(term, monto, pct, signo); sumar(porCanal[term.canal], monto, pct, signo);
+    sumar(total, monto, pct, signo, fija); sumar(tienda, monto, pct, signo, fija); sumar(term, monto, pct, signo, fija); sumar(porCanal[term.canal], monto, pct, signo, fija);
   }
   return {
     total,
@@ -564,7 +566,7 @@ router.put('/admin/terminales/:id', authenticate, requireAdmin, async (req: Requ
 
 // GET/PUT /api/datafonos/admin/config  → comisión de TrendPay sobre los cobros con datáfono (0 = sin comisión)
 router.get('/admin/config', authenticate, requireAdmin, async (_req: Request, res: Response) => {
-  res.json({ ok: true, comisionPct: await comisionDatafonoPct() });
+  res.json({ ok: true, comisionPct: await comisionDatafonoPct(), comisionFija: await comisionFijaPesos() });
 });
 
 router.put('/admin/config', authenticate, requireAdmin, async (req: Request, res: Response) => {
@@ -605,7 +607,7 @@ router.get('/admin/cobros', authenticate, requireAdmin, async (_req: Request, re
   res.json({
     ok: true,
     cobros: cobros.map((c) => ({
-      id: c.id, estado: c.estado, estadoTerminal: c.estadoTerminal, detalle: c.detalle, monto: Number(c.monto), comisionPct: Number(c.comisionPct),
+      id: c.id, estado: c.estado, estadoTerminal: c.estadoTerminal, detalle: c.detalle, monto: Number(c.monto), comisionPct: Number(c.comisionPct), comisionFija: Number(c.comisionFija),
       terminal: c.terminal.alias, empresa: c.terminal.titular.nombre, cajero: c.origen === 'terminal' ? 'En el datáfono' : c.user.nombre, tipo: c.tipo, origen: c.origen, ticketNumber: c.ticketNumber, creado: c.createdAt,
     })),
   });

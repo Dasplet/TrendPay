@@ -13,23 +13,27 @@ export default function ComisionesPage() {
   const m   = data?.metricas || {};
   const txs = txData?.transacciones || [];
   const queryClient = useQueryClient();
-  // La cifra vigente sale del servidor; lo que se escribe en la casilla solo se guarda al pulsar "Guardar comisión"
-  const { data: comData } = useQuery({ queryKey:['admin-comision'], queryFn:()=>adminApi.comision(), select:d=>Number(d.data.comisionPct) });
-  const vigente = comData ?? m.comision_pct ?? 3;
-  const [editado, setEditado] = useState<string | null>(null);
-  const valorEscrito = editado ?? String(vigente);
-  const numero = Number.parseFloat(valorEscrito.replace(',', '.'));
-  const valido = valorEscrito.trim() !== '' && Number.isFinite(numero) && numero >= 0 && numero <= 20;
+  // Las cifras vigentes salen del servidor; lo que se escribe en las casillas solo se guarda al pulsar "Guardar comisión"
+  const { data: com } = useQuery({ queryKey:['admin-comision'], queryFn:()=>adminApi.comision(), select:d=>({ pct:Number(d.data.comisionPct), breb:Number(d.data.comisionBrebPct), fija:Number(d.data.comisionFija) }) });
+  const vigente = { pct: com?.pct ?? m.comision_pct ?? 3, breb: com?.breb ?? 0, fija: com?.fija ?? m.comision_fija ?? 0 };
+  const [editado, setEditado] = useState<{ pct?: string; breb?: string; fija?: string }>({});
+  const escrito = { pct: editado.pct ?? String(vigente.pct), breb: editado.breb ?? String(vigente.breb), fija: editado.fija ?? String(vigente.fija) };
+  const num = (v: string) => Number.parseFloat(v.replace(',', '.'));
+  const valido = (v: string, max: number) => v.trim() !== '' && Number.isFinite(num(v)) && num(v) >= 0 && num(v) <= max;
+  const todoValido = valido(escrito.pct, 20) && valido(escrito.breb, 20) && valido(escrito.fija, 100000);
+  const hayCambios = num(escrito.pct) !== vigente.pct || num(escrito.breb) !== vigente.breb || num(escrito.fija) !== vigente.fija;
   const guardar = useMutation({
-    mutationFn: () => adminApi.guardarComision(numero),
+    mutationFn: () => adminApi.guardarComision({ comisionPct: num(escrito.pct), comisionBrebPct: num(escrito.breb), comisionFija: Math.round(num(escrito.fija)) }),
     onSuccess: ({ data: r }) => {
-      toast.success(`Comisión guardada: ${r.comisionPct}%`);
-      setEditado(null);
+      toast.success(`Comisión guardada: ${r.comisionPct}% + ${fmt(r.comisionFija)}`);
+      setEditado({});
       queryClient.invalidateQueries({ queryKey:['admin-comision'] });
       queryClient.invalidateQueries({ queryKey:['admin-metrics'] });
     },
     onError: (e:any) => toast.error(e.response?.data?.mensaje || 'No se pudo guardar la comisión'),
   });
+  const campo = { width:90, background:'rgba(var(--adm-card-rgb),.7)', border:'1.5px solid rgba(133,46,199,.3)', borderRadius:10, padding:'8px 12px', fontSize:20, fontWeight:700, color:'var(--adm-text)', outline:'none', textAlign:'center' as const };
+  const fila = { display:'flex', alignItems:'center', justifyContent:'space-between', gap:10, marginBottom:14 };
 
   const bycat: Record<string,number> = {};
   txs.forEach((t:any) => {
@@ -43,7 +47,7 @@ export default function ComisionesPage() {
     <div style={{ display:'flex', flexDirection:'column', gap:16 }}>
       <div style={{ display:'grid', gridTemplateColumns:'repeat(3,1fr)', gap:14 }}>
         <MetricCard icon={<CircleDollarSign size={22} />} value={fmt(m.total_comisiones||0)} label="Total comisiones cobradas" color="#6CC998" bg="rgba(108,201,152,.2)" />
-        <MetricCard icon={<Percent size={22} />} value={`${vigente}%`} label="Tasa de comisión actual" color="#852EC7" bg="rgba(133,46,199,.2)" />
+        <MetricCard icon={<Percent size={22} />} value={`${vigente.pct}% + ${fmt(vigente.fija)}`} label="Tarifa actual (% + parte fija)" color="#852EC7" bg="rgba(133,46,199,.2)" />
         <MetricCard icon={<BarChart3 size={22} />} value={fmt(m.total_volumen||0)} label="Volumen base para comisión" color="#d4a017" bg="rgba(212,160,23,.2)" />
       </div>
 
@@ -66,14 +70,21 @@ export default function ComisionesPage() {
         <Panel>
           <PanelHeader title="Configurar comisión" icon={<Settings2 size={16} />} />
           <div style={{ padding:20 }}>
-            <div style={{ fontSize:13, color:'var(--adm-muted)', marginBottom:16 }}>Porcentaje que se cobra encima del monto en las consignaciones (tarjeta, PSE y Bre-B) y en los envíos entre cuentas. Los retiros no llevan comisión; la de los datáfonos se configura en Admin → Datáfonos.</div>
-            <div style={{ display:'flex', alignItems:'center', gap:10, marginBottom:20 }}>
-              <input type="number" value={valorEscrito} onChange={e => setEditado(e.target.value)} min={0} max={20} step={0.1}
-                style={{ width:80, background:'rgba(var(--adm-card-rgb),.7)', border:'1.5px solid rgba(133,46,199,.3)', borderRadius:10, padding:'10px 14px', fontSize:24, fontWeight:700, color:'var(--adm-text)', outline:'none', textAlign:'center' }} />
-              <span style={{ fontSize:24, color:'var(--adm-muted)', fontWeight:700 }}>%</span>
+            <div style={{ fontSize:13, color:'var(--adm-muted)', marginBottom:16 }}>La comisión es un porcentaje del monto más una <strong>parte fija en pesos</strong>, igual para todos los medios de pago. En recargas con tarjeta y PSE se cobra encima del monto; en los cobros por QR Bre-B y con datáfono se descuenta de lo cobrado. Los retiros no llevan comisión. El porcentaje de los datáfonos se configura en Admin → Datáfonos.</div>
+            <div style={fila}>
+              <span style={{ fontSize:13 }}>Tarjeta, PSE y envíos</span>
+              <span><input type="number" value={escrito.pct} onChange={e => setEditado(v => ({ ...v, pct:e.target.value }))} min={0} max={20} step={0.1} style={campo} /> <b>%</b></span>
             </div>
-            {editado !== null && !valido && <div style={{ fontSize:12, color:'#C0392B', marginBottom:10 }}>Escribe un número entre 0 y 20.</div>}
-            <Btn variant="primary" style={{ width:'100%', justifyContent:'center' }} disabled={!valido || editado === null || numero === vigente || guardar.isPending} onClick={() => guardar.mutate()}>
+            <div style={fila}>
+              <span style={{ fontSize:13 }}>Cobros por QR Bre-B</span>
+              <span><input type="number" value={escrito.breb} onChange={e => setEditado(v => ({ ...v, breb:e.target.value }))} min={0} max={20} step={0.1} style={campo} /> <b>%</b></span>
+            </div>
+            <div style={{ ...fila, marginBottom:20 }}>
+              <span style={{ fontSize:13 }}>Parte fija (todos los medios)</span>
+              <span><b>$</b> <input type="number" value={escrito.fija} onChange={e => setEditado(v => ({ ...v, fija:e.target.value }))} min={0} max={100000} step={50} style={{ ...campo, width:100 }} /></span>
+            </div>
+            {!todoValido && <div style={{ fontSize:12, color:'#C0392B', marginBottom:10 }}>Los porcentajes van entre 0 y 20, y la parte fija entre $0 y $100.000.</div>}
+            <Btn variant="primary" style={{ width:'100%', justifyContent:'center' }} disabled={!todoValido || !hayCambios || guardar.isPending} onClick={() => guardar.mutate()}>
               <Check size={14} /> {guardar.isPending ? 'Guardando…' : 'Guardar comisión'}
             </Btn>
             <div style={{ fontSize:11, color:'rgba(var(--adm-fg-rgb),.3)', textAlign:'center', marginTop:10 }}>

@@ -11,7 +11,7 @@ import { comercioDeTitular, credencialesDePago } from '../utils/comerciosKushki'
 import { anexarRespuesta, resolverRetiroEnProceso } from '../utils/retiros';
 import { firmaKushkiValida, sanitizarWebhook, TICKET_PRUEBA_WEBHOOK } from '../utils/kushkiWebhook';
 import { logger } from '../utils/logger';
-import { comisionGeneralPct, comisionBrebPct, calcularComision } from '../utils/comision';
+import { comisionGeneralPct, comisionBrebPct, comisionFijaPesos, calcularComision, comisionDescontada } from '../utils/comision';
 import { conCuenta, miembrosDe, saldoVisible } from '../utils/cuentas';
 
 const router = Router();
@@ -163,7 +163,8 @@ router.post('/consignar/tarjeta', authenticate, walletLimiter, conCuenta('recarg
   // igual que "Enviar" — así que Kushki cobra monto+comisión en la tarjeta,
   // pero la billetera solo se acredita con el monto elegido.
   const comisionPct = await comisionGeneralPct();
-  const comisionValor = calcularComision(monto, comisionPct);
+  const comisionFija = await comisionFijaPesos();
+  const comisionValor = calcularComision(monto, comisionPct, comisionFija);
   const totalACobrar = monto + comisionValor;
 
   try {
@@ -255,7 +256,8 @@ router.post('/consignar/pse/iniciar', authenticate, walletLimiter, conCuenta('re
   // pero solo `monto` queda registrado como lo que hay que acreditar cuando
   // se confirme el pago (ver /pse/confirmar).
   const comisionPct = await comisionGeneralPct();
-  const comisionValor = calcularComision(monto, comisionPct);
+  const comisionFija = await comisionFijaPesos();
+  const comisionValor = calcularComision(monto, comisionPct, comisionFija);
   const totalACobrar = monto + comisionValor;
 
   try {
@@ -265,7 +267,7 @@ router.post('/consignar/pse/iniciar', authenticate, walletLimiter, conCuenta('re
     const init = await initTransfer(token, totalACobrar, { fullName: nombreCompleto, email, phoneNumber: telefono });
 
     await prisma.kushkiPayment.create({
-      data: { userId: req.user!.id, reference: token, metodo: 'pse', monto, comisionPct, estado: 'pendiente' },
+      data: { userId: req.user!.id, reference: token, metodo: 'pse', monto, comisionPct, comisionFija, estado: 'pendiente' },
     });
 
     logger.info('PSE iniciado', { token, transactionReference: init.transactionReference, userId: req.user!.id });
@@ -322,6 +324,7 @@ router.get('/metodos', authenticate, conCuenta(), async (req: Request, res: Resp
   res.json({
     ok: true,
     breb: comercio ? await brebHabilitado(comercio.cred) : false,
+    comisionBreb: { pct: await comisionBrebPct(), fija: await comisionFijaPesos() }, // se descuenta de cada cobro por QR
     publicMerchantId: global.publicId,
     pruebas: global.baseUrl.replace(/\/+$/, '') !== AMBIENTES_KUSHKI.produccion.replace(/\/+$/, ''),
   });
@@ -329,8 +332,8 @@ router.get('/metodos', authenticate, conCuenta(), async (req: Request, res: Resp
 
 // ══ POST /api/kushki/consignar/breb/iniciar ══
 // Pago por QR (Bre-B). El token se pide aquí, en el servidor (Kushki.js todavía no lo soporta), y no cobra nada
-// hasta que el cliente escanea el QR con su app bancaria. Igual que PSE: se cobra monto+comisión y solo `monto`
-// se acredita cuando Kushki confirma el pago (/consignar/pse/confirmar o la conciliación automática).
+// hasta que el cliente escanea el QR con su app bancaria. La comisión (% + parte fija) se descuenta de lo cobrado: el
+// cliente paga el monto exacto y se acredita el neto cuando Kushki confirma el pago (/consignar/pse/confirmar o la conciliación automática).
 const brebIniciarSchema = z.object({ monto: z.number().int().positive().min(1000) });
 
 router.post('/consignar/breb/iniciar', authenticate, walletLimiter, conCuenta('recargar'), async (req: Request, res: Response) => {
@@ -338,8 +341,10 @@ router.post('/consignar/breb/iniciar', authenticate, walletLimiter, conCuenta('r
   if (!parse.success) return res.status(400).json({ ok: false, mensaje: 'Datos de pago inválidos' });
 
   const { monto } = parse.data;
-  const comisionPct = await comisionBrebPct(); // por ahora 0%: el cliente paga el monto exacto
-  const totalACobrar = monto + calcularComision(monto, comisionPct);
+  // La comisión se descuenta de lo cobrado: el cliente paga el monto exacto y a la billetera llega el neto
+  const comisionPct = await comisionBrebPct();
+  const comisionFija = await comisionFijaPesos();
+  const totalACobrar = monto;
 
   try {
     const wallet = await prisma.wallet.findUnique({ where: { userId: req.cuenta!.titularId } });
@@ -353,11 +358,12 @@ router.post('/consignar/breb/iniciar', authenticate, walletLimiter, conCuenta('r
 
     const pago = await iniciarPagoBreB(totalACobrar, comercio.cred);
     await prisma.kushkiPayment.create({
-      data: { userId: req.user!.id, reference: pago.token, metodo: 'breb', monto, comisionPct, estado: 'pendiente', comercioId: comercio.comercioId },
+      data: { userId: req.user!.id, reference: pago.token, metodo: 'breb', monto, comisionPct, comisionFija, estado: 'pendiente', comercioId: comercio.comercioId },
     });
 
     logger.info('Bre-B iniciado', { transactionReference: pago.transactionReference, userId: req.user!.id });
-    res.json({ ok: true, qr: pago.qr, token: pago.token, expiraEnSegundos: 600 });
+    const comision = comisionDescontada(monto, comisionPct, comisionFija);
+    res.json({ ok: true, qr: pago.qr, token: pago.token, expiraEnSegundos: 600, comision, neto: monto - comision });
   } catch (err: any) {
     if (err instanceof KushkiError) {
       logger.warn('No se pudo iniciar Bre-B', { status: err.status, mensaje: err.message, userId: req.user?.id });
