@@ -296,6 +296,7 @@ describe('Kushki routes', () => {
       expect(resumen).toMatchObject({ revisados: 1, completados: 1 });
       expect(Number((await prisma.wallet.findUnique({ where: { userId: user.id } }))!.saldo)).toBe(15000);
       expect((await prisma.kushkiPayment.findUnique({ where: { reference: 'tok_breb_cancelado_1' } }))!.estado).toBe('completado');
+      expect((await prisma.transaction.findFirst({ where: { userId: user.id, categoria: 'consigna' } }))!.descripcion).toContain('pagado después de cancelar');
 
       // ya completado: no se vuelve a mirar ni a acreditar
       expect((await conciliarPagosPendientes()).revisados).toBe(0);

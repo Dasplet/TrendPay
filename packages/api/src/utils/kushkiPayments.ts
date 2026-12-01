@@ -64,7 +64,7 @@ export async function resolverPagoPse(pago: KushkiPayment): Promise<ResultadoPag
         userId: pago.userId,
         codigo: genCodigo('DEP'),
         categoria: 'consigna',
-        descripcion: pago.metodo === 'breb' ? 'Cobro Bre-B por QR vía Kushki' : 'Consignación PSE vía Kushki',
+        descripcion: pago.metodo === 'breb' ? (cancelado ? 'Cobro Bre-B por QR vía Kushki (pagado después de cancelar el QR)' : 'Cobro Bre-B por QR vía Kushki') : 'Consignación PSE vía Kushki',
         montoBruto: monto,
         comisionPct,
         comisionValor,
