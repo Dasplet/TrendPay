@@ -9,6 +9,7 @@ import { exigir2fa } from '../utils/verificacion2fa';
 
 import { comisionGeneralPct, calcularComision } from '../utils/comision';
 import { conCuenta, saldoVisible } from '../utils/cuentas';
+import { transferenciasInternas } from '../utils/transferenciasInternas';
 
 const router = Router();
 
@@ -153,7 +154,7 @@ const enviarSchema = z.object({
   nota: z.string().max(200).optional(),
 });
 
-router.post('/enviar', authenticate, walletLimiter, conCuenta('enviar'), exigir2fa, async (req: Request, res: Response) => {
+router.post('/enviar', transferenciasInternas, authenticate, walletLimiter, conCuenta('enviar'), exigir2fa, async (req: Request, res: Response) => {
   const parse = enviarSchema.safeParse(req.body);
   if (!parse.success) {
     return res.status(400).json({ ok: false, mensaje: 'Destino y monto (mínimo $1.000) son requeridos' });
@@ -273,7 +274,7 @@ const qrGenerarSchema = z.object({
 });
 
 // Cobrar por QR es una forma de ingresar dinero, así que exige el permiso de recarga.
-router.post('/qr/generar', authenticate, walletLimiter, conCuenta('recargar'), async (req: Request, res: Response) => {
+router.post('/qr/generar', transferenciasInternas, authenticate, walletLimiter, conCuenta('recargar'), async (req: Request, res: Response) => {
   const parse = qrGenerarSchema.safeParse(req.body);
   if (!parse.success) return res.status(400).json({ ok: false, mensaje: 'Datos de QR inválidos' });
 
@@ -302,7 +303,7 @@ router.post('/qr/generar', authenticate, walletLimiter, conCuenta('recargar'), a
 // ══ GET /api/wallet/qr/personal ══
 // QR fijo y único por usuario: no expira, no se marca "usado" y siempre es de
 // monto libre (quien paga decide cuánto). Se crea la primera vez que se pide.
-router.get('/qr/personal', authenticate, conCuenta('recargar'), async (req: Request, res: Response) => {
+router.get('/qr/personal', transferenciasInternas, authenticate, conCuenta('recargar'), async (req: Request, res: Response) => {
   try {
     const wallet = await prisma.wallet.findUnique({ where: { userId: req.cuenta!.titularId } });
     if (!wallet) return res.status(404).json({ ok: false, mensaje: 'Billetera no encontrada' });
@@ -325,7 +326,7 @@ router.get('/qr/personal', authenticate, conCuenta('recargar'), async (req: Requ
 });
 
 // ══ GET /api/wallet/qr/:token ══
-router.get('/qr/:token', authenticate, conCuenta(), async (req: Request, res: Response) => {
+router.get('/qr/:token', transferenciasInternas, authenticate, conCuenta(), async (req: Request, res: Response) => {
   try {
     const qr = await prisma.qrCode.findUnique({
       where: { token: req.params.token },
@@ -346,7 +347,7 @@ const qrPagarSchema = z.object({
   monto: z.number().int().positive().optional(),
 });
 
-router.post('/qr/:token/pagar', authenticate, walletLimiter, conCuenta('enviar'), exigir2fa, async (req: Request, res: Response) => {
+router.post('/qr/:token/pagar', transferenciasInternas, authenticate, walletLimiter, conCuenta('enviar'), exigir2fa, async (req: Request, res: Response) => {
   const parse = qrPagarSchema.safeParse(req.body);
   if (!parse.success) return res.status(400).json({ ok: false, mensaje: 'Monto inválido' });
 

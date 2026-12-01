@@ -26,7 +26,6 @@ const TITULOS: [string, { title: string; sub: string }][] = [
   ['/dashboard/bancos', { title: 'Mis bancos', sub: 'Cuentas para tus retiros' }],
   ['/dashboard/retirar-banco', { title: 'Retirar a banco', sub: 'Envía tu saldo a una cuenta bancaria' }],
   ['/dashboard/cobrar-qr', { title: 'Cobrar', sub: 'Recibe pagos con tu QR' }],
-  ['/dashboard/pagar-qr', { title: 'Pagar con QR', sub: 'Confirma el pago antes de enviarlo' }],
   ['/dashboard/ventas', { title: 'Mis ventas', sub: 'Datáfonos y página web, en vivo' }],
   ['/dashboard/historial', { title: 'Historial', sub: 'Todos los movimientos de tu cuenta' }],
 ];

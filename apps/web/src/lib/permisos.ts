@@ -11,12 +11,11 @@ export function puede(user: Pick<User, 'permisos'> | null | undefined, permiso: 
 }
 
 // Rutas del dashboard que exigen un permiso. Cobrar por QR cuenta como
-// recarga (ingresa dinero); pagar por QR cuenta como envío.
+// recarga (ingresa dinero).
 const PERMISO_POR_RUTA: [string, Permiso][] = [
   ['/dashboard/cobrar-qr', 'recargar'],
   ['/dashboard/datafono', 'recargar'],
   ['/dashboard/ventas', 'recargar'],
-  ['/dashboard/pagar-qr', 'enviar'],
   ['/dashboard/retirar-banco', 'retirar'],
   ['/dashboard/bancos', 'retirar'],
 ];

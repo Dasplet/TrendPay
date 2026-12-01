@@ -112,11 +112,6 @@ export const walletApi = {
   saldoMensual: (meses = 6) => api.get('/wallet/saldo-mensual', { params: { meses } }),
   comision:   () => api.get('/wallet/comision'),
   history:    (params?: any) => api.get('/wallet/history', { params }),
-  send:       (data: any) => api.post('/wallet/enviar', data),
-  qrGenerar:  (data: any) => api.post('/wallet/qr/generar', data),
-  qrPersonal: () => api.get('/wallet/qr/personal'),
-  qrPreview:  (token: string) => api.get(`/wallet/qr/${token}`),
-  qrPagar:    (token: string, data?: any) => api.post(`/wallet/qr/${token}/pagar`, data || {}),
 };
 
 export const banksApi = {
