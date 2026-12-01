@@ -8,9 +8,11 @@ import { logger } from '../utils/logger';
 import { exigir2fa } from '../utils/verificacion2fa';
 
 import { conCuenta, miembrosDe, saldoVisible } from '../utils/cuentas';
-import { iniciarDispersion, getPayoutDetalle, mensajeKushki, KushkiError } from '../utils/kushki';
+import { getPayoutDetalle, KushkiError } from '../utils/kushki';
+import { enviarRetiroPorKushki } from '../utils/enviarRetiro';
+import { pinValido } from './auth';
 import { destinoDeDispersion, credencialesDePago } from '../utils/comerciosKushki';
-import { anexarRespuesta, completarRetiro, revertirRetiro, resolverRetiroEnProceso, EstadoRetiro } from '../utils/retiros';
+import { completarRetiro, revertirRetiro, EstadoRetiro } from '../utils/retiros';
 
 const router = Router();
 
@@ -50,6 +52,16 @@ router.post('/', authenticate, walletLimiter, conCuenta('retirar'), exigir2fa, a
   const { bancoNombre, tipoCuenta, numeroCuenta, cedulaTitular, nombreTitular, monto } = parse.data;
 
   try {
+    // Retiro directo: si el cliente tiene Branch con la dispersión encendida, el retiro sale solo por Kushki, sin aprobación de un admin.
+    // Como nadie lo revisa antes de salir, exige el PIN de quien lo pide (además del código por correo si tiene verificación en dos pasos).
+    const destino = await destinoDeDispersion(req.user!.id);
+    const directo = destino.tipo === 'branch';
+    if (directo) {
+      if (typeof req.body?.pin !== 'string' || req.body.pin === '') return res.status(400).json({ ok: false, requierePin: true, mensaje: 'Ingresa tu PIN de 4 dígitos para confirmar el retiro' });
+      const pin = await pinValido(req.user!.id, req.body.pin);
+      if (!pin.ok) return res.status(pin.status).json({ ok: false, requierePin: true, mensaje: pin.mensaje });
+    }
+
     const [minimo, limiteDiario] = await Promise.all([
       getConfigNumber('monto_minimo_retiro', 10000),
       getConfigNumber('limite_diario', 3000000),
@@ -73,7 +85,7 @@ router.post('/', authenticate, walletLimiter, conCuenta('retirar'), exigir2fa, a
       return res.status(400).json({ ok: false, mensaje: `Superas el límite diario de retiro (${limiteDiario.toLocaleString('es-CO')} COP)` });
     }
 
-    const nuevoSaldo = await prisma.$transaction(async (tx) => {
+    const { saldo: nuevoSaldo, retiro } = await prisma.$transaction(async (tx) => {
       const wallet = await tx.wallet.findUnique({ where: { userId: req.cuenta!.titularId } });
       if (!wallet) throw new ApiError(404, 'Billetera no encontrada');
 
@@ -119,15 +131,44 @@ router.post('/', authenticate, walletLimiter, conCuenta('retirar'), exigir2fa, a
         },
       });
 
-      return saldoDespues;
+      return { saldo: saldoDespues, retiro: withdrawal };
     });
 
-    logger.info('Retiro solicitado', { userId: req.user!.id, monto });
-    res.status(201).json({ ok: true, mensaje: 'Solicitud de retiro creada · se envía por transferencia ACH', saldo: saldoVisible(req.cuenta, nuevoSaldo) });
+    logger.info('Retiro solicitado', { userId: req.user!.id, monto, directo });
+    if (destino.tipo !== 'branch') {
+      return res.status(201).json({ ok: true, mensaje: 'Solicitud de retiro creada · se envía por transferencia ACH', saldo: saldoVisible(req.cuenta, nuevoSaldo) });
+    }
+
+    // Retiro directo: se envía por Kushki ahora mismo con las llaves del Branch
+    const r = await enviarRetiroPorKushki(retiro, destino, { actorId: req.user!.id, ip: req.ip, automatico: true });
+    const saldoActual = async () => saldoVisible(req.cuenta, Number.parseFloat((await prisma.wallet.findUnique({ where: { userId: req.cuenta!.titularId } }))!.saldo.toString()));
+    if (r.tipo === 'rechazado_por_kushki') {
+      return res.status(422).json({ ok: false, mensaje: `No se pudo enviar el retiro (${r.explicacion}). ${r.devuelto ? 'Tu saldo fue devuelto. ' : ''}Si se repite, contacta a TrendPay.`, saldo: await saldoActual() });
+    }
+    if (r.tipo === 'sin_confirmar') {
+      return res.status(201).json({ ok: true, estado: 'en_proceso', mensaje: 'Recibimos tu retiro, pero todavía no pudimos confirmar el envío con el banco. TrendPay lo está revisando', saldo: await saldoActual() });
+    }
+    if (r.tipo === 'ya_procesado') return res.status(201).json({ ok: true, estado: 'en_proceso', mensaje: 'Tu retiro ya está en proceso', saldo: await saldoActual() });
+    if (r.estado === 'rechazado') {
+      return res.status(422).json({ ok: false, mensaje: 'El banco rechazó el envío. Tu saldo fue devuelto', saldo: await saldoActual() });
+    }
+    const mensajes = { procesado: 'Retiro enviado y confirmado por el banco', en_proceso: 'Retiro enviado · el banco lo confirmará en minutos u horas hábiles (hasta 72 h hábiles)' } as const;
+    res.status(201).json({ ok: true, estado: r.estado, mensaje: mensajes[r.estado], saldo: await saldoActual() });
   } catch (err: any) {
     if (err instanceof ApiError) return res.status(err.status).json({ ok: false, mensaje: err.message });
     logger.error('Error creando retiro', { err: err.message, userId: req.user?.id });
     res.status(500).json({ ok: false, mensaje: 'Error creando el retiro' });
+  }
+});
+
+// ══ GET /api/withdrawals/modo ══
+// Le dice a la pantalla de retiro si el retiro de esta cuenta sale directo por Kushki (pide PIN) o espera la aprobación de TrendPay.
+router.get('/modo', authenticate, conCuenta(), async (req: Request, res: Response) => {
+  try {
+    res.json({ ok: true, directo: (await destinoDeDispersion(req.user!.id)).tipo === 'branch' });
+  } catch (err: any) {
+    logger.error('Error consultando el modo de retiro', { err: err.message, userId: req.user?.id });
+    res.status(500).json({ ok: false, mensaje: 'Error consultando el modo de retiro' });
   }
 });
 
@@ -241,61 +282,18 @@ router.put('/:id/approve', authenticate, requireAdmin, async (req: Request, res:
       return res.json({ ok: true, mensaje: 'Retiro aprobado' });
     }
 
-    // Se reclama antes de llamar a Kushki para que dos clics seguidos no envíen el dinero dos veces.
-    const reclamo = await prisma.withdrawal.updateMany({
-      where: { id: withdrawal.id, status: 'pendiente' },
-      data: { status: 'en_proceso', aprobadoPor: req.user!.id, aprobadoAt: new Date() },
-    });
-    if (reclamo.count === 0) return res.status(400).json({ ok: false, mensaje: 'Este retiro ya fue procesado' });
-
-    let envio;
-    try {
-      const datos = {
-        bancoNombre: withdrawal.bancoNombre,
-        tipoCuenta: withdrawal.tipoCuenta,
-        numeroCuenta: decrypt(withdrawal.numeroCuenta),
-        cedulaTitular: decrypt(withdrawal.cedulaTitular),
-        monto: Number.parseFloat(withdrawal.montoNeto.toString()),
-      };
-      envio = destino.tipo === 'branch' ? await iniciarDispersion(datos, destino.cred) : await iniciarDispersion(datos);
-    } catch (err: any) {
-      const definitivo = err instanceof KushkiError && err.status < 500;
-      logger.error('Error iniciando dispersión de retiro', { err: err.message, id: withdrawal.id, definitivo, respuesta: err.respuesta });
-      const explicacion = err instanceof KushkiError ? mensajeKushki(err) : err.message;
-      if (err instanceof KushkiError && err.respuesta) await anexarRespuesta(withdrawal.id, 'error', err.respuesta);
-      if (definitivo) {
-        // Kushki rechazó la petición: no salió dinero, el retiro vuelve a la cola.
-        await prisma.withdrawal.updateMany({
-          where: { id: withdrawal.id, status: 'en_proceso', payoutTicket: null },
-          data: { status: 'pendiente', aprobadoPor: null, aprobadoAt: null, notasAdmin: `Kushki: ${explicacion}` },
-        });
-        return res.status(422).json({ ok: false, mensaje: `${explicacion}. El retiro sigue pendiente; puedes transferirlo a mano.` });
-      }
-      // Sin respuesta: no se sabe si Kushki lo recibió. Se deja en proceso, sin reintentar solo.
-      await prisma.withdrawal.update({ where: { id: withdrawal.id }, data: { notasAdmin: `Envío sin confirmar (${explicacion}). Verifica en el panel de Kushki.` } });
-      return res.status(502).json({ ok: false, mensaje: 'No se pudo confirmar el envío con Kushki. Revísalo en el panel de Kushki antes de reintentar.' });
-    }
-
-    const enviado = await prisma.withdrawal.update({
-      where: { id: withdrawal.id },
-      data: { payoutTicket: envio.ticketNumber, payoutReference: envio.transactionReference, payoutComercioId: destino.tipo === 'branch' ? destino.comercioId : null },
-    });
-    await anexarRespuesta(withdrawal.id, 'init', envio.respuestas);
-    await prisma.auditLog.create({ data: { userId: req.user!.id, accion: 'RETIRO_DISPERSION_INICIADA', tabla: 'withdrawals', registroId: withdrawal.id, ip: req.ip || null, datos: { monto: Number.parseFloat(withdrawal.monto.toString()), banco: withdrawal.bancoNombre, ticket: envio.ticketNumber } } });
-
-    let estado: EstadoRetiro = 'en_proceso';
-    try {
-      estado = await resolverRetiroEnProceso(enviado);
-    } catch (err: any) {
-      logger.warn('No se pudo consultar el estado de la dispersión; la conciliación lo reintentará', { err: err.message, id: withdrawal.id });
-    }
+    // Se reclama antes de llamar a Kushki (dentro de enviarRetiroPorKushki) para que dos clics seguidos no envíen el dinero dos veces.
+    const r = await enviarRetiroPorKushki(withdrawal, destino, { actorId: req.user!.id, ip: req.ip });
+    if (r.tipo === 'ya_procesado') return res.status(400).json({ ok: false, mensaje: 'Este retiro ya fue procesado' });
+    if (r.tipo === 'rechazado_por_kushki') return res.status(422).json({ ok: false, mensaje: `${r.explicacion}. El retiro sigue pendiente; puedes transferirlo a mano.` });
+    if (r.tipo === 'sin_confirmar') return res.status(502).json({ ok: false, mensaje: 'No se pudo confirmar el envío con Kushki. Revísalo en el panel de Kushki antes de reintentar.' });
 
     const mensajes: Record<EstadoRetiro, string> = {
       procesado: 'Retiro enviado y confirmado por el banco',
       rechazado: 'El banco rechazó el envío · saldo devuelto al usuario',
       en_proceso: 'Envío iniciado en Kushki · el banco lo confirmará en breve (hasta 72 h hábiles)',
     };
-    res.json({ ok: true, estado, mensaje: mensajes[estado] });
+    res.json({ ok: true, estado: r.estado, mensaje: mensajes[r.estado] });
   } catch (err: any) {
     logger.error('Error aprobando retiro', { err: err.message, id: req.params.id });
     res.status(500).json({ ok: false, mensaje: 'Error aprobando el retiro' });

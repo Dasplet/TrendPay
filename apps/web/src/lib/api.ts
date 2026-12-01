@@ -121,6 +121,7 @@ export const banksApi = {
 export const withdrawalsApi = {
   create:  (data: any) => api.post('/withdrawals', data),
   history: () => api.get('/withdrawals/me'),
+  modo:    () => api.get('/withdrawals/modo'),
 };
 
 export const kushkiApi = {

@@ -4,7 +4,7 @@ import { useState } from 'react';
 import toast from 'react-hot-toast';
 import { useRouter } from 'next/navigation';
 import { Building2 } from 'lucide-react';
-import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useAuthStore } from '@/store/authStore';
 import { withdrawalsApi } from '@/lib/api';
 import { AmountPicker, BankAccountFields, ThemeButton, UserModal, fmtCOP, useBanksList } from '@/components/user/UserTheme';
@@ -21,6 +21,15 @@ export default function RetirarBancoPage() {
   const [nombreTitular, setNombreTitular] = useState(user?.nombre || '');
   const [cedulaTitular, setCedulaTitular] = useState(user?.cedula || '');
   const [amount, setAmount] = useState(0);
+  const [pin, setPin] = useState('');
+
+  // Si el retiro de esta cuenta sale directo por Kushki (sin aprobación de TrendPay) se pide el PIN para confirmarlo
+  const { data: directo } = useQuery({
+    queryKey: ['retiro-modo', user?.id],
+    queryFn: () => withdrawalsApi.modo(),
+    select: (res) => !!res.data.directo,
+    staleTime: 60_000,
+  });
 
   const { data: bancos } = useBanksList();
 
@@ -34,15 +43,21 @@ export default function RetirarBancoPage() {
       cedulaTitular,
       nombreTitular,
       monto: amount,
+      ...(directo ? { pin } : {}),
     }),
     onSuccess: async ({ data }) => {
+      setPin('');
       await refreshUser();
       queryClient.invalidateQueries({ queryKey: ['wallet-history-home'] });
       queryClient.invalidateQueries({ queryKey: ['wallet-history-full'] });
       toast.success(data.mensaje || 'Solicitud de retiro creada');
       router.push('/dashboard/historial');
     },
-    onError: (err: any) => toast.error(err.response?.data?.mensaje || 'No se pudo crear el retiro'),
+    onError: async (err: any) => {
+      setPin('');
+      toast.error(err.response?.data?.mensaje || 'No se pudo crear el retiro', { duration: 8000 });
+      await refreshUser(); // si el envío falló y se devolvió el saldo, se ve al instante
+    },
   });
 
   function withdraw() {
@@ -52,6 +67,7 @@ export default function RetirarBancoPage() {
     if (!cedulaTitular) return toast.error('Ingresa la cédula del titular');
     if (!amount) return toast.error('Selecciona un monto');
     if (typeof user?.saldo === 'number' && amount > user.saldo) return toast.error('Saldo insuficiente');
+    if (directo && !/^\d{4}$/.test(pin)) return toast.error('Ingresa tu PIN de 4 dígitos');
     withdrawMutation.mutate();
   }
 
@@ -61,7 +77,7 @@ export default function RetirarBancoPage() {
   else ctaLabel = 'Selecciona un banco';
 
   return (
-    <UserModal title="Retirar a banco" subtitle="Se envía por transferencia ACH · puede tardar hasta 72 h hábiles según tu banco" size="lg">
+    <UserModal title="Retirar a banco" subtitle={directo ? 'Sale de inmediato por transferencia ACH · el banco puede tardar hasta 72 h hábiles' : 'Se envía por transferencia ACH · puede tardar hasta 72 h hábiles según tu banco'} size="lg">
       <div className="tp-modal-content">
         <div className="tp-balance-alert"><Building2 size={20} /><div><strong>Saldo disponible: {fmtCOP(user?.saldo)}</strong><small>Sin comisión</small></div></div>
 
@@ -81,6 +97,12 @@ export default function RetirarBancoPage() {
         />
 
         <AmountPicker value={amount} setValue={setAmount} options={[50000, 100000, 200000, 500000]} />
+        {directo && (
+          <label className="tp-form-field">
+            <span>Tu PIN para confirmar el retiro</span>
+            <input type="password" inputMode="numeric" autoComplete="off" maxLength={4} value={pin} onChange={(e) => setPin(e.target.value.replaceAll(/\D/g, ''))} placeholder="••••" />
+          </label>
+        )}
         <ThemeButton disabled={!bancoId || withdrawMutation.isPending} onClick={withdraw}>
           <Building2 size={18} /> {ctaLabel}
         </ThemeButton>

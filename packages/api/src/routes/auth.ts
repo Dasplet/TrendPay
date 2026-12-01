@@ -467,7 +467,7 @@ router.get('/2fa/estado', authenticate, async (req: Request, res: Response) => {
 });
 
 // Comprueba el PIN contando los fallos igual que el login (5 fallos bloquean la cuenta 30 minutos)
-async function pinValido(userId: string, pin: unknown): Promise<{ ok: true } | { ok: false; status: number; mensaje: string }> {
+export async function pinValido(userId: string, pin: unknown): Promise<{ ok: true } | { ok: false; status: number; mensaje: string }> {
   const parse = pinSchema.safeParse(pin);
   if (!parse.success) return { ok: false, status: 400, mensaje: 'Ingresa tu PIN de 4 dígitos' };
   const user = await prisma.user.findUnique({ where: { id: userId } });

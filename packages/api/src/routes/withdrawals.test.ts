@@ -326,6 +326,87 @@ describe('Withdrawals API', () => {
         expect(await prisma.auditLog.count({ where: { accion: { in: ['ACTIVAR_DISPERSION_COMERCIO', 'DESACTIVAR_DISPERSION_COMERCIO'] } } })).toBe(2);
       });
 
+      describe('retiro directo (sin aprobación de un admin)', () => {
+        const pedir = (user: any, extra: Record<string, unknown> = {}) =>
+          request(app).post('/api/withdrawals').set('Authorization', `Bearer ${tokenPara(user)}`).send({ ...datosRetiro, monto: 30000, ...extra });
+        const unico = async (userId: string) => (await prisma.withdrawal.findFirst({ where: { userId } }))!;
+
+        it('sale solo por Kushki con las llaves del Branch, con el PIN de quien lo pide, y no pasa por la cola del admin', async () => {
+          const user = await crearUsuarioDePrueba({ saldo: 100000 });
+          const branch = await crearBranch(user.id, true);
+
+          expect((await request(app).get('/api/withdrawals/modo').set('Authorization', `Bearer ${tokenPara(user)}`)).body).toEqual({ ok: true, directo: true });
+          const res = await pedir(user, { pin: '1234' });
+
+          expect(res.status).toBe(201);
+          expect(res.body).toMatchObject({ ok: true, estado: 'en_proceso', saldo: 70000 });
+          expect(mockIniciar).toHaveBeenCalledWith(expect.objectContaining({ monto: 30000 }), expect.objectContaining({ privateId: 'PRIVADAKEY1234567890cd' }));
+          const w = await unico(user.id);
+          expect(w).toMatchObject({ status: 'en_proceso', payoutTicket: 'T-1', payoutComercioId: branch.id, aprobadoPor: user.id });
+          const audit = await prisma.auditLog.findFirst({ where: { accion: 'RETIRO_DISPERSION_INICIADA' } });
+          expect((audit!.datos as any).directo).toBe(true);
+        });
+
+        it('sin PIN o con PIN equivocado no retira nada', async () => {
+          const user = await crearUsuarioDePrueba({ saldo: 100000 });
+          await crearBranch(user.id, true);
+
+          const sinPin = await pedir(user);
+          expect(sinPin.status).toBe(400);
+          expect(sinPin.body.requierePin).toBe(true);
+          expect((await pedir(user, { pin: '9999' })).status).toBe(401);
+          expect(mockIniciar).not.toHaveBeenCalled();
+          expect(await prisma.withdrawal.count({ where: { userId: user.id } })).toBe(0);
+          expect(await saldoDe(user.id)).toBe(100000);
+        });
+
+        it('si Kushki rechaza el envío, el saldo se devuelve solo y el cliente ve el motivo', async () => {
+          mockIniciar.mockRejectedValue(new KushkiError('fondos', 422, { respuesta: { etapa: 'init' } }));
+          const user = await crearUsuarioDePrueba({ saldo: 100000 });
+          await crearBranch(user.id, true);
+
+          const res = await pedir(user, { pin: '1234' });
+          expect(res.status).toBe(422);
+          expect(res.body.mensaje).toContain('Tu saldo fue devuelto');
+          expect(res.body.saldo).toBe(100000);
+          expect((await unico(user.id)).status).toBe('rechazado');
+          expect(await saldoDe(user.id)).toBe(100000);
+        });
+
+        it('si no hay respuesta de Kushki queda en proceso para que TrendPay lo revise y el saldo sigue descontado', async () => {
+          mockIniciar.mockRejectedValue(new KushkiError('timeout', 502));
+          const user = await crearUsuarioDePrueba({ saldo: 100000 });
+          await crearBranch(user.id, true);
+
+          const res = await pedir(user, { pin: '1234' });
+          expect(res.status).toBe(201);
+          expect(res.body.estado).toBe('en_proceso');
+          expect(await saldoDe(user.id)).toBe(70000);
+          expect(await unico(user.id)).toMatchObject({ status: 'en_proceso', payoutTicket: null });
+        });
+
+        it('si el banco rechaza al instante, el saldo vuelve y se avisa', async () => {
+          mockDetalle.mockResolvedValue(detalle('rechazada'));
+          const user = await crearUsuarioDePrueba({ saldo: 100000 });
+          await crearBranch(user.id, true);
+
+          const res = await pedir(user, { pin: '1234' });
+          expect(res.status).toBe(422);
+          expect(await saldoDe(user.id)).toBe(100000);
+        });
+
+        it('con la dispersión apagada el retiro espera al admin y no pide PIN', async () => {
+          const user = await crearUsuarioDePrueba({ saldo: 100000 });
+          await crearBranch(user.id, false);
+
+          expect((await request(app).get('/api/withdrawals/modo').set('Authorization', `Bearer ${tokenPara(user)}`)).body.directo).toBe(false);
+          const res = await pedir(user);
+          expect(res.status).toBe(201);
+          expect(mockIniciar).not.toHaveBeenCalled();
+          expect((await unico(user.id)).status).toBe('pendiente');
+        });
+      });
+
       it('no se puede quitar el Branch mientras haya retiros en proceso enviados con sus llaves', async () => {
         const { user, admin, withdrawal } = await retiroPendiente();
         await crearBranch(user.id, true);
