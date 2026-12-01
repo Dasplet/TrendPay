@@ -128,7 +128,8 @@ router.post('/webhooks/transfer-in', webhookLimiter, async (req: Request, res: R
       await registrarConsignacion(req, { ticket, firmaValida: true, estadoHttp: 200, detalle: 'Firma válida pero no coincide con ningún pago de TrendPay' });
       return res.status(200).json({ ok: true });
     }
-    if (pago.estado !== 'pendiente') {
+    // Un QR Bre-B cancelado o vencido (rechazado) se vuelve a mirar: si el banco alcanzó a cobrarlo, se acredita
+    if (pago.estado !== 'pendiente' && !(pago.metodo === 'breb' && pago.estado === 'rechazado')) {
       await registrarConsignacion(req, { ticket, firmaValida: true, estadoHttp: 200, detalle: `Pago ya resuelto (${pago.estado})` });
       return res.status(200).json({ ok: true });
     }

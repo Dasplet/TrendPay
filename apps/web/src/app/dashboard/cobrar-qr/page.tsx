@@ -97,6 +97,22 @@ export default function CobrarQrPage() {
     return () => { clearInterval(reloj); clearInterval(consulta); };
   }, [breb, brebVencido, refreshUser, queryClient]);
 
+  // Al vencer el contador se anula el QR también en Kushki (si no, el banco podría seguir dejándolo pagar). Si alguien alcanzó a pagarlo,
+  // el servidor lo acredita igual.
+  const tokenVencido = brebVencido ? breb?.token : undefined;
+  useEffect(() => {
+    if (!tokenVencido) return;
+    kushkiApi.cancelarBreB(tokenVencido)
+      .then(async ({ data }) => {
+        if (data.estado === 'completado') {
+          await refreshUser();
+          queryClient.invalidateQueries();
+          toast.success('El pago llegó justo al vencer el QR; tu saldo fue actualizado');
+        }
+      })
+      .catch(() => { /* el servidor sigue vigilando el QR unas horas */ });
+  }, [tokenVencido, refreshUser, queryClient]);
+
   const brebMutation = useMutation({
     mutationFn: async () => (await kushkiApi.iniciarBreB(Number(brebMonto))).data as { qr: string; token: string; expiraEnSegundos: number },
     onSuccess: (data) => {

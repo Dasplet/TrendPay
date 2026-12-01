@@ -7,6 +7,8 @@ import { logger } from './logger';
 import { calcularComision } from './comision';
 import { conciliarRetirosEnProceso } from './retiros';
 
+const HORAS_REVISAR_CANCELADOS = 2; // cuánto tiempo se sigue vigilando un QR Bre-B cancelado o vencido
+
 export type EstadoPago = 'completado' | 'pendiente' | 'rechazado';
 
 export interface ResultadoPago {
@@ -24,7 +26,10 @@ export async function resolverPagoPse(pago: KushkiPayment): Promise<ResultadoPag
   // Un pago Bre-B de un cliente se consulta con las llaves de SU Branch; el resto, con las de TrendPay
   const status = await getTransferStatus(pago.reference, await credencialesDePago(pago));
 
-  if (status.estado === 'pendiente') return { estado: 'pendiente' };
+  // Un QR Bre-B cancelado (o vencido) queda "rechazado" aquí, pero el banco todavía puede dejar pagarlo: se vuelve a mirar en Kushki
+  // y, si resulta aprobado, se acredita (el dinero ya llegó a Kushki; si no se acreditara se perdería).
+  const cancelado = pago.metodo === 'breb' && pago.estado === 'rechazado';
+  if (status.estado === 'pendiente') return { estado: cancelado ? 'rechazado' : 'pendiente' };
 
   if (status.estado === 'rechazada') {
     await prisma.kushkiPayment.updateMany({ where: { id: pago.id, estado: 'pendiente' }, data: { estado: 'rechazado' } });
@@ -37,7 +42,7 @@ export async function resolverPagoPse(pago: KushkiPayment): Promise<ResultadoPag
 
   const resultado = await prisma.$transaction(async (tx): Promise<ResultadoPago> => {
     const reclamo = await tx.kushkiPayment.updateMany({
-      where: { id: pago.id, estado: 'pendiente' },
+      where: { id: pago.id, estado: { in: cancelado ? ['pendiente', 'rechazado'] : ['pendiente'] } },
       data: { estado: 'completado', ticketNumber: status.ticketNumber },
     });
     if (reclamo.count === 0) {
@@ -107,7 +112,7 @@ export async function conciliarPagosPendientes(
   const { minEdadMin = 2, maxEdadHoras = 24, limite = 50 } = opts;
   const ahora = Date.now();
 
-  const pagos = await prisma.kushkiPayment.findMany({
+  const pendientes = await prisma.kushkiPayment.findMany({
     where: {
       metodo: { in: ['pse', 'breb'] },
       estado: 'pendiente',
@@ -119,6 +124,13 @@ export async function conciliarPagosPendientes(
     orderBy: { createdAt: 'asc' },
     take: limite,
   });
+  // QR Bre-B cancelados o vencidos de las últimas horas: si alguien igual alcanzó a pagarlos, se acreditan
+  const canceladosBreb = await prisma.kushkiPayment.findMany({
+    where: { metodo: 'breb', estado: 'rechazado', createdAt: { gte: new Date(ahora - HORAS_REVISAR_CANCELADOS * 3_600_000) } },
+    orderBy: { createdAt: 'asc' },
+    take: limite,
+  });
+  const pagos = [...pendientes, ...canceladosBreb];
 
   const resumen: ResumenConciliacion = { revisados: 0, completados: 0, rechazados: 0, pendientes: 0, errores: 0 };
 

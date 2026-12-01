@@ -287,6 +287,35 @@ describe('Kushki routes', () => {
       expect(Number(despues!.saldo)).toBe(20000);
     });
 
+    it('un QR Bre-B cancelado o vencido que el banco igual alcanzó a cobrar se acredita una sola vez', async () => {
+      const user = await crearUsuarioDePrueba({ saldo: 0 });
+      await prisma.kushkiPayment.create({ data: { userId: user.id, reference: 'tok_breb_cancelado_1', metodo: 'breb', monto: 15000, estado: 'rechazado', createdAt: haceMinutos(20) } });
+      (getTransferStatus as jest.Mock).mockResolvedValue({ estado: 'aprobada', ticketNumber: 'BREB-TARDE' });
+
+      const resumen = await conciliarPagosPendientes();
+      expect(resumen).toMatchObject({ revisados: 1, completados: 1 });
+      expect(Number((await prisma.wallet.findUnique({ where: { userId: user.id } }))!.saldo)).toBe(15000);
+      expect((await prisma.kushkiPayment.findUnique({ where: { reference: 'tok_breb_cancelado_1' } }))!.estado).toBe('completado');
+
+      // ya completado: no se vuelve a mirar ni a acreditar
+      expect((await conciliarPagosPendientes()).revisados).toBe(0);
+      expect(Number((await prisma.wallet.findUnique({ where: { userId: user.id } }))!.saldo)).toBe(15000);
+    });
+
+    it('un QR Bre-B cancelado que sigue sin pagarse se queda rechazado, y los rechazados de PSE o de hace horas no se revisan', async () => {
+      const user = await crearUsuarioDePrueba({ saldo: 0 });
+      await prisma.kushkiPayment.create({ data: { userId: user.id, reference: 'tok_breb_cancelado_2', metodo: 'breb', monto: 15000, estado: 'rechazado', createdAt: haceMinutos(20) } });
+      await prisma.kushkiPayment.create({ data: { userId: user.id, reference: 'tok_pse_rechazado_1', metodo: 'pse', monto: 15000, estado: 'rechazado', createdAt: haceMinutos(20) } });
+      await prisma.kushkiPayment.create({ data: { userId: user.id, reference: 'tok_breb_viejo_1', metodo: 'breb', monto: 15000, estado: 'rechazado', createdAt: haceMinutos(60 * 5) } });
+      (getTransferStatus as jest.Mock).mockResolvedValue({ estado: 'pendiente' });
+
+      const resumen = await conciliarPagosPendientes();
+      expect(resumen.revisados).toBe(1); // solo el Bre-B reciente
+      expect(resumen.completados).toBe(0);
+      expect((await prisma.kushkiPayment.findUnique({ where: { reference: 'tok_breb_cancelado_2' } }))!.estado).toBe('rechazado');
+      expect(Number((await prisma.wallet.findUnique({ where: { userId: user.id } }))!.saldo)).toBe(0);
+    });
+
     it('ignora pagos muy recientes y muy antiguos', async () => {
       const user = await crearUsuarioDePrueba({ saldo: 0 });
       await prisma.kushkiPayment.create({
