@@ -73,7 +73,7 @@ export default function CobrarQrPage() {
   const brebVencido = !!breb && segundosRestantes === 0;
 
   // Mientras el QR esté vigente se pregunta cada 4 s si el banco ya aprobó el pago; el servidor lo acredita igual
-  // (conciliación cada 5 min) aunque esta pantalla se cierre.
+  // (conciliación cada 2 min) aunque esta pantalla se cierre.
   useEffect(() => {
     if (!breb || brebVencido) return;
     const reloj = setInterval(() => setAhora(Date.now()), 1000);

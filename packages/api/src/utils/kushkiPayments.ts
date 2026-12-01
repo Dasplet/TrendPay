@@ -151,15 +151,17 @@ export async function conciliarPagosPendientes(
   return resumen;
 }
 
-const INTERVALO_CONCILIACION_MS = 5 * 60_000;
+const INTERVALO_CONCILIACION_MS = 2 * 60_000;
 
 export function iniciarConciliacionKushki(): void {
-  if (process.env.NODE_ENV === 'test' || !process.env.KUSHKI_PRIVATE_MERCHANT_ID) return;
+  // Corre aunque Railway no tenga llaves globales de Kushki: los pagos Bre-B de un cliente se consultan con las llaves de SU Branch
+  // (credencialesDePago), y sin esta revisión un QR pagado cuya pantalla se cerró nunca se acreditaría.
+  if (process.env.NODE_ENV === 'test') return;
 
   const timer = setInterval(() => {
     conciliarPagosPendientes().catch((err: any) => logger.error('Falló la conciliación de PSE', { err: err.message }));
     conciliarRetirosEnProceso().catch((err: any) => logger.error('Falló la conciliación de retiros', { err: err.message }));
   }, INTERVALO_CONCILIACION_MS);
   timer.unref();
-  logger.info('🔁 Conciliación de pagos PSE y retiros activa (cada 5 minutos)');
+  logger.info('🔁 Conciliación de pagos PSE/Bre-B y retiros activa (cada 2 minutos)');
 }
