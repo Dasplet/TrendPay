@@ -125,34 +125,106 @@ describe('Comisión general configurable', () => {
     expect(Number(txPse.montoNeto)).toBe(100000);
   });
 
-  it('vista previa de recalcular la comisión de ventas de datáfono ya hechas: solo lee, no cambia saldos ni movimientos', async () => {
-    const token = await admin();
-    const empresa = await crearUsuarioDePrueba({ saldo: 5000, nombre: 'Cool Company' });
-    const terminal = await prisma.terminalKushki.create({ data: { serial: 'SERIAL-PREVIA-1', alias: 'Caja 1', titularId: empresa.id } });
-    const venta = (ref: string, monto: number, fecha: string) => prisma.cobroDatafono.create({
-      data: { terminalId: terminal.id, userId: empresa.id, clientTransactionId: ref, monto, comisionPct: 4, estado: 'aprobado', origen: 'terminal', tipo: 'cobro', createdAt: new Date(fecha) },
-    });
-    await venta('previa-1', 100000, '2026-11-20T15:00:00Z'); // 4% = 4.000 → 3.950 (baja 50)
-    await venta('previa-2', 10000, '2026-11-21T15:00:00Z');  // 4% = 400   → 800   (sube 400)
-    await venta('previa-3', 100000, '2026-10-01T15:00:00Z'); // fuera del rango
-    const url = `/api/datafonos/admin/empresas/${empresa.id}/recalcular-comision?desde=2026-11-01&hasta=2026-11-30`;
+  describe('recalcular la comisión de ventas de datáfono ya hechas', () => {
+    const URL_RECALCULO = '/api/datafonos/admin/recalcular-comision';
 
-    const res = await request(app).get(`${url}&pct=3.5&fija=450`).set('Authorization', `Bearer ${token}`);
-    expect(res.status).toBe(200);
-    expect(res.body).toMatchObject({
-      soloVistaPrevia: true, ventas: 2, bruto: 110000, comisionActual: 4400, comisionNueva: 4750, diferencia: -350,
-      ventasQueBajan: 1, ventasQueSuben: 1, ventasIguales: 0, tarifasActuales: [{ tarifa: '4% + $0', ventas: 2 }],
-    });
-    // Sin pct ni fija usa la tarifa vigente (por defecto 0% + $0 en pruebas)
-    expect((await request(app).get(url).set('Authorization', `Bearer ${token}`)).body).toMatchObject({ tarifaNueva: { pct: 0, fija: 0 }, comisionNueva: 0, diferencia: 4400 });
+    async function escenario() {
+      const empresa = await crearUsuarioDePrueba({ saldo: 5000, nombre: 'Cool Company' });
+      const otra = await crearUsuarioDePrueba({ saldo: 100000, nombre: 'Otra Empresa' });
+      const terminal = await prisma.terminalKushki.create({ data: { serial: 'SERIAL-RECALC-1', alias: 'Caja 1', titularId: empresa.id } });
+      const terminalOtra = await prisma.terminalKushki.create({ data: { serial: 'SERIAL-RECALC-2', alias: 'Caja 2', titularId: otra.id } });
+      const venta = async (t: { id: string }, titular: { id: string }, ref: string, monto: number, fecha: string, extra: object = {}) => {
+        const cobro = await prisma.cobroDatafono.create({
+          data: { terminalId: t.id, userId: titular.id, clientTransactionId: ref, monto, comisionPct: 4, estado: 'aprobado', origen: 'terminal', tipo: 'cobro', createdAt: new Date(fecha), ...extra },
+        });
+        const wallet = await prisma.wallet.findUniqueOrThrow({ where: { userId: titular.id } });
+        const comision = Math.round(monto * 0.04);
+        await prisma.transaction.create({
+          data: { walletId: wallet.id, userId: titular.id, codigo: `DTF-${ref}`, categoria: 'datafono', descripcion: 'Cobro con datáfono', montoBruto: monto, comisionPct: 4, comisionValor: comision, montoNeto: monto - comision, saldoAntes: 0, saldoDespues: monto - comision, status: 'exitosa', createdAt: new Date(fecha), metadata: { cobroId: cobro.id } },
+        });
+        return cobro;
+      };
+      await venta(terminal, empresa, 'previa-1', 100000, '2026-11-20T15:00:00Z'); // 4% = 4.000 → 3.950 (baja 50)
+      await venta(terminal, empresa, 'previa-2', 10000, '2026-11-21T15:00:00Z');  // 4% = 400   → 800   (sube 400)
+      await venta(terminal, empresa, 'previa-3', 100000, '2026-10-01T15:00:00Z'); // fuera del rango
+      await venta(terminalOtra, otra, 'previa-4', 200000, '2026-11-22T15:00:00Z'); // 8.000 → 7.450 (baja 550)
+      await venta(terminal, empresa, 'previa-5', 50000, '2026-11-23T15:00:00Z', { estado: 'reembolsado', origen: 'trendpay' }); // no se toca
+      return { empresa, otra };
+    }
+    const saldoDe = async (id: string) => Number((await prisma.wallet.findUniqueOrThrow({ where: { userId: id } })).saldo);
 
-    // No cambió nada
-    expect(Number((await prisma.wallet.findUnique({ where: { userId: empresa.id } }))!.saldo)).toBe(5000);
-    expect(await prisma.cobroDatafono.count({ where: { comisionPct: 4 } })).toBe(3);
-    // Validaciones y permisos
-    expect((await request(app).get(`/api/datafonos/admin/empresas/${empresa.id}/recalcular-comision?desde=hoy&hasta=2026-11-30`).set('Authorization', `Bearer ${token}`)).status).toBe(400);
-    expect((await request(app).get(`/api/datafonos/admin/empresas/${empresa.id}/recalcular-comision?desde=2026-12-01&hasta=2026-11-01`).set('Authorization', `Bearer ${token}`)).status).toBe(400);
-    expect((await request(app).get(url).set('Authorization', `Bearer ${tokenPara(empresa)}`)).status).toBe(403);
+    it('vista previa: solo lee, no cambia saldos ni movimientos', async () => {
+      const token = await admin();
+      const { empresa } = await escenario();
+      const base = `${URL_RECALCULO}?desde=2026-11-01&hasta=2026-11-30`;
+
+      const res = await request(app).get(`${base}&titularId=${empresa.id}&pct=3.5&fija=450`).set('Authorization', `Bearer ${token}`);
+      expect(res.status).toBe(200);
+      expect(res.body).toMatchObject({
+        soloVistaPrevia: true, ventas: 2, bruto: 110000, comisionActual: 4400, comisionNueva: 4750, diferencia: -350,
+        ventasQueBajan: 1, ventasQueSuben: 1, ventasIguales: 0, tarifasActuales: [{ tarifa: '4% + $0', ventas: 2 }],
+      });
+      // Sin empresa cuenta todas
+      const todas = await request(app).get(`${base}&pct=3.5&fija=450`).set('Authorization', `Bearer ${token}`);
+      expect(todas.body).toMatchObject({ ventas: 3, comisionActual: 12400, comisionNueva: 12200, diferencia: 200 });
+      expect(todas.body.porEmpresa).toHaveLength(2);
+      // Sin pct ni fija usa la tarifa vigente (por defecto 0% + $0 en pruebas)
+      expect((await request(app).get(`${base}&titularId=${empresa.id}`).set('Authorization', `Bearer ${token}`)).body).toMatchObject({ tarifaNueva: { pct: 0, fija: 0 }, comisionNueva: 0, diferencia: 4400 });
+
+      expect(await saldoDe(empresa.id)).toBe(5000);
+      expect(await prisma.cobroDatafono.count({ where: { comisionPct: 4 } })).toBe(5);
+      expect(await prisma.transaction.count({ where: { categoria: 'ajuste' } })).toBe(0);
+      expect((await request(app).get(`${URL_RECALCULO}?desde=hoy&hasta=2026-11-30`).set('Authorization', `Bearer ${token}`)).status).toBe(400);
+      expect((await request(app).get(`${URL_RECALCULO}?desde=2026-12-01&hasta=2026-11-01`).set('Authorization', `Bearer ${token}`)).status).toBe(400);
+      expect((await request(app).get(base).set('Authorization', `Bearer ${tokenPara(empresa)}`)).status).toBe(403);
+    });
+
+    it('aplicar: cada venta pasa a la tarifa nueva UNA sola vez, la billetera se ajusta con un movimiento y el historial muestra la comisión nueva', async () => {
+      const token = await admin();
+      const { empresa, otra } = await escenario();
+      const cuerpo = { desde: '2026-11-01', hasta: '2026-11-30', pct: 3.5, fija: 450, confirmar: true };
+
+      const res = await request(app).post(URL_RECALCULO).set('Authorization', `Bearer ${token}`).send(cuerpo);
+      expect(res.status).toBe(200);
+      expect(res.body).toMatchObject({ ok: true, ventasActualizadas: 3, diferenciaTotal: 200, conError: 0 });
+      expect(await saldoDe(empresa.id)).toBe(5000 - 350);   // paga 350 más en total
+      expect(await saldoDe(otra.id)).toBe(100000 + 550);    // recibe 550 más
+
+      const cobro = await prisma.cobroDatafono.findFirstOrThrow({ where: { clientTransactionId: 'previa-1' } });
+      expect([Number(cobro.comisionPct), Number(cobro.comisionFija)]).toEqual([3.5, 450]);
+      const tx = await prisma.transaction.findFirstOrThrow({ where: { codigo: 'DTF-previa-1' } });
+      expect([Number(tx.comisionPct), Number(tx.comisionValor), Number(tx.montoNeto)]).toEqual([3.5, 3950, 96050]);
+      // fuera del rango y reembolsada desde TrendPay: intactas
+      expect(Number((await prisma.cobroDatafono.findFirstOrThrow({ where: { clientTransactionId: 'previa-3' } })).comisionPct)).toBe(4);
+      expect(Number((await prisma.cobroDatafono.findFirstOrThrow({ where: { clientTransactionId: 'previa-5' } })).comisionPct)).toBe(4);
+
+      const ajuste = await prisma.transaction.findFirstOrThrow({ where: { userId: empresa.id, categoria: 'ajuste' } });
+      expect(Number(ajuste.montoNeto)).toBe(-350);
+      expect(Number(ajuste.saldoDespues)).toBe(4650);
+      expect(await prisma.auditLog.count({ where: { accion: 'RECALCULAR_COMISION_DATAFONO' } })).toBe(2);
+
+      // Aplicar de nuevo no vuelve a mover nada
+      const otraVez = await request(app).post(URL_RECALCULO).set('Authorization', `Bearer ${token}`).send(cuerpo);
+      expect(otraVez.body).toMatchObject({ ventasActualizadas: 0, diferenciaTotal: 0 });
+      expect(await saldoDe(empresa.id)).toBe(4650);
+      expect(await prisma.transaction.count({ where: { categoria: 'ajuste' } })).toBe(2);
+    });
+
+    it('aplicar exige confirmar y tarifa explícita; no deja una billetera en negativo y sigue con las demás', async () => {
+      const token = await admin();
+      const { empresa, otra } = await escenario();
+      const post = (cuerpo: object) => request(app).post(URL_RECALCULO).set('Authorization', `Bearer ${token}`).send(cuerpo);
+      expect((await post({ desde: '2026-11-01', hasta: '2026-11-30', pct: 3.5, fija: 450 })).status).toBe(400);               // sin confirmar
+      expect((await post({ desde: '2026-11-01', hasta: '2026-11-30', confirmar: true })).status).toBe(400);                    // sin tarifa
+      expect((await request(app).post(URL_RECALCULO).set('Authorization', `Bearer ${tokenPara(empresa)}`).send({ desde: '2026-11-01', hasta: '2026-11-30', pct: 3.5, fija: 450, confirmar: true })).status).toBe(403);
+
+      await prisma.wallet.update({ where: { userId: empresa.id }, data: { saldo: 100 } }); // no alcanza para pagar los 350 de más
+      const res = await post({ desde: '2026-11-01', hasta: '2026-11-30', pct: 3.5, fija: 450, confirmar: true });
+      expect(res.body).toMatchObject({ conError: 1, ventasActualizadas: 1 });
+      expect(await saldoDe(empresa.id)).toBe(100);                       // no se tocó
+      expect(Number((await prisma.cobroDatafono.findFirstOrThrow({ where: { clientTransactionId: 'previa-1' } })).comisionPct)).toBe(4);
+      expect(await saldoDe(otra.id)).toBe(100550);                        // la otra empresa sí se ajustó
+    });
   });
 
   describe('se aplica en las operaciones', () => {

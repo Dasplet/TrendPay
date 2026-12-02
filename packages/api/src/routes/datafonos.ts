@@ -19,6 +19,7 @@ import { encrypt } from '../utils/security';
 import { sincronizarEmpresa } from '../utils/sincronizarVentas';
 import { importarVentasCsv } from '../utils/importarVentas';
 import { comisionFijaPesos, comisionDatafono } from '../utils/comision';
+import { planRecalculo, aplicarRecalculo } from '../utils/recalcularComision';
 import multer from 'multer';
 import { terminaEn } from '../utils/comerciosKushki';
 
@@ -590,45 +591,70 @@ router.put('/admin/empresas/:titularId/comision', authenticate, requireAdmin, as
   res.json({ ok: true, comisionPropia: parse.data.comisionPct, efectiva: await comisionDatafonoDeEmpresa(req.params.titularId) });
 });
 
-// GET /api/datafonos/admin/empresas/:titularId/recalcular-comision?desde=AAAA-MM-DD&hasta=AAAA-MM-DD[&pct=3.5&fija=450]
-// VISTA PREVIA (solo lectura, no cambia ningún saldo): qué pasaría con la comisión de las ventas ya hechas de esa empresa si se
-// cobraran con otra tarifa (por defecto, la vigente: % de esa empresa + parte fija). `diferencia` > 0 = la empresa recibiría MÁS.
-router.get('/admin/empresas/:titularId/recalcular-comision', authenticate, requireAdmin, async (req: Request, res: Response) => {
-  const parse = z.object({
-    desde: z.string().regex(/^\d{4}-\d{2}-\d{2}$/), hasta: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
-    pct: z.coerce.number().min(0).max(20).optional(), fija: z.coerce.number().min(0).max(100_000).optional(),
-  }).safeParse(req.query);
+// ══ Cambiar la comisión de las ventas de datáfono / pago web que ya se hicieron ══
+// GET  /api/datafonos/admin/recalcular-comision?desde=AAAA-MM-DD&hasta=AAAA-MM-DD[&titularId=…][&pct=3.5&fija=450]
+//   VISTA PREVIA (solo lectura): qué pasaría con la comisión de esas ventas con otra tarifa (por defecto, la vigente). Sin `titularId`
+//   cuenta todas las empresas. `diferencia` > 0 = la empresa recibiría MÁS.
+// POST /api/datafonos/admin/recalcular-comision  { desde, hasta, titularId?, pct, fija, confirmar: true }
+//   APLICA el cambio: cada venta pasa a la tarifa nueva una sola vez y la diferencia se suma o resta a la billetera con un ajuste.
+const recalculoSchema = z.object({
+  desde: z.string().regex(/^\d{4}-\d{2}-\d{2}$/), hasta: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+  titularId: z.string().min(1).optional(),
+  pct: z.coerce.number().min(0).max(20).optional(), fija: z.coerce.number().min(0).max(100_000).optional(),
+});
+
+function rangoDeRecalculo(d: { desde: string; hasta: string }): { desde: Date; hasta: Date } | null {
+  const desde = new Date(`${d.desde}T00:00:00-05:00`); // hora de Colombia
+  const hasta = new Date(`${d.hasta}T23:59:59.999-05:00`);
+  return Number.isNaN(desde.getTime()) || Number.isNaN(hasta.getTime()) || desde > hasta ? null : { desde, hasta };
+}
+
+router.get('/admin/recalcular-comision', authenticate, requireAdmin, async (req: Request, res: Response) => {
+  const parse = recalculoSchema.safeParse(req.query);
   if (!parse.success) return res.status(400).json({ ok: false, mensaje: 'Indica las fechas (desde y hasta) y, si quieres, un % entre 0 y 20 y una parte fija entre 0 y 100.000' });
-  if (!(await empresaValida(req.params.titularId))) return res.status(404).json({ ok: false, mensaje: 'Empresa no encontrada' });
+  const rango = rangoDeRecalculo(parse.data);
+  if (!rango) return res.status(400).json({ ok: false, mensaje: 'El rango de fechas no es válido' });
+  if (parse.data.titularId && !(await empresaValida(parse.data.titularId))) return res.status(404).json({ ok: false, mensaje: 'Empresa no encontrada' });
 
-  const desde = new Date(`${parse.data.desde}T00:00:00-05:00`); // hora de Colombia
-  const hasta = new Date(`${parse.data.hasta}T23:59:59.999-05:00`);
-  if (Number.isNaN(desde.getTime()) || Number.isNaN(hasta.getTime()) || desde > hasta) return res.status(400).json({ ok: false, mensaje: 'El rango de fechas no es válido' });
-  const pctNuevo = parse.data.pct ?? await comisionDatafonoDeEmpresa(req.params.titularId);
-  const fijaNueva = parse.data.fija ?? await comisionFijaPesos();
-
-  // Ventas de esa empresa (una venta reembolsada sigue contando: su comisión se cobró)
-  const cobros = await prisma.cobroDatafono.findMany({
-    where: { tipo: 'cobro', estado: { in: ['aprobado', 'reembolsado'] }, createdAt: { gte: desde, lte: hasta }, terminal: { titularId: req.params.titularId } },
-    select: { monto: true, comisionPct: true, comisionFija: true },
-  });
-  let bruto = 0, comisionActual = 0, comisionNueva = 0, suben = 0, bajan = 0, iguales = 0;
+  const filas = await planRecalculo({ ...rango, titularId: parse.data.titularId, pct: parse.data.pct, fija: parse.data.fija });
+  const tot = { ventas: filas.length, bruto: 0, comisionActual: 0, comisionNueva: 0, suben: 0, bajan: 0, iguales: 0 };
   const tarifas = new Map<string, number>();
-  for (const c of cobros) {
-    const monto = Number(c.monto);
-    const actual = comisionDatafono(monto, Number(c.comisionPct), Number(c.comisionFija));
-    const nueva = comisionDatafono(monto, pctNuevo, fijaNueva);
-    bruto += monto; comisionActual += actual; comisionNueva += nueva;
-    if (nueva > actual) suben += 1; else if (nueva < actual) bajan += 1; else iguales += 1;
-    const clave = `${Number(c.comisionPct)}% + $${Number(c.comisionFija)}`;
+  const empresas = new Map<string, { ventas: number; comisionActual: number; comisionNueva: number }>();
+  for (const f of filas) {
+    tot.bruto += f.monto; tot.comisionActual += f.comisionActual; tot.comisionNueva += f.comisionNueva;
+    if (f.comisionNueva > f.comisionActual) tot.suben += 1; else if (f.comisionNueva < f.comisionActual) tot.bajan += 1; else tot.iguales += 1;
+    const clave = `${f.pctActual}% + $${f.fijaActual}`;
     tarifas.set(clave, (tarifas.get(clave) ?? 0) + 1);
+    const e = empresas.get(f.titularId) ?? { ventas: 0, comisionActual: 0, comisionNueva: 0 };
+    e.ventas += 1; e.comisionActual += f.comisionActual; e.comisionNueva += f.comisionNueva;
+    empresas.set(f.titularId, e);
   }
+  const nombres = new Map((await prisma.user.findMany({ where: { id: { in: [...empresas.keys()] } }, select: { id: true, nombre: true } })).map((u) => [u.id, u.nombre]));
   res.json({
-    ok: true, soloVistaPrevia: true, desde: parse.data.desde, hasta: parse.data.hasta, tarifaNueva: { pct: pctNuevo, fija: fijaNueva },
-    ventas: cobros.length, bruto, comisionActual, comisionNueva, diferencia: comisionActual - comisionNueva,
-    netoActual: bruto - comisionActual, netoNuevo: bruto - comisionNueva,
-    ventasQueSuben: suben, ventasQueBajan: bajan, ventasIguales: iguales,
+    ok: true, soloVistaPrevia: true, desde: parse.data.desde, hasta: parse.data.hasta,
+    tarifaNueva: filas[0] ? { pct: filas[0].pctNuevo, fija: filas[0].fijaNueva } : { pct: parse.data.pct ?? await comisionDatafonoPct(), fija: parse.data.fija ?? await comisionFijaPesos() },
+    ventas: tot.ventas, bruto: tot.bruto, comisionActual: tot.comisionActual, comisionNueva: tot.comisionNueva, diferencia: tot.comisionActual - tot.comisionNueva,
+    netoActual: tot.bruto - tot.comisionActual, netoNuevo: tot.bruto - tot.comisionNueva,
+    ventasQueSuben: tot.suben, ventasQueBajan: tot.bajan, ventasIguales: tot.iguales,
     tarifasActuales: [...tarifas.entries()].map(([tarifa, ventas]) => ({ tarifa, ventas })),
+    porEmpresa: [...empresas.entries()].map(([titularId, e]) => ({ titularId, nombre: nombres.get(titularId) ?? titularId, ...e, diferencia: e.comisionActual - e.comisionNueva })),
+  });
+});
+
+router.post('/admin/recalcular-comision', authenticate, requireAdmin, async (req: Request, res: Response) => {
+  const parse = recalculoSchema.extend({ pct: z.number().min(0).max(20), fija: z.number().min(0).max(100_000), confirmar: z.literal(true) }).safeParse(req.body);
+  if (!parse.success) return res.status(400).json({ ok: false, mensaje: 'Para aplicar el cambio indica las fechas, el % y la parte fija, y confirma' });
+  const rango = rangoDeRecalculo(parse.data);
+  if (!rango) return res.status(400).json({ ok: false, mensaje: 'El rango de fechas no es válido' });
+  if (parse.data.titularId && !(await empresaValida(parse.data.titularId))) return res.status(404).json({ ok: false, mensaje: 'Empresa no encontrada' });
+
+  const filas = await planRecalculo({ ...rango, titularId: parse.data.titularId, pct: parse.data.pct, fija: parse.data.fija });
+  const resultados = await aplicarRecalculo(filas, { desde: parse.data.desde, hasta: parse.data.hasta, actorId: req.user!.id, ip: req.ip });
+  const nombres = new Map((await prisma.user.findMany({ where: { id: { in: resultados.map((r) => r.titularId) } }, select: { id: true, nombre: true } })).map((u) => [u.id, u.nombre]));
+  const empresas = resultados.map((r) => ({ ...r, nombre: nombres.get(r.titularId) ?? r.titularId }));
+  res.json({
+    ok: true, ventasActualizadas: empresas.reduce((s, e) => s + e.ventas, 0), diferenciaTotal: empresas.reduce((s, e) => s + e.diferencia, 0),
+    empresas: empresas.filter((e) => e.ventas > 0 || e.error), conError: empresas.filter((e) => e.error).length,
   });
 });
 
