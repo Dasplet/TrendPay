@@ -6,6 +6,8 @@ export const metadata: Metadata = {
   title: 'TrendPay — Billetera Virtual',
   description: 'Tu billetera virtual segura y rápida',
   manifest: '/manifest.json',
+  // Ícono que iPhone/iPad usan al agregar TrendPay a la pantalla de inicio
+  icons: { icon: '/tp_icon.png', apple: [{ url: '/tp_icon_512.png', sizes: '512x512', type: 'image/png' }] },
   themeColor: '#131316',
   viewport: 'width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover',
   appleWebApp: {
