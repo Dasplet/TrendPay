@@ -173,6 +173,29 @@ describe('Subcuentas empresariales', () => {
       expect(retiros.body.retiros).toHaveLength(1);
     });
 
+    it('las sedes solo ven los movimientos de hoy y de ayer; la cuenta principal ve todo', async () => {
+      const { padre, hijo1, hijo2 } = await crearEmpresa(100000);
+      const wallet = await prisma.wallet.findUnique({ where: { userId: padre.id } });
+      const hace = (dias: number) => new Date(Date.now() - dias * 24 * 60 * 60 * 1000);
+      // hoy, ayer (hace 1 día, ya dentro de ayer sin importar la hora) y hace 5 días
+      const datos = [['HOY', new Date()], ['AYER', hace(1)], ['VIEJO', hace(5)]] as const;
+      for (const [codigo, fecha] of datos) {
+        await prisma.transaction.create({
+          data: {
+            walletId: wallet!.id, userId: padre.id, codigo: `HIS-${codigo}`, categoria: 'consigna', descripcion: codigo,
+            montoBruto: 1000, montoNeto: 1000, saldoAntes: 0, saldoDespues: 1000, createdAt: fecha,
+          },
+        });
+      }
+
+      for (const sede of [hijo1, hijo2]) {
+        const res = await request(app).get('/api/wallet/history').set('Authorization', `Bearer ${tokenPara(sede)}`);
+        expect(res.body.transacciones.map((t: any) => t.codigo).sort()).toEqual(['HIS-AYER', 'HIS-HOY']);
+      }
+      const rPadre = await request(app).get('/api/wallet/history').set('Authorization', `Bearer ${tokenPara(padre)}`);
+      expect(rPadre.body.transacciones).toHaveLength(3);
+    });
+
     it('el padre puede enviar dinero y no puede enviarse a una de sus subcuentas', async () => {
       const { padre, hijo1 } = await crearEmpresa(100000);
       const otro = await crearUsuarioDePrueba({ saldo: 0 });

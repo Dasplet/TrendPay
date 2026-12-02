@@ -26,6 +26,15 @@ class ApiError extends Error {
 // Movimientos que entran por una venta (datáfono o página web): una tienda solo ve los suyos
 const CATEGORIAS_DATAFONO = ['datafono', 'reembolso_datafono', 'pago_web', 'reembolso_web'];
 
+const DESFASE_COLOMBIA_HISTORIAL_MS = 5 * 60 * 60 * 1000; // Colombia es UTC-5, sin horario de verano
+
+// Inicio de ayer (00:00 hora de Colombia): las sedes solo ven los movimientos de ayer y de hoy
+export function inicioDeAyerColombia(ahora: Date = new Date()): Date {
+  const local = new Date(ahora.getTime() - DESFASE_COLOMBIA_HISTORIAL_MS);
+  const medianocheHoy = Date.UTC(local.getUTCFullYear(), local.getUTCMonth(), local.getUTCDate());
+  return new Date(medianocheHoy - 24 * 60 * 60 * 1000 + DESFASE_COLOMBIA_HISTORIAL_MS);
+}
+
 function mapTransaction(t: any) {
   const montoNeto  = Number.parseFloat(t.montoNeto.toString());
   const montoBruto = Number.parseFloat(t.montoBruto.toString());
@@ -65,8 +74,10 @@ router.get('/history', authenticate, conCuenta(), async (req: Request, res: Resp
     const soloMiTienda = req.cuenta!.esSubcuenta
       ? { OR: [{ categoria: { notIn: CATEGORIAS_DATAFONO } }, { sedeId: req.user!.id }] }
       : {};
+    // Las sedes (subcuentas) ven únicamente los movimientos de hoy y de ayer; la cuenta principal ve todo
+    const soloRecientes = req.cuenta!.esSubcuenta ? { createdAt: { gte: inicioDeAyerColombia() } } : {};
     const transactions = await prisma.transaction.findMany({
-      where: { walletId: wallet.id, ...soloMiTienda },
+      where: { walletId: wallet.id, ...soloMiTienda, ...soloRecientes },
       orderBy: { createdAt: 'desc' },
       take: limit,
       skip: offset,

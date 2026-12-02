@@ -7,6 +7,7 @@ import { walletApi } from '@/lib/api';
 import { EmptyState, fmtCOP } from '@/components/user/UserTheme';
 import { Panel, PanelHeader, StatusBadge, Table, Td, Tr, Btn, fmtDate } from '@/components/admin/ui';
 import { downloadCsv } from '@/lib/exportCsv';
+import { useAuthStore } from '@/store/authStore';
 
 // Mismas pestañas de filtro que las transacciones del panel de administración. `clave` es lo que debe contener el tipo del movimiento.
 const FILTROS = [
@@ -22,6 +23,7 @@ const FILTROS = [
 export default function HistorialPage() {
   const [filtro, setFiltro] = useState<string>('Todas');
   const [busqueda, setBusqueda] = useState('');
+  const esSede = useAuthStore((s) => !!s.user?.cuentaPadre);
 
   const { data, isLoading } = useQuery({
     queryKey: ['wallet-history-full'],
@@ -74,6 +76,12 @@ export default function HistorialPage() {
             </>
           }
         />
+
+        {esSede && (
+          <p style={{ margin: 0, padding: '10px 16px', fontSize: 12, color: 'var(--adm-muted)', borderBottom: '1px solid rgba(133,46,199,.12)' }}>
+            Aquí ves los movimientos de hoy y de ayer.
+          </p>
+        )}
 
         {/* Pestañas de filtro */}
         <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, padding: '12px 16px', borderBottom: '1px solid rgba(133,46,199,.12)' }}>

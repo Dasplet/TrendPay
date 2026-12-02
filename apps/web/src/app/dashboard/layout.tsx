@@ -3,7 +3,7 @@
 import { useEffect, useState } from 'react';
 import { usePathname, useRouter } from 'next/navigation';
 import Link from 'next/link';
-import { LogOut } from 'lucide-react';
+import { LogOut, Menu } from 'lucide-react';
 import { useQuery } from '@tanstack/react-query';
 import { datafonosApi } from '@/lib/api';
 import { useTiempoReal, ETIQUETA_ESTADO } from '@/lib/tiempoReal';
@@ -15,6 +15,9 @@ import { NotificacionesUsuario } from '@/components/user/NotificacionesUsuario';
 import { ThemeToggle } from '@/components/ThemeToggle';
 
 // Título y subtítulo de la barra superior según la pantalla (se toma la ruta más específica que coincida)
+// Accesos fijos de la barra inferior en el celular; el resto de opciones van en "Más"
+const ACCESOS_BARRA = ['/dashboard', '/dashboard/historial', '/dashboard/cobrar-qr', '/dashboard/ventas'];
+
 const TITULOS: [string, { title: string; sub: string }][] = [
   ['/dashboard/seguridad/sesiones', { title: 'Sesiones activas', sub: 'Dónde está abierta tu cuenta' }],
   ['/dashboard/seguridad/cambiar-pin', { title: 'Cambiar PIN', sub: 'Tu clave de 4 dígitos' }],
@@ -36,6 +39,7 @@ export default function DashboardLayout({ children }: Readonly<{ children: React
   const user = useAuthStore((s) => s.user);
   const logout = useAuthStore((s) => s.logout);
   const [hydrated, setHydrated] = useState(false);
+  const [masAbierto, setMasAbierto] = useState(false);
   // Tiempo real: saldo, historial y cobros se actualizan solos cada vez que cambia algo en la cuenta
   const enVivo = useTiempoReal(hydrated && !!user && user.rol !== 'admin');
 
@@ -59,6 +63,9 @@ export default function DashboardLayout({ children }: Readonly<{ children: React
     }
     if (user.rol === 'admin') router.push('/admin');
   }, [router, user, hydrated]);
+
+  // El menú "Más" se cierra al cambiar de pantalla
+  useEffect(() => { setMasAbierto(false); }, [pathname]);
 
   // El enlace de cobro con datáfono solo aparece si la cuenta tiene terminales asignados
   const { data: tieneDatafonos } = useQuery({
@@ -91,6 +98,11 @@ export default function DashboardLayout({ children }: Readonly<{ children: React
     : (TITULOS.find(([ruta]) => pathname === ruta || pathname.startsWith(`${ruta}/`))?.[1] ?? { title: 'TrendPay', sub: '' });
   const estado = ETIQUETA_ESTADO[enVivo];
   const cuenta = user.cuentaPadre ? `Tienda de ${user.cuentaPadre.nombre}` : 'Cuenta principal';
+
+  const opciones = userMenu.flatMap((g) => g.items).filter((item) => (!item.permiso || puede(user, item.permiso)) && (!item.soloConDatafonos || tieneDatafonos) && (!item.soloPrincipal || !user.cuentaPadre));
+  const enBarra = opciones.filter((item) => ACCESOS_BARRA.includes(item.href));
+  const enMas = opciones.filter((item) => !ACCESOS_BARRA.includes(item.href));
+  const estaActiva = (href: string) => pathname === href || (href !== '/dashboard' && pathname.startsWith(href));
 
   return (
     <div className="tp-user-shell">
@@ -158,6 +170,45 @@ export default function DashboardLayout({ children }: Readonly<{ children: React
         {children}
       </div>
       <CodigoOperacion />
+
+      {/* Celular: navegación como app (la barra lateral solo se ve en pantallas grandes) */}
+      <nav className="tp-bottom-nav" aria-label="Navegación principal">
+        {enBarra.map((item) => (
+          <Link key={item.href} href={item.href} className={estaActiva(item.href) ? 'active' : ''}>
+            {item.icon}
+            <span>{item.href === '/dashboard/cobrar-qr' ? 'Cobrar' : item.label}</span>
+          </Link>
+        ))}
+        <button type="button" onClick={() => setMasAbierto(true)} className={enMas.some((i) => estaActiva(i.href)) ? 'active' : ''} aria-haspopup="dialog">
+          <Menu />
+          <span>Más</span>
+        </button>
+      </nav>
+      {masAbierto && (
+        <>
+          <div className="tp-more-backdrop" onClick={() => setMasAbierto(false)} aria-hidden="true" />
+          <div className="tp-more-sheet" role="dialog" aria-label="Más opciones">
+            <div className="tp-sheet-grip" />
+            <div className="tp-sheet-user">
+              <UserAvatar user={user} size="sm" />
+              <div>
+                <strong>{user.nombre?.split(' ').slice(0, 2).join(' ')}</strong>
+                <span>{cuenta}</span>
+              </div>
+            </div>
+            {enMas.map((item) => (
+              <Link key={item.href} href={item.href} className={estaActiva(item.href) ? 'active' : ''}>
+                {item.icon}
+                {item.label}
+              </Link>
+            ))}
+            <button type="button" className="tp-sheet-item tp-sheet-out" onClick={handleLogout}>
+              <LogOut size={15} />
+              Cerrar sesión
+            </button>
+          </div>
+        </>
+      )}
     </div>
   );
 }
