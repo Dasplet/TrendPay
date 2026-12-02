@@ -12,7 +12,7 @@ interface Terminal {
   titularId: string; titular: string; sedeId: string | null; sede: string | null; cobros: number; virtual?: boolean;
 }
 interface CobroAdmin {
-  id: string; estado: string; estadoTerminal: string | null; detalle: string | null; monto: number; comisionPct: number;
+  id: string; estado: string; estadoTerminal: string | null; detalle: string | null; monto: number; comisionPct: number; comisionFija?: number;
   terminal: string; empresa: string; cajero: string; tipo: string; origen: string; ticketNumber: string | null; creado: string;
 }
 interface Empresa { userId: string; nombre: string; subcuentas: { id: string; nombre: string }[] }
@@ -323,8 +323,8 @@ export default function DatafonosAdminPage() {
               <Td>{c.empresa}</Td>
               <Td>{c.terminal}</Td>
               <Td><Etiqueta texto={c.tipo === 'reembolso' ? 'Reembolso' : 'Venta'} color={c.tipo === 'reembolso' ? '#C0392B' : '#852EC7'} /><div style={{ fontSize: 11, opacity: 0.6, marginTop: 2 }}>{c.cajero}</div></Td>
-              <Td>{c.tipo === 'reembolso' ? '−' : ''}{fmt(c.monto)}{c.comisionPct > 0 && <div style={{ fontSize: 11, opacity: 0.6 }}>comisión {c.comisionPct}%</div>}</Td>
-              <Td><Etiqueta texto={c.estado} color={COLOR_ESTADO[c.estado] ?? '#888'} /></Td>
+              <Td>{c.tipo === 'reembolso' ? '−' : ''}{fmt(c.monto)}{(c.comisionPct > 0 || (c.comisionFija ?? 0) > 0) && <div style={{ fontSize: 11, opacity: 0.6 }}>comisión {c.comisionPct}%{(c.comisionFija ?? 0) > 0 ? ` + $${c.comisionFija!.toLocaleString('es-CO')}` : ''}</div>}</Td>
+              <Td><Etiqueta texto={c.estado.charAt(0).toUpperCase() + c.estado.slice(1)} color={COLOR_ESTADO[c.estado] ?? '#888'} /></Td>
               <Td style={{ fontSize: 12, opacity: 0.8 }}>{c.detalle ?? (c.ticketNumber ? `Ticket ${c.ticketNumber}` : c.estadoTerminal ?? '')}</Td>
             </Tr>
           ))}
