@@ -325,4 +325,32 @@ describe('Admin · Branches de Kushki por cliente', () => {
       expect(await prisma.auditLog.count({ where: { accion: 'QUITAR_COMERCIO_KUSHKI' } })).toBe(1);
     });
   });
+
+  it('guarda cifrada la firma de webhooks del Branch, nunca la devuelve y se puede quitar', async () => {
+    const a = await crearUsuarioDePrueba({ rol: 'admin' });
+    const cliente = await crearUsuarioDePrueba({ nombre: 'Cool Company SAS' });
+    const normal = await crearUsuarioDePrueba();
+    const ruta = `/api/admin/kushki/comercios/${cliente.id}/webhook-secret`;
+
+    // sin Branch todavía
+    expect((await request(app).put(ruta).set(auth(a)).send({ webhookSecret: '20000000101831516000' })).status).toBe(404);
+    await prisma.comercioKushki.create({ data: { userId: cliente.id, publicMerchantId: PUBLICA, privateMerchantIdCif: 'x' } });
+
+    expect((await request(app).put(ruta).set(auth(normal)).send({ webhookSecret: '20000000101831516000' })).status).toBe(403);
+    expect((await request(app).put(ruta).set(auth(a)).send({ webhookSecret: 'con espacios no' })).status).toBe(400);
+
+    const ok = await request(app).put(ruta).set(auth(a)).send({ webhookSecret: '20000000101831516000' });
+    expect(ok.status).toBe(200);
+    const guardado = await prisma.comercioKushki.findUnique({ where: { userId: cliente.id } });
+    expect(guardado!.webhookSecretCif).not.toContain('20000000101831516000');
+    expect(decrypt(guardado!.webhookSecretCif!)).toBe('20000000101831516000');
+
+    const lista = await request(app).get('/api/admin/kushki/comercios').set(auth(a));
+    const fila = lista.body.cuentas.find((c: any) => c.userId === cliente.id);
+    expect(fila.comercio.firmaWebhook).toBe(true);
+    expect(JSON.stringify(lista.body)).not.toContain('20000000101831516000');
+
+    expect((await request(app).put(ruta).set(auth(a)).send({ webhookSecret: '' })).body.firmaWebhook).toBe(false);
+    expect((await prisma.comercioKushki.findUnique({ where: { userId: cliente.id } }))!.webhookSecretCif).toBeNull();
+  });
 });

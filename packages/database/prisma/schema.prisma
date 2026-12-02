@@ -412,6 +412,8 @@ model ComercioKushki {
   dispersionActiva     Boolean  @default(false) @map("dispersion_activa")
   // Con qué llaves salen esos retiros: "trendpay" = la cuenta de payouts de TrendPay (variables de Railway); "branch" = las llaves de este Branch
   dispersionCuenta     String   @default("trendpay") @map("dispersion_cuenta")
+  // Webhook signature de este Branch (Consola Kushki > Desarrolladores > Webhooks), cifrada: con ella se verifican los avisos de sus pagos
+  webhookSecretCif     String?  @map("webhook_secret_cifrado")
   createdAt            DateTime @default(now()) @map("created_at")
   updatedAt            DateTime @updatedAt @map("updated_at")
 

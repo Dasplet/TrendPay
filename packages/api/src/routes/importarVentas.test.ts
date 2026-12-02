@@ -35,8 +35,11 @@ describe('Importar el reporte de transacciones de Kushki (.csv)', () => {
     return r.attach('archivo', Buffer.from(texto, 'utf8'), 'reporte.csv');
   };
   const saldoDe = async (id: string) => Number((await prisma.wallet.findUnique({ where: { userId: id } }))!.saldo);
-  const historial = async (u: { id: string; cedula: string; nombre: string; rol: string }) =>
-    ((await request(app).get('/api/wallet/history').set('Authorization', `Bearer ${tokenPara(u)}`)).body.transacciones as { categoria: string }[]);
+  // Las sedes solo ven hoy y ayer: las ventas de prueba (con fecha fija) se pasan a hoy antes de mirar el historial
+  const historial = async (u: { id: string; cedula: string; nombre: string; rol: string }) => {
+    await prisma.transaction.updateMany({ data: { createdAt: new Date() } });
+    return ((await request(app).get('/api/wallet/history').set('Authorization', `Bearer ${tokenPara(u)}`)).body.transacciones as { categoria: string }[]);
+  };
 
   it('lee el formato de Kushki: columnas con "|" y comillas, incluso con JSON con comillas dentro de la metadata', () => {
     const filas = parsearCsvKushki(reporteWeb);

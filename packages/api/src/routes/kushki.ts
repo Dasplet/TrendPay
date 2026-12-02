@@ -7,9 +7,9 @@ import { registrarWebhook } from '../utils/kushkiWebhookLog';
 import { genCodigo } from '../utils/security';
 import { chargeCardToken, initTransfer, iniciarPagoBreB, cancelarPagoBreB, getTransferStatus, brebHabilitado, credencialesGlobales, AMBIENTES_KUSHKI, KushkiError } from '../utils/kushki';
 import { resolverPagoPse } from '../utils/kushkiPayments';
-import { comercioDeTitular, credencialesDePago } from '../utils/comerciosKushki';
+import { comercioDeTitular, credencialesDePago, secretosDeWebhook } from '../utils/comerciosKushki';
 import { anexarRespuesta, resolverRetiroEnProceso } from '../utils/retiros';
-import { firmaKushkiValida, sanitizarWebhook, TICKET_PRUEBA_WEBHOOK } from '../utils/kushkiWebhook';
+import { firmaKushkiValidaConAlguno, sanitizarWebhook, TICKET_PRUEBA_WEBHOOK } from '../utils/kushkiWebhook';
 import { logger } from '../utils/logger';
 import { comisionGeneralPct, comisionBrebPct, comisionFijaPesos, calcularComision, comisionDescontada } from '../utils/comision';
 import { conCuenta, miembrosDe, saldoVisible } from '../utils/cuentas';
@@ -26,22 +26,22 @@ const router = Router();
 // El estado final se confirma consultando la API de Kushki: el aviso solo
 // dice de qué retiro se trata, no decide el resultado.
 router.post('/webhooks/payout', webhookLimiter, async (req: Request, res: Response) => {
-  const secreto = process.env.KUSHKI_WEBHOOK_SECRET;
-  if (!secreto) {
+  const secretos = await secretosDeWebhook();
+  if (!secretos.length) {
     logger.error('Webhook de Kushki recibido sin KUSHKI_WEBHOOK_SECRET configurado');
     await registrarWebhook(req, { firmaValida: false, estadoHttp: 503, detalle: 'Sin KUSHKI_WEBHOOK_SECRET en el servidor' });
     return res.status(503).json({ ok: false });
   }
 
   const cuerpoCrudo = (req as Request & { rawBody?: Buffer }).rawBody;
-  const firmaOk = !!cuerpoCrudo && firmaKushkiValida(
+  const firmaOk = !!cuerpoCrudo && firmaKushkiValidaConAlguno(
     cuerpoCrudo,
     {
       id: req.get('x-kushki-id'),
       firma: req.get('x-kushki-signature'),
       firmaSimple: req.get('x-kushki-simplesignature'),
     },
-    secreto
+    secretos
   );
   const ticket = typeof req.body?.ticketNumber === 'string' && req.body.ticketNumber ? (req.body.ticketNumber as string) : null;
   if (!firmaOk) {
@@ -94,18 +94,18 @@ const registrarConsignacion = (req: Request, d: Parameters<typeof registrarWebho
 // de validación de Kushki); si falla el procesamiento se responde 500 para que Kushki reintente, y mientras tanto
 // la conciliación periódica y la consulta de la pantalla también cierran el pago.
 router.post('/webhooks/transfer-in', webhookLimiter, async (req: Request, res: Response) => {
-  const secreto = process.env.KUSHKI_WEBHOOK_SECRET;
-  if (!secreto) {
+  const secretos = await secretosDeWebhook();
+  if (!secretos.length) {
     logger.error('Webhook de Kushki (transfer-in) recibido sin KUSHKI_WEBHOOK_SECRET configurado');
     await registrarConsignacion(req, { firmaValida: false, estadoHttp: 503, detalle: 'Sin KUSHKI_WEBHOOK_SECRET en el servidor' });
     return res.status(503).json({ ok: false });
   }
 
   const cuerpoCrudo = (req as Request & { rawBody?: Buffer }).rawBody;
-  const firmaOk = !!cuerpoCrudo && firmaKushkiValida(
+  const firmaOk = !!cuerpoCrudo && firmaKushkiValidaConAlguno(
     cuerpoCrudo,
     { id: req.get('x-kushki-id'), firma: req.get('x-kushki-signature'), firmaSimple: req.get('x-kushki-simplesignature') },
-    secreto
+    secretos
   );
   const cuerpo: Record<string, any> = req.body && typeof req.body === 'object' ? req.body : {};
   const ticket = typeof cuerpo.ticketNumber === 'string' && cuerpo.ticketNumber ? (cuerpo.ticketNumber as string) : null;

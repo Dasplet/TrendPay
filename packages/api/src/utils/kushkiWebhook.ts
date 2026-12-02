@@ -28,6 +28,15 @@ export function firmaKushkiValida(
   return coincide(completa, firma) || coincide(hmac(secreto, id), firmaSimple);
 }
 
+// Igual que firmaKushkiValida, pero acepta la firma hecha con cualquiera de los secretos (uno por comercio de Kushki).
+export function firmaKushkiValidaConAlguno(
+  cuerpo: Buffer,
+  cabeceras: { id?: string; firma?: string; firmaSimple?: string },
+  secretos: string[]
+): boolean {
+  return secretos.some((s) => firmaKushkiValida(cuerpo, cabeceras, s));
+}
+
 // El aviso trae datos bancarios del titular que no deben quedar en texto plano.
 const CAMPOS_SENSIBLES = ['accountNumber', 'documentNumber', 'documentType', 'token'];
 

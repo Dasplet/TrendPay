@@ -62,3 +62,17 @@ export async function destinoDeDispersion(userId: string): Promise<DestinoDisper
 export function terminaEn(llave: string): string {
   return llave ? `…${llave.slice(-4)}` : '';
 }
+
+// Secretos con los que se puede verificar un aviso de Kushki: el de Railway (comercio de TrendPay) y el Webhook signature de
+// cada Branch de cliente. Cada comercio firma con el suyo. Basta con que coincida uno: el aviso nunca decide nada
+// por sí solo, el resultado siempre se confirma consultando la API de Kushki.
+export async function secretosDeWebhook(): Promise<string[]> {
+  const secretos: string[] = [];
+  if (process.env.KUSHKI_WEBHOOK_SECRET) secretos.push(process.env.KUSHKI_WEBHOOK_SECRET);
+  const branches = await prisma.comercioKushki.findMany({ where: { activo: true, webhookSecretCif: { not: null } }, select: { webhookSecretCif: true } });
+  for (const b of branches) {
+    const secreto = b.webhookSecretCif ? decrypt(b.webhookSecretCif) : '****';
+    if (secreto && secreto !== '****' && !secretos.includes(secreto)) secretos.push(secreto);
+  }
+  return secretos;
+}

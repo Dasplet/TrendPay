@@ -209,6 +209,7 @@ export const adminApi = {
   kushkiComercios: (params?: { q?: string; page?: number; limit?: number; todos?: number }) => api.get('/admin/kushki/comercios', { params }),
   kushkiGuardarComercio: (userId: string, data: { publicMerchantId: string; privateMerchantId: string; ambiente: string; activo: boolean }) =>
     api.put(`/admin/kushki/comercios/${userId}`, data),
+  kushkiGuardarFirmaWebhook: (userId: string, webhookSecret: string) => api.put(`/admin/kushki/comercios/${userId}/webhook-secret`, { webhookSecret }),
   kushkiVerificarComercio: (userId: string) => api.post(`/admin/kushki/comercios/${userId}/verificar`),
   kushkiQuitarComercio: (userId: string) => api.delete(`/admin/kushki/comercios/${userId}`),
   kushkiDispersionComercio: (userId: string, modo: 'manual' | 'trendpay' | 'branch') => api.put(`/admin/kushki/comercios/${userId}/dispersion`, { modo }),

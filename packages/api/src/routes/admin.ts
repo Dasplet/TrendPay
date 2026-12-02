@@ -585,6 +585,7 @@ router.get('/kushki/comercios', authenticate, requireAdmin, async (req: Request,
           dispersionModo: comercioKushki.dispersionActiva ? comercioKushki.dispersionCuenta : 'manual',
           ambiente: comercioKushki.ambiente,
           publicTermina: terminaEn(comercioKushki.publicMerchantId),
+          firmaWebhook: !!comercioKushki.webhookSecretCif,
           actualizado: comercioKushki.updatedAt,
         } : null,
       })),
@@ -621,6 +622,21 @@ router.put('/kushki/comercios/:userId', authenticate, requireAdmin, async (req: 
     olvidarCacheBreB();
     await prisma.auditLog.create({ data: { userId: req.user!.id, accion: 'GUARDAR_COMERCIO_KUSHKI', tabla: 'comercios_kushki', registroId: cuenta.id, ip: req.ip, datos: { ambiente, activo, publicTermina: terminaEn(publicMerchantId), verificado, breb } } }).catch(() => {});
     res.json({ ok: true, verificado, brebHabilitado: breb });
+  } catch (e: any) { res.status(500).json({ ok: false, mensaje: e.message }); }
+});
+
+// PUT /api/admin/kushki/comercios/:userId/webhook-secret  { webhookSecret }  → Webhook signature del Branch (cifrada, no se vuelve a mostrar)
+// Con ella TrendPay acepta los avisos que Kushki firma para los pagos de ese Branch. Vacío = la quita.
+router.put('/kushki/comercios/:userId/webhook-secret', authenticate, requireAdmin, async (req: Request, res: Response) => {
+  const parse = z.object({ webhookSecret: z.string().trim().regex(/^(\S{8,300})?$/, 'La firma de webhooks no puede tener espacios (8 a 300 caracteres)') }).safeParse(req.body);
+  if (!parse.success) return res.status(400).json({ ok: false, mensaje: parse.error.issues[0].message });
+  try {
+    const comercio = await prisma.comercioKushki.findUnique({ where: { userId: req.params.userId } });
+    if (!comercio) return res.status(404).json({ ok: false, mensaje: 'Este cliente aún no tiene un Branch configurado' });
+    const { webhookSecret } = parse.data;
+    await prisma.comercioKushki.update({ where: { id: comercio.id }, data: { webhookSecretCif: webhookSecret ? cifrarLlavePrivada(webhookSecret) : null } });
+    await prisma.auditLog.create({ data: { userId: req.user!.id, accion: 'GUARDAR_FIRMA_WEBHOOK_KUSHKI', tabla: 'comercios_kushki', registroId: comercio.id, ip: req.ip, datos: { clienteId: req.params.userId, firma: webhookSecret ? 'actualizada' : 'quitada' } } }).catch(() => {});
+    res.json({ ok: true, firmaWebhook: !!webhookSecret });
   } catch (e: any) { res.status(500).json({ ok: false, mensaje: e.message }); }
 });
 

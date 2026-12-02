@@ -89,7 +89,8 @@ describe('Sincronizar las ventas del datáfono con Kushki (sin webhook)', () => 
     expect(tx).toMatchObject({ sedeId: sanJuan.id, userId: sanJuan.id });
     const huerfano = await prisma.terminalKushki.findFirstOrThrow({ where: { serial: { startsWith: 'SIN-IDENTIFICAR' } } });
     expect(huerfano).toMatchObject({ alias: 'Datáfono sin identificar', titularId: e.id, sedeId: sanJuan.id });
-    // la tienda lo ve en su historial
+    // la tienda lo ve en su historial (las sedes solo ven hoy y ayer: la venta de prueba tiene fecha fija, se pasa a hoy)
+    await prisma.transaction.updateMany({ data: { createdAt: new Date() } });
     const hist = await request(app).get('/api/wallet/history').set('Authorization', `Bearer ${tokenPara(sanJuan)}`);
     expect(hist.body.transacciones.filter((t: { categoria: string }) => t.categoria === 'datafono')).toHaveLength(1);
   });

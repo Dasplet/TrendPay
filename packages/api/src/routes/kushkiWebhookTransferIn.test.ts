@@ -2,6 +2,7 @@ import { createHmac } from 'node:crypto';
 import request from 'supertest';
 import app, { prisma } from '../index';
 import { limpiarBaseDeDatos, crearUsuarioDePrueba } from '../tests/testUtils';
+import { encrypt } from '../utils/security';
 
 jest.mock('../utils/kushki', () => {
   const actual = jest.requireActual('../utils/kushki');
@@ -119,5 +120,30 @@ describe('Webhook de Kushki para consignaciones (Bre-B / PSE)', () => {
     await enviarAviso({ token: 'x' }, { firmar: false });
     const logs = await prisma.kushkiWebhookLog.findMany({ orderBy: { createdAt: 'asc' } });
     expect(logs.map((l) => l.estadoHttp)).toEqual([200, 401]);
+  });
+
+  it('acepta la firma de un Branch de cliente (cada comercio firma con la suya) y rechaza la de uno inactivo o ajeno', async () => {
+    const dueno = await crearUsuarioDePrueba({ saldo: 0 });
+    const otro = await crearUsuarioDePrueba({ saldo: 0, nombre: 'Otra empresa' });
+    const pago = await crearPago(dueno.id, 'tok_wh_branch_01');
+    expect(pago.id).toBeTruthy();
+    const firmarCon = (secreto: string, cuerpo: object) => {
+      const texto = JSON.stringify(cuerpo);
+      return request(app).post('/api/kushki/webhooks/transfer-in').set('Content-Type', 'application/json').set('X-Kushki-Id', '1792700000')
+        .set('X-Kushki-Signature', createHmac('sha256', secreto).update(`${texto}.1792700000`).digest('hex')).send(texto);
+    };
+    const branch = (userId: string, secreto: string, activo = true) => prisma.comercioKushki.create({
+      data: { userId, publicMerchantId: 'PUBLICAKEY1234567890ab', privateMerchantIdCif: encrypt('PRIVADAKEY1234567890cd'), webhookSecretCif: encrypt(secreto), activo },
+    });
+    await branch(dueno.id, 'firma-del-branch-de-cool');
+    await branch(otro.id, 'firma-de-un-branch-inactivo', false);
+
+    // Un secreto que nadie tiene registrado se rechaza
+    expect((await firmarCon('firma-desconocida', { token: 'otro_token_xyz' })).status).toBe(401);
+    // Un Branch inactivo no vale
+    expect((await firmarCon('firma-de-un-branch-inactivo', { token: 'otro_token_xyz' })).status).toBe(401);
+    // La del Branch activo, y también la de Railway, se aceptan
+    expect((await firmarCon('firma-del-branch-de-cool', { token: 'otro_token_xyz' })).status).toBe(200);
+    expect((await firmarCon(SECRETO, { token: 'otro_token_xyz' })).status).toBe(200);
   });
 });

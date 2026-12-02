@@ -38,8 +38,11 @@ describe('Una llave de Kushki por cuenta: cada venta llega a la tienda de su pro
   const porLlave = (respuestas: Record<string, object[]>) => http.post.mockImplementation(async (_url: string, _body?: any, config?: any) => ({ data: { items: respuestas[config?.headers?.['Private-Credential-Id']] ?? [] } }));
   const saldoDe = async (id: string) => Number((await prisma.wallet.findUnique({ where: { userId: id } }))!.saldo);
   const ahora = () => Date.now();
-  const historial = async (u: { id: string; cedula: string; nombre: string; rol: string }) =>
-    ((await request(app).get('/api/wallet/history').set('Authorization', `Bearer ${tokenPara(u)}`)).body.transacciones as { categoria: string }[]).filter((t) => t.categoria === 'datafono');
+  // Las sedes solo ven hoy y ayer: las ventas de prueba (con fecha fija) se pasan a hoy antes de mirar el historial
+  const historial = async (u: { id: string; cedula: string; nombre: string; rol: string }) => {
+    await prisma.transaction.updateMany({ data: { createdAt: new Date() } });
+    return ((await request(app).get('/api/wallet/history').set('Authorization', `Bearer ${tokenPara(u)}`)).body.transacciones as { categoria: string }[]).filter((t) => t.categoria === 'datafono');
+  };
   const admin = async () => tokenPara(await crearUsuarioDePrueba({ rol: 'admin' }));
 
   it('lo que Kushki devuelve con la llave de una tienda queda en esa tienda (y no en las otras)', async () => {

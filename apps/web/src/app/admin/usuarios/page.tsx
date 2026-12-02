@@ -16,7 +16,7 @@ interface Sede {
 interface Cuenta extends Omit<Sede, 'puedeRecargar'> {
   saldo: number;
   subcuentas: Sede[];
-  comercio: { activo: boolean; dispersionActiva: boolean; dispersionModo: 'manual' | 'trendpay' | 'branch'; ambiente: string; publicTermina: string; actualizado: string } | null;
+  comercio: { activo: boolean; dispersionActiva: boolean; dispersionModo: 'manual' | 'trendpay' | 'branch'; ambiente: string; publicTermina: string; firmaWebhook?: boolean; actualizado: string } | null;
 }
 
 const LIMITE = 50;
@@ -85,6 +85,7 @@ export default function UsuariosPage() {
   const [showDel, setShowDel]   = useState<any>(null);
   const [branchDe, setBranchDe] = useState<Cuenta | null>(null);
   const [llaves, setLlaves]     = useState(SIN_LLAVES);
+  const [firmaWebhook, setFirmaWebhook] = useState('');
   // Resultado de "Verificar" por empresa (solo para mostrarlo en la fila)
   const [verificados, setVerificados] = useState<Record<string, boolean>>({});
 
@@ -148,6 +149,17 @@ export default function UsuariosPage() {
     onError: (err: any) => toast.error(err.response?.data?.mensaje || 'No se pudo guardar'),
   });
 
+  const guardarFirma = useMutation({
+    mutationFn: (secreto: string) => adminApi.kushkiGuardarFirmaWebhook(branchDe!.userId, secreto),
+    onSuccess: ({ data: r }) => {
+      toast.success(r.firmaWebhook ? 'Firma de webhooks guardada' : 'Firma de webhooks quitada');
+      setFirmaWebhook('');
+      setBranchDe(null);
+      refrescar();
+    },
+    onError: (err: any) => toast.error(err.response?.data?.mensaje || 'No se pudo guardar la firma'),
+  });
+
   const verificarBranch = useMutation({
     mutationFn: (c: Cuenta) => adminApi.kushkiVerificarComercio(c.userId).then((r) => ({ c, r })),
     onSuccess: ({ c, r }) => {
@@ -203,6 +215,7 @@ export default function UsuariosPage() {
 
   function abrirBranch(c: Cuenta) {
     setLlaves({ ...SIN_LLAVES, activo: c.comercio?.activo ?? true });
+    setFirmaWebhook('');
     setBranchDe(c);
   }
 
@@ -487,6 +500,25 @@ Salen del saldo de dispersión de ${c.nombre} en Kushki (ambiente ${c.comercio!.
             {guardarBranch.isPending ? 'Guardando y verificando...' : 'Guardar'}
           </Btn>
         </div>
+
+        {branchDe?.comercio && (
+          <div style={{ marginTop: 20, paddingTop: 16, borderTop: '1px solid rgba(133,46,199,.18)' }}>
+            <p style={{ fontSize: 12, color: 'rgba(var(--adm-fg-rgb),.6)', lineHeight: 1.6, marginTop: 0 }}>
+              <strong>Firma de webhooks</strong> {branchDe.comercio.firmaWebhook ? '(ya guardada)' : '(sin guardar)'}: es el "Webhook signature" que sale en Kushki → Desarrolladores → Webhooks de este Branch.
+              Con ella TrendPay acepta al instante los avisos de sus pagos. Se guarda cifrada y no se vuelve a mostrar. Sin ella los pagos se acreditan igual, en unos 2 minutos.
+            </p>
+            <Input label="Webhook signature" type="password" value={firmaWebhook} autoComplete="new-password" spellCheck={false}
+              onChange={(e) => setFirmaWebhook(e.target.value)} />
+            <div style={{ display: 'flex', gap: 10, justifyContent: 'flex-end' }}>
+              {branchDe.comercio.firmaWebhook && (
+                <Btn variant="ghost" disabled={guardarFirma.isPending} onClick={() => { if (window.confirm('¿Quitar la firma de webhooks de este Branch?')) guardarFirma.mutate(''); }}>Quitar firma</Btn>
+              )}
+              <Btn variant="primary" disabled={!/^\S{8,300}$/.test(firmaWebhook.trim()) || guardarFirma.isPending} onClick={() => guardarFirma.mutate(firmaWebhook.trim())}>
+                {guardarFirma.isPending ? 'Guardando...' : 'Guardar firma'}
+              </Btn>
+            </div>
+          </div>
+        )}
       </Modal>
     </div>
   );
