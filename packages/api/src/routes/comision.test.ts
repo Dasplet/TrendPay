@@ -125,6 +125,36 @@ describe('Comisión general configurable', () => {
     expect(Number(txPse.montoNeto)).toBe(100000);
   });
 
+  it('vista previa de recalcular la comisión de ventas de datáfono ya hechas: solo lee, no cambia saldos ni movimientos', async () => {
+    const token = await admin();
+    const empresa = await crearUsuarioDePrueba({ saldo: 5000, nombre: 'Cool Company' });
+    const terminal = await prisma.terminalKushki.create({ data: { serial: 'SERIAL-PREVIA-1', alias: 'Caja 1', titularId: empresa.id } });
+    const venta = (ref: string, monto: number, fecha: string) => prisma.cobroDatafono.create({
+      data: { terminalId: terminal.id, userId: empresa.id, clientTransactionId: ref, monto, comisionPct: 4, estado: 'aprobado', origen: 'terminal', tipo: 'cobro', createdAt: new Date(fecha) },
+    });
+    await venta('previa-1', 100000, '2026-11-20T15:00:00Z'); // 4% = 4.000 → 3.950 (baja 50)
+    await venta('previa-2', 10000, '2026-11-21T15:00:00Z');  // 4% = 400   → 800   (sube 400)
+    await venta('previa-3', 100000, '2026-10-01T15:00:00Z'); // fuera del rango
+    const url = `/api/datafonos/admin/empresas/${empresa.id}/recalcular-comision?desde=2026-11-01&hasta=2026-11-30`;
+
+    const res = await request(app).get(`${url}&pct=3.5&fija=450`).set('Authorization', `Bearer ${token}`);
+    expect(res.status).toBe(200);
+    expect(res.body).toMatchObject({
+      soloVistaPrevia: true, ventas: 2, bruto: 110000, comisionActual: 4400, comisionNueva: 4750, diferencia: -350,
+      ventasQueBajan: 1, ventasQueSuben: 1, ventasIguales: 0, tarifasActuales: [{ tarifa: '4% + $0', ventas: 2 }],
+    });
+    // Sin pct ni fija usa la tarifa vigente (por defecto 0% + $0 en pruebas)
+    expect((await request(app).get(url).set('Authorization', `Bearer ${token}`)).body).toMatchObject({ tarifaNueva: { pct: 0, fija: 0 }, comisionNueva: 0, diferencia: 4400 });
+
+    // No cambió nada
+    expect(Number((await prisma.wallet.findUnique({ where: { userId: empresa.id } }))!.saldo)).toBe(5000);
+    expect(await prisma.cobroDatafono.count({ where: { comisionPct: 4 } })).toBe(3);
+    // Validaciones y permisos
+    expect((await request(app).get(`/api/datafonos/admin/empresas/${empresa.id}/recalcular-comision?desde=hoy&hasta=2026-11-30`).set('Authorization', `Bearer ${token}`)).status).toBe(400);
+    expect((await request(app).get(`/api/datafonos/admin/empresas/${empresa.id}/recalcular-comision?desde=2026-12-01&hasta=2026-11-01`).set('Authorization', `Bearer ${token}`)).status).toBe(400);
+    expect((await request(app).get(url).set('Authorization', `Bearer ${tokenPara(empresa)}`)).status).toBe(403);
+  });
+
   describe('se aplica en las operaciones', () => {
     it('enviar dinero: el emisor paga monto + la comisión vigente, y se registra con esa cifra', async () => {
       await fijar(await admin(), 2.5);

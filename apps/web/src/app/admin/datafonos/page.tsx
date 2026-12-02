@@ -119,6 +119,23 @@ export default function DatafonosAdminPage() {
     onError: (err: any) => toast.error(err.response?.data?.mensaje || 'No se pudo guardar la comisión'),
   });
 
+  // Vista previa (solo lectura) de qué pasaría con la comisión de las ventas ya hechas si se cobraran con la tarifa vigente
+  const [previa, setPrevia] = useState<{ titularId: string; nombre: string } | null>(null);
+  const [previaDesde, setPreviaDesde] = useState('');
+  const [previaHasta, setPreviaHasta] = useState(() => new Date().toISOString().slice(0, 10));
+  const [previaPct, setPreviaPct] = useState('');
+  const [previaFija, setPreviaFija] = useState('');
+  const calcularPrevia = useMutation({
+    mutationFn: () => datafonosApi.admin.recalcularComision(previa!.titularId, {
+      desde: previaDesde, hasta: previaHasta,
+      ...(previaPct.trim() !== '' ? { pct: Number(previaPct) } : {}), ...(previaFija.trim() !== '' ? { fija: Number(previaFija) } : {}),
+    }).then((r) => r.data as {
+      ventas: number; bruto: number; comisionActual: number; comisionNueva: number; diferencia: number; netoActual: number; netoNuevo: number;
+      ventasQueSuben: number; ventasQueBajan: number; ventasIguales: number; tarifaNueva: { pct: number; fija: number }; tarifasActuales: { tarifa: string; ventas: number }[];
+    }),
+    onError: (err: any) => toast.error(err.response?.data?.mensaje || 'No se pudo calcular la vista previa'),
+  });
+
   const quitarCodigo = useMutation({
     mutationFn: (titularId: string) => datafonosApi.admin.quitarBusinessCode(titularId),
     onSuccess: () => { toast.success('Credenciales quitadas'); refrescar(); },
@@ -196,6 +213,7 @@ export default function DatafonosAdminPage() {
                   {e.configurado && <Btn disabled={sincronizar.isPending} title="Vuelve a mirar las ventas de los últimos 7 días (las ya registradas no se duplican) y muestra qué campos trae Kushki" onClick={() => sincronizar.mutate({ titularId: e.titularId, nombre: e.nombre, desde: new Date(Date.now() - 7 * 86_400_000).toISOString() })}>Revisar últimos 7 días</Btn>}
                   {e.configurado && <Btn disabled={sincronizar.isPending} title="Trae ahora las ventas del datáfono desde Kushki (se hace solo cada 2 minutos)" onClick={() => sincronizar.mutate(e)}>{sincronizar.isPending && sincronizar.variables?.titularId === e.titularId ? 'Sincronizando…' : 'Sincronizar ahora'}</Btn>}
                   <Btn title="Comisión de datáfonos de esta empresa" onClick={() => { setComisionEmpresaTexto(e.comisionPropia != null ? String(e.comisionPropia) : ''); setComisionEmpresa({ titularId: e.titularId, nombre: e.nombre }); }}>Comisión</Btn>
+                  <Btn title="Simula qué pasaría con la comisión de las ventas ya hechas con la tarifa vigente (no cambia nada)" onClick={() => { calcularPrevia.reset(); setPrevia({ titularId: e.titularId, nombre: e.nombre }); }}>Vista previa de comisión</Btn>
                   <Btn onClick={() => { setFirma(''); setCodigo(''); setCodigoModal({ titularId: e.titularId }); }}>{e.firma ? 'Cambiar' : 'Asignar'}</Btn>
                   {(e.firma || e.configurado) && <Btn variant="danger" disabled={quitarCodigo.isPending} onClick={() => { if (window.confirm(`¿Quitar las credenciales de ${e.nombre}? Sus datáfonos dejarán de reflejarse en TrendPay.`)) quitarCodigo.mutate(e.titularId); }}>Quitar</Btn>}
                 </div>
@@ -347,6 +365,37 @@ export default function DatafonosAdminPage() {
             {guardarComisionEmpresa.isPending ? 'Guardando…' : 'Guardar'}
           </Btn>
         </div>
+      </Modal>
+
+      <Modal open={!!previa} onClose={() => setPrevia(null)} title={`Vista previa de comisión · ${previa?.nombre ?? ''}`}>
+        <p style={{ fontSize: 12, opacity: 0.75, marginTop: 0 }}>
+          Calcula cuánto cambiaría la comisión de las ventas ya hechas si se cobraran con la tarifa vigente (el % de esta empresa más la parte fija de Admin → Comisiones).
+          <strong> Es solo una simulación: no cambia ningún saldo ni ningún movimiento.</strong> Puedes probar otra tarifa escribiendo un % y una parte fija.
+        </p>
+        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
+          <Input label="Desde" type="date" value={previaDesde} onChange={(e) => setPreviaDesde(e.target.value)} />
+          <Input label="Hasta" type="date" value={previaHasta} onChange={(e) => setPreviaHasta(e.target.value)} />
+          <Input label="% a probar (opcional)" type="number" min={0} max={20} step={0.1} placeholder="Vigente" value={previaPct} onChange={(e) => setPreviaPct(e.target.value)} />
+          <Input label="Parte fija $ (opcional)" type="number" min={0} step={50} placeholder="Vigente" value={previaFija} onChange={(e) => setPreviaFija(e.target.value)} />
+        </div>
+        <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end', margin: '8px 0 14px' }}>
+          <Btn variant="ghost" onClick={() => setPrevia(null)}>Cerrar</Btn>
+          <Btn variant="primary" disabled={!previaDesde || !previaHasta || calcularPrevia.isPending} onClick={() => calcularPrevia.mutate()}>{calcularPrevia.isPending ? 'Calculando…' : 'Calcular'}</Btn>
+        </div>
+        {calcularPrevia.data && (() => {
+          const r = calcularPrevia.data;
+          return (
+            <div style={{ fontSize: 13, display: 'grid', gap: 6 }}>
+              <div><strong>{r.ventas}</strong> ventas por <strong>{fmt(r.bruto)}</strong> · tarifa simulada: {r.tarifaNueva.pct}% + {fmt(r.tarifaNueva.fija)}</div>
+              <div>Comisión cobrada hasta hoy: <strong>{fmt(r.comisionActual)}</strong> ({r.tarifasActuales.map((t) => `${t.ventas} a ${t.tarifa}`).join(', ') || '—'})</div>
+              <div>Comisión con la tarifa simulada: <strong>{fmt(r.comisionNueva)}</strong></div>
+              <div style={{ color: r.diferencia >= 0 ? '#6CC998' : '#C0392B', fontWeight: 700 }}>
+                {r.diferencia > 0 ? `La empresa recibiría ${fmt(r.diferencia)} MÁS en total` : r.diferencia < 0 ? `La empresa recibiría ${fmt(-r.diferencia)} MENOS en total` : 'Sin diferencia en total'}
+              </div>
+              <div style={{ opacity: 0.75 }}>{r.ventasQueBajan} ventas pagarían menos comisión · {r.ventasQueSuben} pagarían más · {r.ventasIguales} igual</div>
+            </div>
+          );
+        })()}
       </Modal>
 
       <Modal open={importarModal} onClose={() => setImportarModal(false)} title="Importar reporte de Kushki">

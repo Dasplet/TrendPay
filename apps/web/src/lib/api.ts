@@ -159,6 +159,7 @@ export const datafonosApi = {
       return api.post(`/datafonos/admin/empresas/${cuentaId}/importar-ventas`, datos, { headers: { 'Content-Type': 'multipart/form-data' } });
     },
     guardarComisionEmpresa: (titularId: string, comisionPct: number | null) => api.put(`/datafonos/admin/empresas/${titularId}/comision`, { comisionPct }),
+    recalcularComision: (titularId: string, params: { desde: string; hasta: string; pct?: number; fija?: number }) => api.get(`/datafonos/admin/empresas/${titularId}/recalcular-comision`, { params }),
     quitarBusinessCode: (titularId: string) => api.delete(`/datafonos/admin/empresas/${titularId}/business-code`),
     cobros:        () => api.get('/datafonos/admin/cobros'),
   },

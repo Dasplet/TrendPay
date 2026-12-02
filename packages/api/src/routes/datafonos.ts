@@ -590,6 +590,48 @@ router.put('/admin/empresas/:titularId/comision', authenticate, requireAdmin, as
   res.json({ ok: true, comisionPropia: parse.data.comisionPct, efectiva: await comisionDatafonoDeEmpresa(req.params.titularId) });
 });
 
+// GET /api/datafonos/admin/empresas/:titularId/recalcular-comision?desde=AAAA-MM-DD&hasta=AAAA-MM-DD[&pct=3.5&fija=450]
+// VISTA PREVIA (solo lectura, no cambia ningún saldo): qué pasaría con la comisión de las ventas ya hechas de esa empresa si se
+// cobraran con otra tarifa (por defecto, la vigente: % de esa empresa + parte fija). `diferencia` > 0 = la empresa recibiría MÁS.
+router.get('/admin/empresas/:titularId/recalcular-comision', authenticate, requireAdmin, async (req: Request, res: Response) => {
+  const parse = z.object({
+    desde: z.string().regex(/^\d{4}-\d{2}-\d{2}$/), hasta: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+    pct: z.coerce.number().min(0).max(20).optional(), fija: z.coerce.number().min(0).max(100_000).optional(),
+  }).safeParse(req.query);
+  if (!parse.success) return res.status(400).json({ ok: false, mensaje: 'Indica las fechas (desde y hasta) y, si quieres, un % entre 0 y 20 y una parte fija entre 0 y 100.000' });
+  if (!(await empresaValida(req.params.titularId))) return res.status(404).json({ ok: false, mensaje: 'Empresa no encontrada' });
+
+  const desde = new Date(`${parse.data.desde}T00:00:00-05:00`); // hora de Colombia
+  const hasta = new Date(`${parse.data.hasta}T23:59:59.999-05:00`);
+  if (Number.isNaN(desde.getTime()) || Number.isNaN(hasta.getTime()) || desde > hasta) return res.status(400).json({ ok: false, mensaje: 'El rango de fechas no es válido' });
+  const pctNuevo = parse.data.pct ?? await comisionDatafonoDeEmpresa(req.params.titularId);
+  const fijaNueva = parse.data.fija ?? await comisionFijaPesos();
+
+  // Ventas de esa empresa (una venta reembolsada sigue contando: su comisión se cobró)
+  const cobros = await prisma.cobroDatafono.findMany({
+    where: { tipo: 'cobro', estado: { in: ['aprobado', 'reembolsado'] }, createdAt: { gte: desde, lte: hasta }, terminal: { titularId: req.params.titularId } },
+    select: { monto: true, comisionPct: true, comisionFija: true },
+  });
+  let bruto = 0, comisionActual = 0, comisionNueva = 0, suben = 0, bajan = 0, iguales = 0;
+  const tarifas = new Map<string, number>();
+  for (const c of cobros) {
+    const monto = Number(c.monto);
+    const actual = comisionDatafono(monto, Number(c.comisionPct), Number(c.comisionFija));
+    const nueva = comisionDatafono(monto, pctNuevo, fijaNueva);
+    bruto += monto; comisionActual += actual; comisionNueva += nueva;
+    if (nueva > actual) suben += 1; else if (nueva < actual) bajan += 1; else iguales += 1;
+    const clave = `${Number(c.comisionPct)}% + $${Number(c.comisionFija)}`;
+    tarifas.set(clave, (tarifas.get(clave) ?? 0) + 1);
+  }
+  res.json({
+    ok: true, soloVistaPrevia: true, desde: parse.data.desde, hasta: parse.data.hasta, tarifaNueva: { pct: pctNuevo, fija: fijaNueva },
+    ventas: cobros.length, bruto, comisionActual, comisionNueva, diferencia: comisionActual - comisionNueva,
+    netoActual: bruto - comisionActual, netoNuevo: bruto - comisionNueva,
+    ventasQueSuben: suben, ventasQueBajan: bajan, ventasIguales: iguales,
+    tarifasActuales: [...tarifas.entries()].map(([tarifa, ventas]) => ({ tarifa, ventas })),
+  });
+});
+
 // GET /api/datafonos/admin/resumen?periodo=hoy|7d|mes  → ventas aprobadas por empresa, tienda y datáfono
 router.get('/admin/resumen', authenticate, requireAdmin, async (req: Request, res: Response) => {
   const periodo = periodoDe(req);
