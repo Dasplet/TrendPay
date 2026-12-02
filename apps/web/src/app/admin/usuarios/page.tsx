@@ -261,9 +261,9 @@ Salen del saldo de dispersión de ${c.nombre} en Kushki (ambiente ${c.comercio!.
                   }[modo];
                   if (window.confirm(aviso)) dispersionBranch.mutate({ c, modo });
                 }}>
-                <option value="manual">Retiros a mano</option>
-                <option value="trendpay">Retiros directos · cuenta TrendPay</option>
-                <option value="branch">Retiros directos · Branch propio</option>
+                <option value="manual" style={{ background: '#fff', color: '#1a1a2e' }}>Retiros a mano</option>
+                <option value="trendpay" style={{ background: '#fff', color: '#1a1a2e' }}>Retiros directos · cuenta TrendPay</option>
+                <option value="branch" style={{ background: '#fff', color: '#1a1a2e' }}>Retiros directos · Branch propio</option>
               </select>
               <Btn variant="danger" disabled={quitarBranch.isPending} style={{ padding: '4px 10px' }}
                 onClick={() => { if (window.confirm(`¿Quitar el Branch de ${c.nombre}? Sus clientes dejarán de ver Bre-B.`)) quitarBranch.mutate(c); }}>Quitar</Btn>
