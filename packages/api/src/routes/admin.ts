@@ -147,7 +147,7 @@ router.put('/users/:id', authenticate, requireAdmin, async (req: Request, res: R
     const existing = await prisma.user.findUnique({ where: { id: req.params.id } });
     if (!existing) return res.status(404).json({ ok: false, mensaje: 'Usuario no encontrado' });
 
-    const { nombre, correo, celular, ciudad, bloqueado, kycNivel, nuevo_pin, cuentaPadreId } = req.body;
+    const { nombre, correo, celular, ciudad, bloqueado, kycNivel, nuevo_pin, cuentaPadreId, cedula } = req.body;
     // Las cuentas de administrador nunca se bloquean (ni se eliminan): así nadie se queda sin acceso al panel
     if (existing.rol === 'admin' && bloqueado === true) {
       return res.status(400).json({ ok: false, mensaje: 'No se puede bloquear una cuenta de administrador' });
@@ -174,6 +174,15 @@ router.put('/users/:id', authenticate, requireAdmin, async (req: Request, res: R
         return res.status(409).json({ ok: false, mensaje: `Esta sede tiene ${pagos + retiros} operación(es) en curso. Espera a que terminen para cambiarla de empresa` });
       }
       data.cuentaPadreId = cuentaPadreId; antes.cuentaPadreId = existing.cuentaPadreId; despues.cuentaPadreId = cuentaPadreId;
+    }
+    // La cédula es con la que la persona entra: solo dígitos, sin repetirse, y no en cuentas de administrador. Las sesiones abiertas
+    // siguen valiendo hasta que venzan; la próxima vez entra con la cédula nueva.
+    if (cedula !== undefined && cedula !== existing.cedula) {
+      if (existing.rol === 'admin') return res.status(400).json({ ok: false, mensaje: 'No se puede cambiar la cédula de una cuenta de administrador' });
+      if (typeof cedula !== 'string' || !/^\d{6,20}$/.test(cedula.trim())) return res.status(400).json({ ok: false, mensaje: 'La cédula debe tener entre 6 y 20 dígitos, sin puntos ni espacios' });
+      const nueva = cedula.trim();
+      if (await prisma.user.findUnique({ where: { cedula: nueva } })) return res.status(409).json({ ok: false, mensaje: 'Ya existe una cuenta con esa cédula' });
+      data.cedula = nueva; antes.cedula = existing.cedula; despues.cedula = nueva;
     }
     if (nombre    !== undefined && nombre    !== existing.nombre)    { data.nombre    = nombre;    antes.nombre = existing.nombre;       despues.nombre = nombre; }
     if (correo    !== undefined && correo    !== existing.correo)    { data.correo    = correo;    antes.correo = existing.correo;       despues.correo = correo; }

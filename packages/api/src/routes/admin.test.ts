@@ -82,6 +82,27 @@ describe('Admin API', () => {
       expect((await prisma.user.findUniqueOrThrow({ where: { id: otroAdmin.id } })).bloqueado).toBe(false);
     });
 
+    it('cambia la cédula de una cuenta: solo dígitos, sin repetirse, no en administradores, y queda en la auditoría', async () => {
+      const admin = await crearUsuarioDePrueba({ rol: 'admin' });
+      const otroAdmin = await crearUsuarioDePrueba({ rol: 'admin' });
+      const target = await crearUsuarioDePrueba({ nombre: 'Sede San Juan' });
+      const otro = await crearUsuarioDePrueba({ nombre: 'Otra persona' });
+      await prisma.user.update({ where: { id: otro.id }, data: { cedula: '900000111222' } });
+      const editar = (id: string, cuerpo: object) => request(app).put(`/api/admin/users/${id}`).set('Authorization', `Bearer ${tokenPara(admin)}`).send(cuerpo);
+
+      expect((await editar(target.id, { cedula: '12ab' })).status).toBe(400);
+      expect((await editar(target.id, { cedula: '902.053.636' })).status).toBe(400);
+      expect((await editar(target.id, { cedula: '900000111222' })).status).toBe(409);
+      expect((await editar(otroAdmin.id, { cedula: '902053636000' })).status).toBe(400);
+
+      const ok = await editar(target.id, { cedula: '902053636342' });
+      expect(ok.status).toBe(200);
+      expect((await prisma.user.findUnique({ where: { id: target.id } }))!.cedula).toBe('902053636342');
+      const log = await prisma.auditLog.findFirst({ where: { accion: 'EDITAR_USUARIO', registroId: target.id } });
+      expect((log!.datos as any).despues.cedula).toBe('902053636342');
+      expect((log!.datos as any).antes.cedula).toBe(target.cedula);
+    });
+
     it('actualiza los campos enviados y registra el antes/después en la auditoría', async () => {
       const admin = await crearUsuarioDePrueba({ rol: 'admin' });
       const target = await crearUsuarioDePrueba({ nombre: 'Nombre Original' });

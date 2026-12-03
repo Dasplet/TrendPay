@@ -444,6 +444,10 @@ Salen del saldo de dispersión de ${c.nombre} en Kushki (ambiente ${c.comercio!.
         {showEdit && (
           <div>
             <Input label="Nombre" value={showEdit.nombre||''} onChange={e => setShowEdit((p:any) => ({...p, nombre:e.target.value}))} />
+            {showEdit.rol !== 'admin' && (
+              <Input label="Cédula (con la que entra a TrendPay)" value={showEdit.cedula||''} inputMode="numeric" autoComplete="off"
+                onChange={e => setShowEdit((p:any) => ({...p, cedula:e.target.value.replace(/\D/g, '')}))} />
+            )}
             <Input label="Correo" value={showEdit.correo||''} onChange={e => setShowEdit((p:any) => ({...p, correo:e.target.value}))} />
             <Input label="Celular" value={showEdit.celular||''} onChange={e => setShowEdit((p:any) => ({...p, celular:e.target.value}))} />
             <Input label="Ciudad" value={showEdit.ciudad||''} onChange={e => setShowEdit((p:any) => ({...p, ciudad:e.target.value}))} />
@@ -455,7 +459,7 @@ Salen del saldo de dispersión de ${c.nombre} en Kushki (ambiente ${c.comercio!.
               </>
             )}
             <Btn variant="primary" style={{ width:'100%', justifyContent:'center', marginTop:8 }}
-              onClick={() => updateMut.mutate({ id:showEdit.id, data:{ nombre:showEdit.nombre, correo:showEdit.correo, celular:showEdit.celular, ciudad:showEdit.ciudad, ...(showEdit.nuevo_pin?{nuevo_pin:showEdit.nuevo_pin}:{}), ...(showEdit.esSede && empresaEdit ? { cuentaPadreId: empresaEdit.id } : {}) }})}>
+              onClick={() => updateMut.mutate({ id:showEdit.id, data:{ nombre:showEdit.nombre, ...(showEdit.rol !== 'admin' && showEdit.cedula ? { cedula:showEdit.cedula } : {}), correo:showEdit.correo, celular:showEdit.celular, ciudad:showEdit.ciudad, ...(showEdit.nuevo_pin?{nuevo_pin:showEdit.nuevo_pin}:{}), ...(showEdit.esSede && empresaEdit ? { cuentaPadreId: empresaEdit.id } : {}) }})}>
               Guardar cambios
             </Btn>
           </div>
