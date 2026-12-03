@@ -110,7 +110,7 @@ export function StatusBadge({ status }: Readonly<{ status: string }>) {
 export function KycBadge({ nivel }: Readonly<{ nivel: number }>) {
   const colors = ['#d4a017','#6CC998','#852EC7'];
   return (
-    <span style={{ background:`${colors[nivel]||'#AE93AA'}22`, color:colors[nivel]||'#AE93AA', padding:'3px 10px', borderRadius:20, fontSize:11, fontWeight:600 }}>
+    <span style={{ background:`${colors[nivel]||'#AE93AA'}22`, color:colors[nivel]||'#AE93AA', padding:'3px 10px', borderRadius:20, fontSize:11, fontWeight:600, whiteSpace:'nowrap', display:'inline-block' }}>
       Nivel {nivel}
     </span>
   );
