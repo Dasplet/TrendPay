@@ -85,7 +85,7 @@ export async function resolverPagoPse(pago: KushkiPayment): Promise<ResultadoPag
         userId: pago.userId,
         tipo: 'ok',
         titulo: 'Consignación exitosa',
-        mensaje: `Se acreditaron ${neto.toLocaleString('es-CO')} COP a tu billetera`,
+        mensaje: `Recibiste un pago de ${monto.toLocaleString('es-CO')} COP`,
       },
     });
 

@@ -276,7 +276,7 @@ export async function acreditarCobro(cobro: CobroConTerminal, conf: Confirmacion
     const destinatarios = new Set([cobro.userId, cobro.terminal.titularId]);
     for (const userId of destinatarios) {
       await tx.notification.create({
-        data: { userId, tipo: 'ok', titulo: 'Cobro con datáfono aprobado', mensaje: `Se acreditaron ${neto.toLocaleString('es-CO')} COP por un cobro en ${cobro.terminal.alias}` },
+        data: { userId, tipo: 'ok', titulo: 'Cobro con datáfono aprobado', mensaje: `Recibiste un pago de ${monto.toLocaleString('es-CO')} COP por un cobro en ${cobro.terminal.alias}` },
       });
     }
     return { estado: 'aprobado', saldo: saldoDespues };

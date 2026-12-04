@@ -130,7 +130,7 @@ async function registrarVenta(terminal: TerminalKushki, b: Aviso, clave: string,
         },
       });
       for (const destino of new Set([terminal.sedeId, terminal.titularId].filter((x): x is string => !!x))) {
-        await tx.notification.create({ data: { userId: destino, tipo: 'ok', titulo: esWeb(terminal) ? 'Pago web aprobado' : 'Cobro con datáfono aprobado', mensaje: `Se acreditaron ${neto.toLocaleString('es-CO')} COP por ${esWeb(terminal) ? 'un pago en' : 'un cobro en'} ${terminal.alias}` } });
+        await tx.notification.create({ data: { userId: destino, tipo: 'ok', titulo: esWeb(terminal) ? 'Pago web aprobado' : 'Cobro con datáfono aprobado', mensaje: `Recibiste un pago de ${monto.toLocaleString('es-CO')} COP por ${esWeb(terminal) ? 'un pago en' : 'un cobro en'} ${terminal.alias}` } });
       }
     });
   } catch (err) {
