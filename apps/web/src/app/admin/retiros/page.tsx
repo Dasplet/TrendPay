@@ -169,9 +169,13 @@ export default function RetirosPage() {
                       <FileText size={13} />
                     </Btn>
                   </div>
+                ) : w.status === 'rechazado' ? (
+                  <Btn variant="ghost" title="Ver respuestas guardadas (el error que devolvió Kushki)" onClick={() => verRespuestas(w)} style={{ padding:'5px 7px' }}>
+                    <FileText size={13} />
+                  </Btn>
                 ) : <span style={{ color:'rgba(var(--adm-fg-rgb),.3)' }}>—</span>}
               </Td>
-              <Td style={{ fontSize:11, color:'rgba(var(--adm-fg-rgb),.5)', maxWidth:200 }}>{w.notas_admin || '—'}</Td>
+              <Td style={{ fontSize:11, color:'rgba(var(--adm-fg-rgb),.5)', maxWidth:260 }}>{w.notas_admin || '—'}</Td>
               <Td style={{ fontSize:11, color:'rgba(var(--adm-fg-rgb),.35)', whiteSpace:'nowrap' }}>{fmtDate(w.created_at)}</Td>
             </Tr>
           ))}

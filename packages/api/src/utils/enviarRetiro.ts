@@ -43,17 +43,20 @@ export async function enviarRetiroPorKushki(
     const definitivo = err instanceof KushkiError && err.status < 500;
     logger.error('Error iniciando dispersión de retiro', { err: err.message, id: withdrawal.id, definitivo, automatico: !!opts.automatico, respuesta: err.respuesta });
     const explicacion = err instanceof KushkiError ? mensajeKushki(err) : err.message;
+    // Detalle técnico (etapa, HTTP, código y texto original de Kushki) para que el admin vea la causa real en el motivo del retiro
+    const r = err instanceof KushkiError ? (err.respuesta as { etapa?: string; httpStatus?: number | null } | undefined) : undefined;
+    const detalle = err instanceof KushkiError ? ` [${r?.etapa ?? 'envío'} · HTTP ${r?.httpStatus ?? err.status} · ${err.codigo ?? 'sin código'}: ${err.message}]`.slice(0, 280) : '';
     if (err instanceof KushkiError && err.respuesta) await anexarRespuesta(withdrawal.id, 'error', err.respuesta);
     if (definitivo) {
       if (opts.automatico) {
         // Retiro directo: nadie lo va a aprobar, así que se devuelve el saldo de una vez
-        const devuelto = await prisma.$transaction((tx) => revertirRetiro(tx, withdrawal, { desde: ['en_proceso'], motivo: `Kushki: ${explicacion}`, actorId: opts.actorId, ip: opts.ip }));
+        const devuelto = await prisma.$transaction((tx) => revertirRetiro(tx, withdrawal, { desde: ['en_proceso'], motivo: `Kushki: ${explicacion}${detalle}`, actorId: opts.actorId, ip: opts.ip }));
         return { tipo: 'rechazado_por_kushki', explicacion, devuelto };
       }
       // Kushki rechazó la petición: no salió dinero, el retiro vuelve a la cola.
       await prisma.withdrawal.updateMany({
         where: { id: withdrawal.id, status: 'en_proceso', payoutTicket: null },
-        data: { status: 'pendiente', aprobadoPor: null, aprobadoAt: null, notasAdmin: `Kushki: ${explicacion}` },
+        data: { status: 'pendiente', aprobadoPor: null, aprobadoAt: null, notasAdmin: `Kushki: ${explicacion}${detalle}` },
       });
       return { tipo: 'rechazado_por_kushki', explicacion, devuelto: false };
     }
