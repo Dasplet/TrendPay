@@ -549,7 +549,10 @@ a.tp-profile-option:hover { background: rgba(133,46,199,.05); }
 
 /* ── Pantallas chicas: se ve y se siente como una app ── */
 @media (max-width: 760px) {
-  html, body { max-width: 100%; overflow-x: hidden; background: var(--adm-bg); overscroll-behavior-y: none; -webkit-tap-highlight-color: transparent; }
+  /* 'clip' recorta lo que se sale por los lados SIN convertir la página en un contenedor con scroll propio
+     (con 'hidden' en html y body el celular dejaba de poder bajar con el dedo) */
+  html, body { max-width: 100%; overflow-x: clip; background: var(--adm-bg); -webkit-tap-highlight-color: transparent; }
+  .tp-user-shell { overflow-x: clip; }
   body { -webkit-text-size-adjust: 100%; }
   button, a, [role="button"] { touch-action: manipulation; }
   .tp-user-shell button, .tp-user-shell a, .tp-bottom-nav { -webkit-user-select: none; user-select: none; }
