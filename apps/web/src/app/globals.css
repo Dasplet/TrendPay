@@ -344,7 +344,7 @@ input::placeholder { color: rgba(174,147,170,.5); }
 .tp-panel-head h2 { margin: 0; font-size: 14px; font-weight: 700; color: var(--adm-text); }
 .tp-panel-head p { margin: 3px 0 0; font-size: 12px; color: var(--adm-muted); }
 .tp-panel-body { padding: 20px; }
-.tp-panel-page { width: 100%; }
+.tp-panel-page { width: 100%; margin-inline: auto; }
 .tp-panel-page.tp-panel-sm { max-width: 520px; }
 .tp-panel-page.tp-panel-md { max-width: 680px; }
 .tp-panel-page.tp-panel-lg { max-width: 960px; }
