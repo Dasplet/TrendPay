@@ -13,6 +13,7 @@ import { permisoDeRuta, puede } from '@/lib/permisos';
 import { CodigoOperacion } from '@/components/user/CodigoOperacion';
 import { NotificacionesUsuario } from '@/components/user/NotificacionesUsuario';
 import { ThemeToggle } from '@/components/ThemeToggle';
+import { MenuUsuario } from '@/components/user/MenuUsuario';
 
 // Título y subtítulo de la barra superior según la pantalla (se toma la ruta más específica que coincida)
 // Accesos fijos de la barra inferior en el celular; el resto de opciones van en "Más"
@@ -165,7 +166,7 @@ export default function DashboardLayout({ children }: Readonly<{ children: React
             </span>
             <ThemeToggle className="tp-icon-button" iconSize={17} />
             <NotificacionesUsuario />
-            <UserAvatar user={user} size="sm" />
+            <MenuUsuario user={user} cuenta={cuenta} onLogout={handleLogout} />
           </div>
         </header>
 
