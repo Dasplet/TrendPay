@@ -155,6 +155,8 @@ export default function DashboardPage() {
             {txs.length === 0 ? (
               <EmptyState />
             ) : (
+              <>
+              <div className="tp-desktop-table">
               <Table headers={['Descripción', 'Fecha', 'Monto']}>
                 {txs.slice(0, 6).map((t) => {
                   const entra = Number(t.monto_neto) > 0;
@@ -169,6 +171,22 @@ export default function DashboardPage() {
                   );
                 })}
               </Table>
+              </div>
+              <div className="tp-mobile-cards">
+                {txs.slice(0, 6).map((t) => {
+                  const entra = Number(t.monto_neto) > 0;
+                  return (
+                    <div key={`m-${t.id}`} className="tp-hist-card">
+                      <div className="tp-hist-card-top">
+                        <span className="tp-hist-card-desc">{t.descripcion || 'Movimiento TrendPay'}</span>
+                        <strong style={{ color: entra ? 'var(--tp-success)' : 'var(--tp-danger)' }}>{entra ? '+' : '-'}{fmtCOP(Math.abs(Number(t.monto_neto || 0)))}</strong>
+                      </div>
+                      <div className="tp-hist-card-bottom"><span>{fmtDate(t.created_at)}</span></div>
+                    </div>
+                  );
+                })}
+              </div>
+              </>
             )}
           </div>
         </Panel>

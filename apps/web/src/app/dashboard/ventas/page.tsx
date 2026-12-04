@@ -91,6 +91,8 @@ export default function MisVentasPage() {
           {!resumen || resumen.tiendas.length === 0 ? (
             <EmptyState title="Todavía no hay cobros aprobados en este periodo" />
           ) : (
+            <>
+            <div className="tp-desktop-table">
             <Table headers={['Tienda / punto de venta', 'Origen', 'Cobros', 'Ventas', 'Comisión', 'Neto']}>
               {resumen.tiendas.flatMap((t) => [
                 <Tr key={`t-${t.sedeId ?? 'sin'}-${t.empresa}`}>
@@ -113,6 +115,31 @@ export default function MisVentasPage() {
                 )),
               ])}
             </Table>
+            </div>
+            <div className="tp-mobile-cards">
+              {resumen.tiendas.map((t) => (
+                <div key={`m-${t.sedeId ?? 'sin'}-${t.empresa}`} className="tp-vta-tienda">
+                  <div className="tp-vta-tienda-head">
+                    <strong>{t.nombre}</strong>
+                    <span>{fmtCOP(t.bruto)}</span>
+                  </div>
+                  <small>{plural(t.cobros, 'cobro', 'cobros')}{t.comision > 0 ? ` · comisión ${fmtCOP(t.comision)} · neto ${fmtCOP(t.neto)}` : ''}</small>
+                  {t.terminales.map((d) => (
+                    <div key={`md-${d.id}`} className="tp-vta-punto">
+                      <div className="tp-vta-punto-top">
+                        <span>{d.alias}</span>
+                        <strong>{fmtCOP(d.bruto)}</strong>
+                      </div>
+                      <div className="tp-vta-punto-bottom">
+                        <Canal web={d.canal === 'web'} />
+                        <small>{plural(d.cobros, 'cobro', 'cobros')}{d.comision > 0 ? ` · neto ${fmtCOP(d.neto)}` : ''}</small>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              ))}
+            </div>
+            </>
           )}
         </div>
       </Panel>
@@ -125,6 +152,8 @@ export default function MisVentasPage() {
           ) : movimientos.length === 0 ? (
             <EmptyState title="Todavía no hay ventas" />
           ) : (
+            <>
+            <div className="tp-desktop-table">
             <Table headers={['Fecha', 'Punto de venta', 'Origen', 'Tipo', 'Ticket', 'Monto']}>
               {movimientos.map((m) => {
                 const reembolso = m.tipo === 'reembolso';
@@ -143,6 +172,32 @@ export default function MisVentasPage() {
                 );
               })}
             </Table>
+            </div>
+            <div className="tp-mobile-cards">
+              {movimientos.map((m) => {
+                const reembolso = m.tipo === 'reembolso';
+                const anulada = m.estado === 'reembolsado';
+                return (
+                  <div key={`mm-${m.id}`} className="tp-hist-card">
+                    <div className="tp-hist-card-top">
+                      <span className="tp-hist-card-desc">{m.terminal}</span>
+                      <strong style={{ color: reembolso || anulada ? 'var(--tp-danger)' : 'var(--tp-success)', textDecoration: anulada ? 'line-through' : 'none' }}>
+                        {reembolso ? '−' : '+'}{fmtCOP(m.monto)}
+                      </strong>
+                    </div>
+                    <div className="tp-hist-card-bottom">
+                      <span>{fmtDate(m.creado)}</span>
+                      <Canal web={m.canal === 'web'} />
+                    </div>
+                    <div className="tp-hist-card-bottom">
+                      <span>{reembolso ? 'Reembolso' : anulada ? 'Venta reembolsada' : 'Venta'}</span>
+                      {m.ticketNumber && <span style={{ fontFamily: 'monospace' }}>Ticket {m.ticketNumber}</span>}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+            </>
           )}
         </div>
       </Panel>
