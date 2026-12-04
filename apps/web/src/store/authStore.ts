@@ -1,6 +1,7 @@
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
-import { authApi } from '@/lib/api';
+import { startAuthentication } from '@simplewebauthn/browser';
+import { authApi, passkeyApi } from '@/lib/api';
 import type { Permisos } from '@/lib/permisos';
 
 export interface User {
@@ -28,6 +29,7 @@ interface AuthState {
   isLoading: boolean;
   login: (cedula: string, pin: string) => Promise<{ requiere2fa: boolean; mensaje?: string }>;
   verifyLogin2fa: (cedula: string, otp: string) => Promise<void>;
+  loginConBiometria: () => Promise<void>;
   register: (data: any) => Promise<void>;
   logout: () => Promise<void>;
   refreshUser: () => Promise<void>;
@@ -72,6 +74,24 @@ export const useAuthStore = create<AuthState>()(
         } catch (err: any) {
           set({ isLoading: false });
           throw new Error(err.response?.data?.mensaje || err.message || 'Código incorrecto');
+        }
+      },
+
+      // Entrar con huella o rostro: el teléfono dice quién es la persona, sin escribir cédula ni PIN
+      loginConBiometria: async () => {
+        set({ isLoading: true });
+        try {
+          const { data: pedido } = await passkeyApi.loginOpciones();
+          const respuesta = await startAuthentication(pedido.options);
+          const { data } = await passkeyApi.loginVerificar({ respuesta, desafio: pedido.desafio });
+          if (!data.ok) throw new Error(data.mensaje);
+          localStorage.setItem('accessToken',  data.accessToken);
+          localStorage.setItem('refreshToken', data.refreshToken);
+          set({ user: { ...data.usuario, avatarDataUrl: get().user?.id === data.usuario?.id ? get().user?.avatarDataUrl : data.usuario?.avatarDataUrl }, accessToken: data.accessToken, isLoading: false });
+        } catch (err: any) {
+          set({ isLoading: false });
+          if (err?.name === 'NotAllowedError' || err?.name === 'AbortError') throw new Error('Cancelaste la huella o el rostro. Intenta de nuevo o usa tu PIN.');
+          throw new Error(err.response?.data?.mensaje || err.message || 'No se pudo entrar con huella o rostro');
         }
       },
 

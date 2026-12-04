@@ -21,6 +21,7 @@ const ACCESOS_BARRA = ['/dashboard', '/dashboard/historial', '/dashboard/cobrar-
 
 const TITULOS: [string, { title: string; sub: string }][] = [
   ['/dashboard/seguridad/sesiones', { title: 'Sesiones activas', sub: 'Dónde está abierta tu cuenta' }],
+  ['/dashboard/seguridad/biometria', { title: 'Biometría', sub: 'Entra sin escribir tu PIN' }],
   ['/dashboard/seguridad/cambiar-pin', { title: 'Cambiar PIN', sub: 'Tu clave de 4 dígitos' }],
   ['/dashboard/seguridad/verificacion-2fa', { title: 'Verificación en dos pasos', sub: 'Un código al correo para proteger tu cuenta' }],
   ['/dashboard/seguridad', { title: 'Seguridad', sub: 'PIN, verificación en dos pasos y sesiones' }],

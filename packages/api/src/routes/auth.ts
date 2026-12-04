@@ -56,7 +56,7 @@ function setRefreshCookie(res: Response, refreshToken: string) {
 
 // Emite tokens + sesión y responde con el usuario — el tramo final común
 // tanto del login directo como de completar un login con 2FA.
-async function completeLogin(req: Request, res: Response, user: any) {
+export async function completeLogin(req: Request, res: Response, user: any) {
   const authUser: AuthUser = { id: user.id, cedula: user.cedula, nombre: user.nombre, rol: user.rol, subRol: user.subRol };
   const { accessToken, refreshToken } = generateTokens(authUser);
 
@@ -69,7 +69,7 @@ async function completeLogin(req: Request, res: Response, user: any) {
 }
 
 // ── 2FA de login: si la cuenta la tiene encendida, después del PIN se pide un código que llega al correo ──
-function checkAccountBlocked(user: { bloqueado: boolean; bloqueadoHasta: Date | null }): string | null {
+export function checkAccountBlocked(user: { bloqueado: boolean; bloqueadoHasta: Date | null }): string | null {
   if (!user.bloqueado || !user.bloqueadoHasta || user.bloqueadoHasta <= new Date()) return null;
   const mins = Math.ceil((user.bloqueadoHasta.getTime() - Date.now()) / 60000);
   return `Cuenta bloqueada. Intenta en ${mins} minutos.`;

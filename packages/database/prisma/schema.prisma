@@ -52,6 +52,7 @@ model User {
   subcuentas      User[]          @relation("Subcuentas")
   wallet          Wallet?
   sessions        Session[]
+  passkeys        PasskeyCredencial[]
   notifications   Notification[]
   bankAccounts    BankAccount[]
   auditLogs       AuditLog[]
@@ -314,6 +315,24 @@ model Session {
 
   @@index([userId])
   @@map("sessions")
+}
+
+// Huella o rostro del teléfono (WebAuthn / passkey): la llave privada nunca sale del dispositivo; aquí solo se guarda la pública.
+model PasskeyCredencial {
+  id           String    @id @default(uuid())
+  userId       String    @map("user_id")
+  credentialId String    @unique @map("credential_id")
+  publicKey    Bytes     @map("public_key")
+  contador     Int       @default(0)
+  transportes  String?
+  nombre       String?
+  creadoAt     DateTime  @default(now()) @map("creado_at")
+  ultimoUsoAt  DateTime? @map("ultimo_uso_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("passkey_credenciales")
 }
 
 // ══════════════════════════════════════

@@ -3,7 +3,7 @@
 import Link from 'next/link';
 import { useQuery } from '@tanstack/react-query';
 import { Fingerprint, KeyRound, Lock, ShieldCheck } from 'lucide-react';
-import { authApi } from '@/lib/api';
+import { authApi, passkeyApi } from '@/lib/api';
 import { useAuthStore } from '@/store/authStore';
 import { Panel } from '@/components/admin/ui';
 
@@ -22,10 +22,17 @@ export default function SeguridadPage() {
     retry: false,
   });
 
+  const { data: biometria } = useQuery({
+    queryKey: ['passkeys'],
+    queryFn: () => passkeyApi.listar(),
+    select: (res) => res.data as { disponible: boolean; credenciales: unknown[] },
+    retry: false,
+  });
+
   const items = [
     { icon: <KeyRound size={24} />, title: 'Cambiar PIN', desc: 'Actualiza tus 4 dígitos de seguridad', status: 'Editar', href: '/dashboard/seguridad/cambiar-pin' },
     { icon: <ShieldCheck size={24} />, title: 'Verificación 2FA', desc: 'Código al correo al entrar y en operaciones sensibles', status: dosPasos ? 'Activa' : 'Activar', href: '/dashboard/seguridad/verificacion-2fa' },
-    { icon: <Fingerprint size={24} />, title: 'Biometría', desc: 'Disponible en la app móvil', status: 'Próximamente' },
+    { icon: <Fingerprint size={24} />, title: 'Huella o rostro', desc: 'Entra a TrendPay sin escribir tu cédula ni tu PIN', status: (biometria?.credenciales.length ?? 0) > 0 ? 'Activa' : 'Activar', href: '/dashboard/seguridad/biometria' },
     { icon: <Lock size={24} />, title: 'Sesiones activas', desc: 'Controla dónde está abierta tu cuenta', status: sesionesLabel(sesionesCount), href: '/dashboard/seguridad/sesiones' },
   ];
 

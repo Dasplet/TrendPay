@@ -91,6 +91,15 @@ export const authApi = {
   twofaDesactivar: (data: { pin: string; codigo: string }) => api.post('/auth/2fa/desactivar', data),
 };
 
+export const passkeyApi = {
+  listar:           () => api.get('/auth/passkey'),
+  registroOpciones: () => api.post('/auth/passkey/registro/opciones', {}),
+  registroVerificar: (data: { respuesta: unknown; desafio: string; nombre?: string }) => api.post('/auth/passkey/registro/verificar', data),
+  quitar:           (id: string) => api.delete(`/auth/passkey/${id}`),
+  loginOpciones:    () => api.post('/auth/passkey/login/opciones', {}),
+  loginVerificar:   (data: { respuesta: unknown; desafio: string }) => api.post('/auth/passkey/login/verificar', data),
+};
+
 export const llavesBrebApi = {
   listar: () => api.get('/llaves-breb'),
   crear:  (data: { tipo: string; valor: string; alias?: string }) => api.post('/llaves-breb', data),

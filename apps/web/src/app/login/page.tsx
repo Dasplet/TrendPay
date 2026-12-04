@@ -1,15 +1,17 @@
 'use client';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Logo } from '@/components/Logo';
 import { useRouter } from 'next/navigation';
 import { useAuthStore } from '@/store/authStore';
-import { AlertCircle } from 'lucide-react';
+import { AlertCircle, Fingerprint } from 'lucide-react';
+import { biometriaActivadaAqui, dispositivoSoportaBiometria } from '@/lib/biometria';
 import { ThemeToggle } from '@/components/ThemeToggle';
 
 export default function LoginPage() {
   const router   = useRouter();
   const login    = useAuthStore(s => s.login);
   const verifyLogin2fa = useAuthStore(s => s.verifyLogin2fa);
+  const loginConBiometria = useAuthStore(s => s.loginConBiometria);
   const isLoading = useAuthStore(s => s.isLoading);
 
   const [cedula, setCedula] = useState('');
@@ -18,6 +20,19 @@ export default function LoginPage() {
   const [step, setStep]     = useState<'credenciales' | '2fa'>('credenciales');
   const [twofaMsg, setTwofaMsg] = useState('');
   const [otp, setOtp]       = useState('');
+  // El botón de huella/rostro solo aparece en el dispositivo donde la persona lo activó
+  const [verBiometria, setVerBiometria] = useState(false);
+  useEffect(() => { if (biometriaActivadaAqui()) void dispositivoSoportaBiometria().then(setVerBiometria); }, []);
+
+  async function handleBiometria() {
+    setError('');
+    try {
+      await loginConBiometria();
+      goToDashboard();
+    } catch (err: any) {
+      setError(err.message);
+    }
+  }
 
   function handlePinKey(k: string) {
     if (k === 'x') { setPin(p => p.slice(0, -1)); return; }
@@ -146,6 +161,18 @@ export default function LoginPage() {
               >
                 {isLoading ? 'Verificando...' : 'Ingresar'}
               </button>
+
+              {verBiometria && (
+                <button
+                  type="button"
+                  onClick={handleBiometria}
+                  disabled={isLoading}
+                  className="w-full mt-3 py-3.5 rounded-xl font-bold text-base transition-all disabled:opacity-40 flex items-center justify-center gap-2"
+                  style={{ background: 'rgba(133,46,199,.12)', border: '1px solid rgba(133,46,199,.35)', color: 'var(--tp-text)' }}
+                >
+                  <Fingerprint size={20} /> Entrar con huella o rostro
+                </button>
+              )}
             </>
           ) : (
             <>

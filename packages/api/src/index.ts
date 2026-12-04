@@ -22,6 +22,7 @@ import { iniciarSincronizacionVentas } from './utils/sincronizarVentas';
 
 // Routes
 import authRouter      from './routes/auth';
+import passkeysRouter from './routes/passkeys';
 import walletRouter    from './routes/wallet';
 import llavesBrebRouter from './routes/llavesBreb';
 import usersRouter     from './routes/users';
@@ -111,6 +112,7 @@ app.use('/api/', lecturaLimiter);
 app.set('trust proxy', 1);
 
 // ── API Routes ──
+app.use('/api/auth/passkey', passkeysRouter);
 app.use('/api/auth',        authRouter);
 app.use('/api/wallet',      walletRouter);
 app.use('/api/llaves-breb', llavesBrebRouter);
