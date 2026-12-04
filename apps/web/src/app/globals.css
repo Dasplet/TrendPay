@@ -63,7 +63,7 @@
 
   --logo-color:    #852EC7;
 
-  color-scheme: light;
+  color-scheme: only light; /* "only" evita que Android/Chrome oscurezcan a la fuerza el modo claro */
 }
 
 * { box-sizing: border-box; margin: 0; padding: 0; }
