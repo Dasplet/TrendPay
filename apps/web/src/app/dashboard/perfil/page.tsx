@@ -1,7 +1,8 @@
 'use client';
 
 import Link from 'next/link';
-import { Building2, Camera, ChevronRight, Lock, Pencil, ShieldCheck, Trash2 } from 'lucide-react';
+import { useRouter } from 'next/navigation';
+import { Building2, Camera, ChevronRight, LogOut, Lock, Pencil, ShieldCheck, Trash2 } from 'lucide-react';
 import { useRef } from 'react';
 import toast from 'react-hot-toast';
 import { useAuthStore } from '@/store/authStore';
@@ -12,6 +13,8 @@ import { puede } from '@/lib/permisos';
 export default function PerfilPage() {
   const user = useAuthStore((s) => s.user);
   const updateProfilePhoto = useAuthStore((s) => s.updateProfilePhoto);
+  const logout = useAuthStore((s) => s.logout);
+  const router = useRouter();
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   function handleProfilePhoto(file?: File) {
@@ -39,8 +42,22 @@ export default function PerfilPage() {
     ...(puede(user, 'retirar') ? [{ icon: <Building2 size={16} />, title: 'Bancos para retiro', desc: 'Vincular y administrar tus cuentas bancarias', tone: 'green', href: '/dashboard/bancos' }] : []),
   ];
 
+  // Solo datos reales de la cuenta: lo que no esté registrado no se muestra
+  const datos: [string, string][] = ([
+    ['Cédula', user?.cedula ? `CC ${user.cedula}` : ''],
+    ['Correo', user?.correo ?? ''],
+    ['Celular', user?.celular ?? ''],
+    ['Ciudad', user?.ciudad ?? ''],
+    ['Tipo de cuenta', user?.cuentaPadre ? `Tienda de ${user.cuentaPadre.nombre}` : 'Cuenta principal'],
+  ] as [string, string][]).filter(([, v]) => !!v);
+
+  async function cerrarSesion() {
+    await logout();
+    router.push('/login');
+  }
+
   return (
-    <div className="tp-user-page">
+    <div className="tp-user-page tp-profile-page">
       <Panel style={{ maxWidth: 820 }}>
         <div className="tp-profile-hero">
           <div className="tp-avatar-wrap">
@@ -66,6 +83,15 @@ export default function PerfilPage() {
         </div>
       </Panel>
 
+      <Panel style={{ maxWidth: 820 }}>
+        <PanelHeader title="Datos de la cuenta" />
+        <div className="tp-profile-list">
+          {datos.map(([etiqueta, valor]) => (
+            <div key={etiqueta} className="tp-profile-row"><span>{etiqueta}</span><strong>{valor}</strong></div>
+          ))}
+        </div>
+      </Panel>
+
       {options.length > 0 && (
       <Panel style={{ maxWidth: 820 }}>
         <PanelHeader title="Tu cuenta" />
@@ -80,6 +106,8 @@ export default function PerfilPage() {
         </div>
       </Panel>
       )}
+
+      <button type="button" onClick={cerrarSesion} className="tp-profile-logout"><LogOut size={16} /> Cerrar sesión</button>
     </div>
   );
 }
