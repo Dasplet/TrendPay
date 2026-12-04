@@ -7,7 +7,6 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useAuthStore } from '@/store/authStore';
 import { kushkiApi, llavesBrebApi } from '@/lib/api';
 import { ThemeButton, UserModal } from '@/components/user/UserTheme';
-import { netoDeCobro, textoPct } from '@/lib/comision';
 
 interface LlaveBreb { id: string; tipo: TipoLlave; valor: string; alias: string | null; estado: string }
 type TipoLlave = 'celular' | 'correo' | 'documento' | 'alfanumerica';
@@ -68,8 +67,6 @@ export default function CobrarQrPage() {
   });
   const brebActivo = !!metodosQ.data?.breb;
   const [brebMonto, setBrebMonto] = useState('');
-  const tarifaBreb = metodosQ.data?.comisionBreb;
-  const vistaPrevia = tarifaBreb && Number(brebMonto) >= 1000 ? netoDeCobro(Number(brebMonto), tarifaBreb.pct, tarifaBreb.fija) : null;
   const [breb, setBreb] = useState<{ qr: string; token: string; monto: number; venceEn: number; comision: number; neto: number } | null>(null);
   const [ahora, setAhora] = useState(() => Date.now());
   const segundosRestantes = breb ? Math.max(0, Math.ceil((breb.venceEn - ahora) / 1000)) : 0;
@@ -87,7 +84,7 @@ export default function CobrarQrPage() {
           clearInterval(consulta);
           await refreshUser();
           queryClient.invalidateQueries();
-          toast.success(`¡Pago recibido! ${Number(data.acreditado ?? breb.neto).toLocaleString('es-CO')} COP acreditados a tu billetera`);
+          toast.success(`¡Pago recibido! ${breb.monto.toLocaleString('es-CO')} COP`);
           setBreb(null);
           setBrebMonto('');
         } else if (data.estado === 'rechazado') {
@@ -181,12 +178,6 @@ export default function CobrarQrPage() {
               <span>Monto a cobrar (mínimo $1.000)</span>
               <input value={brebMonto} onChange={(e) => setBrebMonto(e.target.value.replaceAll(/\D/g, ''))} placeholder="Ej. 50000" inputMode="numeric" />
             </label>
-            {vistaPrevia && vistaPrevia.comision > 0 && (
-              <p style={{ fontSize: 13, opacity: 0.8 }}>
-                El cliente paga ${Number(brebMonto).toLocaleString('es-CO')}. Se descuenta la comisión ({textoPct(tarifaBreb!.pct)} + ${tarifaBreb!.fija.toLocaleString('es-CO')}):
-                a tu billetera llegan <strong>${vistaPrevia.neto.toLocaleString('es-CO')}</strong>.
-              </p>
-            )}
             <ThemeButton disabled={Number(brebMonto) < 1000 || brebMutation.isPending} onClick={() => { setBreb(null); brebMutation.mutate(); }}>
               <QrCode size={18} /> {brebMutation.isPending ? 'Generando QR...' : brebVencido ? 'Generar nuevo QR' : 'Generar QR Bre-B'}
             </ThemeButton>
@@ -195,11 +186,6 @@ export default function CobrarQrPage() {
           <>
             <img src={breb.qr} alt="Código QR de Bre-B" width={240} height={240} style={{ display: 'block', margin: '0 auto', background: '#fff', padding: 8, borderRadius: 12 }} />
             <p style={{ textAlign: 'center', fontSize: 15 }}><strong>${breb.monto.toLocaleString('es-CO')} COP</strong></p>
-            {breb.comision > 0 && (
-              <p style={{ textAlign: 'center', fontSize: 13, opacity: 0.85 }}>
-                Comisión ${breb.comision.toLocaleString('es-CO')} · a tu billetera llegan <strong>${breb.neto.toLocaleString('es-CO')}</strong>
-              </p>
-            )}
             <p style={{ textAlign: 'center', fontSize: 13, opacity: 0.75 }}>
               El cliente abre la app de su banco, elige pagar con QR y lo escanea. Vence en {Math.floor(segundosRestantes / 60)}:{String(segundosRestantes % 60).padStart(2, '0')}. Esta pantalla avisa sola cuando llegue el pago.
             </p>
