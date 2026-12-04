@@ -191,17 +191,33 @@ export function UserModal({ title, subtitle, children, size = 'md' }: Readonly<{
 }
 
 export function AmountPicker({ value, setValue, options = [10000, 20000, 50000, 100000] }: Readonly<{ value: number; setValue: (n: number) => void; options?: number[] }>) {
+  // Además de los montos rápidos se puede escribir cualquier otro monto (solo dígitos)
+  const [otro, setOtro] = useState('');
   return (
     <div className="tp-amount-block">
       <span>Monto (COP)</span>
       <strong>{value > 0 ? compactCOP(value) : '0'}</strong>
       <div className="tp-amount-pills">
         {options.map((opt) => (
-          <button key={opt} type="button" onClick={() => setValue(opt)} className={value === opt ? 'active' : ''}>
+          <button key={opt} type="button" onClick={() => { setOtro(''); setValue(opt); }} className={value === opt && !otro ? 'active' : ''}>
             {compactCOP(opt)}
           </button>
         ))}
       </div>
+      <input
+        className="tp-amount-custom"
+        type="text"
+        inputMode="numeric"
+        autoComplete="off"
+        placeholder="Otro monto (solo números)"
+        aria-label="Otro monto en pesos"
+        value={otro ? Number(otro).toLocaleString('es-CO') : ''}
+        onChange={(e) => {
+          const digitos = e.target.value.replaceAll(/\D/g, '').slice(0, 10).replace(/^0+/, '');
+          setOtro(digitos);
+          setValue(Number(digitos) || 0);
+        }}
+      />
     </div>
   );
 }
