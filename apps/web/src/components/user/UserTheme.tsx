@@ -230,16 +230,18 @@ export function useBanksList() {
   });
 }
 
-const BANK_LOGO_EXTENSIONS = ['png', 'jpg'];
+// Logos que están en .jpg: se piden directo con esa extensión para no provocar un 404 (y un recuadro vacío) antes de encontrarlos
+const BANK_LOGOS_JPG = new Set(['bbva', 'davivienda', 'av-villas']);
 
 function BankLogo({ id, nombre }: Readonly<{ id: string; nombre: string }>) {
+  const extensiones = BANK_LOGOS_JPG.has(id) ? ['jpg', 'png'] : ['png', 'jpg'];
   const [attempt, setAttempt] = useState(0);
-  if (attempt >= BANK_LOGO_EXTENSIONS.length) {
+  if (attempt >= extensiones.length) {
     return <span className="tp-bank-tile-fallback">{nombre.slice(0, 2).toUpperCase()}</span>;
   }
   return (
     <img
-      src={`/bancos/${id}.${BANK_LOGO_EXTENSIONS[attempt]}`}
+      src={`/bancos/${id}.${extensiones[attempt]}`}
       alt={nombre}
       onError={() => setAttempt((a) => a + 1)}
     />

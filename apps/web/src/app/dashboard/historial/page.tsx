@@ -109,6 +109,8 @@ export default function HistorialPage() {
         ) : txs.length === 0 ? (
           <EmptyState />
         ) : (
+          <>
+          <div className="tp-hist-table">
           <Table headers={['Referencia', 'Descripción', 'Estado', 'Monto', 'Fecha']}>
             {txs.map((tx) => {
               const entra = Number(tx.monto_neto) > 0;
@@ -125,6 +127,25 @@ export default function HistorialPage() {
               );
             })}
           </Table>
+          </div>
+          <div className="tp-hist-cards">
+            {txs.map((tx) => {
+              const entra = Number(tx.monto_neto) > 0;
+              return (
+                <div key={tx.id} className="tp-hist-card">
+                  <div className="tp-hist-card-top">
+                    <span className="tp-hist-card-desc">{tx.descripcion || 'Movimiento TrendPay'}</span>
+                    <strong style={{ color: entra ? '#6CC998' : '#C0392B' }}>{entra ? '+' : '-'}{fmtCOP(Math.abs(Number(tx.monto_neto || 0)))}</strong>
+                  </div>
+                  <div className="tp-hist-card-bottom">
+                    <span>{fmtDate(tx.created_at)}</span>
+                    <StatusBadge status={tx.estado || 'exitosa'} />
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+          </>
         )}
       </Panel>
     </div>

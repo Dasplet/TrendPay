@@ -31,12 +31,12 @@ export function Panel({ children, style }: Readonly<{ children: React.ReactNode;
 // ── Panel header ──
 export function PanelHeader({ title, icon, actions }: Readonly<{ title: string; icon?: ReactNode; actions?: React.ReactNode }>) {
   return (
-    <div style={{ display:'flex', alignItems:'center', justifyContent:'space-between', padding:'16px 20px', borderBottom:'1px solid rgba(133,46,199,.12)' }}>
+    <div className="tp-ph" style={{ display:'flex', alignItems:'center', justifyContent:'space-between', padding:'16px 20px', borderBottom:'1px solid rgba(133,46,199,.12)' }}>
       <div style={{ display:'flex', alignItems:'center', gap:8, fontSize:14, fontWeight:700, color:'var(--adm-text)' }}>
         {icon && <span style={{ color:'#852EC7', display:'inline-flex' }}>{icon}</span>}
         {title}
       </div>
-      {actions && <div style={{ display:'flex', gap:8, alignItems:'center' }}>{actions}</div>}
+      {actions && <div className="tp-ph-actions" style={{ display:'flex', gap:8, alignItems:'center' }}>{actions}</div>}
     </div>
   );
 }

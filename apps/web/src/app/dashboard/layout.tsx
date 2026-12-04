@@ -3,7 +3,7 @@
 import { useEffect, useState } from 'react';
 import { usePathname, useRouter } from 'next/navigation';
 import Link from 'next/link';
-import { LogOut, Menu } from 'lucide-react';
+import { ChevronLeft, LogOut, Menu } from 'lucide-react';
 import { useQuery } from '@tanstack/react-query';
 import { datafonosApi } from '@/lib/api';
 import { useTiempoReal, ETIQUETA_ESTADO } from '@/lib/tiempoReal';
@@ -96,6 +96,9 @@ export default function DashboardLayout({ children }: Readonly<{ children: React
   const pagina = pathname === '/dashboard'
     ? { title: 'Inicio', sub: `Hola, ${firstName(user)}` }
     : (TITULOS.find(([ruta]) => pathname === ruta || pathname.startsWith(`${ruta}/`))?.[1] ?? { title: 'TrendPay', sub: '' });
+  // Botón "atrás" (celular): sube un nivel — de una subpantalla de Seguridad a Seguridad; del resto, al inicio
+  const rutaAtras = pathname.startsWith('/dashboard/') ? pathname.replace(/\/[^/]+\/?$/, '') : null;
+  const destinoAtras = rutaAtras && rutaAtras !== '/dashboard' && TITULOS.some(([r]) => r === rutaAtras) ? rutaAtras : '/dashboard';
   const estado = ETIQUETA_ESTADO[enVivo];
   const cuenta = user.cuentaPadre ? `Tienda de ${user.cuentaPadre.nombre}` : 'Cuenta principal';
 
@@ -146,6 +149,11 @@ export default function DashboardLayout({ children }: Readonly<{ children: React
 
       <div className="tp-main-area">
         <header className="tp-topbar">
+          {pathname !== '/dashboard' && (
+            <Link href={destinoAtras} className="tp-back-button" aria-label="Volver">
+              <ChevronLeft size={22} />
+            </Link>
+          )}
           <div className="tp-topbar-title">
             <h1>{pagina.title}</h1>
             {pagina.sub && <p>{pagina.sub}</p>}
