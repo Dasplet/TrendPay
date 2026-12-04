@@ -96,7 +96,7 @@ export default function RetirarBancoPage() {
           setCedulaTitular={setCedulaTitular}
         />
 
-        <AmountPicker value={amount} setValue={setAmount} options={[10000, 20000, 50000, 100000, 200000, 500000]} />
+        <AmountPicker value={amount} setValue={setAmount} options={[5000, 10000, 20000, 50000, 100000, 200000]} />
         {directo && (
           <label className="tp-form-field">
             <span>Tu PIN para confirmar el retiro</span>

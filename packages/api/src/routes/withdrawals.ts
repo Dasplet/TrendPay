@@ -63,7 +63,7 @@ router.post('/', authenticate, walletLimiter, conCuenta('retirar'), exigir2fa, a
     }
 
     const [minimo, limiteDiario] = await Promise.all([
-      getConfigNumber('monto_minimo_retiro', 10000),
+      getConfigNumber('monto_minimo_retiro', 5000),
       getConfigNumber('limite_diario', 3000000),
     ]);
 

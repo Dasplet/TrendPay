@@ -26,7 +26,7 @@ export async function limpiarBaseDeDatos() {
   await prisma.wallet.deleteMany();
   await prisma.user.deleteMany();
   // La migración de la tarifa (3,5% + $450) deja esas cifras en la base; las pruebas parten de los valores por defecto del código
-  await prisma.config.deleteMany({ where: { OR: [{ clave: { in: ['comision_pct', 'comision_breb_pct', 'comision_datafono_pct', 'comision_fija'] } }, { clave: { startsWith: 'comision_datafono_pct:' } }] } });
+  await prisma.config.deleteMany({ where: { OR: [{ clave: { in: ['comision_pct', 'comision_breb_pct', 'comision_datafono_pct', 'comision_fija', 'monto_minimo_retiro'] } }, { clave: { startsWith: 'comision_datafono_pct:' } }] } });
 }
 
 let contador = 0;

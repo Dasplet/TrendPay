@@ -59,16 +59,23 @@ describe('Withdrawals API', () => {
       expect(withdrawal?.numeroCuenta).not.toBe(datosRetiro.numeroCuenta); // debe quedar cifrado, no en texto plano
     });
 
-    it('rechaza montos por debajo del mínimo (fallback $10.000 si no hay Config)', async () => {
+    it('rechaza montos por debajo del mínimo (fallback $5.000 si no hay Config) y acepta justo el mínimo', async () => {
       const user = await crearUsuarioDePrueba({ saldo: 100000 });
       const res = await request(app)
         .post('/api/withdrawals')
         .set('Authorization', `Bearer ${tokenPara(user)}`)
-        .send({ ...datosRetiro, monto: 5000 });
+        .send({ ...datosRetiro, monto: 4999 });
       expect(res.status).toBe(400);
+      expect(res.body.mensaje).toContain('5.000');
 
       const wallet = await prisma.wallet.findUnique({ where: { userId: user.id } });
       expect(Number(wallet!.saldo)).toBe(100000); // sin cambios
+
+      const justo = await request(app)
+        .post('/api/withdrawals')
+        .set('Authorization', `Bearer ${tokenPara(user)}`)
+        .send({ ...datosRetiro, monto: 5000 });
+      expect(justo.status).toBe(201);
     });
 
     it('rechaza si el saldo es insuficiente', async () => {

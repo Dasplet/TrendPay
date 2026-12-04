@@ -36,7 +36,7 @@ async function main() {
     { clave: 'comision_pct',       valor: '3'    },
     { clave: 'limite_diario',      valor: '3000000' },
     { clave: 'limite_mensual',     valor: '20000000' },
-    { clave: 'monto_minimo_retiro', valor: '10000' },
+    { clave: 'monto_minimo_retiro', valor: '5000' },
   ];
 
   for (const config of configs) {
