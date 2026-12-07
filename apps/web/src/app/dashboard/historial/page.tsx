@@ -8,6 +8,7 @@ import { EmptyState, fmtCOP } from '@/components/user/UserTheme';
 import { Panel, PanelHeader, StatusBadge, Table, Td, Tr, Btn, fmtDate } from '@/components/admin/ui';
 import { downloadCsv } from '@/lib/exportCsv';
 import { useAuthStore } from '@/store/authStore';
+import { montoVisible } from '@/lib/comision';
 
 // Mismas pestañas de filtro que las transacciones del panel de administración. `clave` es lo que debe contener el tipo del movimiento.
 const FILTROS = [
@@ -44,13 +45,14 @@ export default function HistorialPage() {
     return !busqueda || texto.includes(busqueda.toLowerCase());
   }), [todos, clave, busqueda]);
 
-  const recibido = txs.filter((t) => Number(t.monto_neto) > 0).reduce((s, t) => s + Number(t.monto_neto || 0), 0);
+  // "Recibido" suma lo que pagaron los clientes (antes de comisión)
+  const recibido = txs.map(montoVisible).filter((m) => m.entra).reduce((s, m) => s + m.monto, 0);
   // "Retirado a bancos" cuenta solo los retiros (no envíos ni reembolsos de datáfono)
   const retirado = txs.filter((t) => Number(t.monto_neto) < 0 && tipoDe(t).includes('retiro')).reduce((s, t) => s + Math.abs(Number(t.monto_neto || 0)), 0);
 
   function exportarCsv() {
     downloadCsv('historial', ['Referencia', 'Descripción', 'Monto', 'Estado', 'Fecha'],
-      txs.map((t) => [t.codigo || '', t.descripcion || '', t.monto_neto || 0, t.estado || '', fmtDate(t.created_at)]));
+      txs.map((t) => { const m = montoVisible(t); return [t.codigo || '', t.descripcion || '', m.entra ? m.monto : -m.monto, t.estado || '', fmtDate(t.created_at)]; }));
   }
 
   return (
@@ -113,14 +115,14 @@ export default function HistorialPage() {
           <div className="tp-hist-table">
           <Table headers={['Referencia', 'Descripción', 'Estado', 'Monto', 'Fecha']}>
             {txs.map((tx) => {
-              const entra = Number(tx.monto_neto) > 0;
+              const { entra, monto } = montoVisible(tx);
               return (
                 <Tr key={tx.id}>
                   <Td style={{ fontFamily: 'monospace', fontSize: 11, color: 'rgba(var(--adm-fg-rgb),.4)' }}>{(tx.codigo || '—').slice(0, 16)}</Td>
                   <Td style={{ fontSize: 12, maxWidth: 320, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{tx.descripcion || 'Movimiento TrendPay'}</Td>
                   <Td><StatusBadge status={tx.estado || 'exitosa'} /></Td>
                   <Td style={{ fontWeight: 700, whiteSpace: 'nowrap', color: entra ? '#6CC998' : '#C0392B' }}>
-                    {entra ? '+' : '-'}{fmtCOP(Math.abs(Number(tx.monto_neto || 0)))}
+                    {entra ? '+' : '-'}{fmtCOP(monto)}
                   </Td>
                   <Td style={{ fontSize: 11, color: 'rgba(var(--adm-fg-rgb),.4)', whiteSpace: 'nowrap' }}>{fmtDate(tx.created_at)}</Td>
                 </Tr>
@@ -130,12 +132,12 @@ export default function HistorialPage() {
           </div>
           <div className="tp-hist-cards">
             {txs.map((tx) => {
-              const entra = Number(tx.monto_neto) > 0;
+              const { entra, monto } = montoVisible(tx);
               return (
                 <div key={tx.id} className="tp-hist-card">
                   <div className="tp-hist-card-top">
                     <span className="tp-hist-card-desc">{tx.descripcion || 'Movimiento TrendPay'}</span>
-                    <strong style={{ color: entra ? '#6CC998' : '#C0392B' }}>{entra ? '+' : '-'}{fmtCOP(Math.abs(Number(tx.monto_neto || 0)))}</strong>
+                    <strong style={{ color: entra ? '#6CC998' : '#C0392B' }}>{entra ? '+' : '-'}{fmtCOP(monto)}</strong>
                   </div>
                   <div className="tp-hist-card-bottom">
                     <span>{fmtDate(tx.created_at)}</span>
