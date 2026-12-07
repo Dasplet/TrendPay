@@ -10,6 +10,7 @@ import { EmptyState, fmtCOP } from '@/components/user/UserTheme';
 import { Panel, Table, Tr, Td, fmtDate } from '@/components/admin/ui';
 import { LinkPill, PanelTitle } from '@/components/admin/dash';
 import { puede, type Permiso } from '@/lib/permisos';
+import { montoVisible } from '@/lib/comision';
 
 // Puntos de la gráfica (coordenadas del viewBox 100×52). La línea, el área y los puntos usan los mismos.
 function chartPoints(values: number[]) {
@@ -159,13 +160,13 @@ export default function DashboardPage() {
               <div className="tp-desktop-table">
               <Table headers={['Descripción', 'Fecha', 'Monto']}>
                 {txs.slice(0, 6).map((t) => {
-                  const entra = Number(t.monto_neto) > 0;
+                  const { entra, monto } = montoVisible(t);
                   return (
                     <Tr key={t.id}>
                       <Td style={{ fontSize: 13, maxWidth: 320, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{t.descripcion || 'Movimiento TrendPay'}</Td>
                       <Td style={{ fontSize: 11, color: 'rgba(var(--adm-fg-rgb),.45)', whiteSpace: 'nowrap' }}>{fmtDate(t.created_at)}</Td>
                       <Td style={{ fontWeight: 700, whiteSpace: 'nowrap', color: entra ? 'var(--tp-success)' : 'var(--tp-danger)' }}>
-                        {entra ? '+' : '-'}{fmtCOP(Math.abs(Number(t.monto_neto || 0)))}
+                        {entra ? '+' : '-'}{fmtCOP(monto)}
                       </Td>
                     </Tr>
                   );
@@ -174,12 +175,12 @@ export default function DashboardPage() {
               </div>
               <div className="tp-mobile-cards">
                 {txs.slice(0, 6).map((t) => {
-                  const entra = Number(t.monto_neto) > 0;
+                  const { entra, monto } = montoVisible(t);
                   return (
                     <div key={`m-${t.id}`} className="tp-hist-card">
                       <div className="tp-hist-card-top">
                         <span className="tp-hist-card-desc">{t.descripcion || 'Movimiento TrendPay'}</span>
-                        <strong style={{ color: entra ? 'var(--tp-success)' : 'var(--tp-danger)' }}>{entra ? '+' : '-'}{fmtCOP(Math.abs(Number(t.monto_neto || 0)))}</strong>
+                        <strong style={{ color: entra ? 'var(--tp-success)' : 'var(--tp-danger)' }}>{entra ? '+' : '-'}{fmtCOP(monto)}</strong>
                       </div>
                       <div className="tp-hist-card-bottom"><span>{fmtDate(t.created_at)}</span></div>
                     </div>
