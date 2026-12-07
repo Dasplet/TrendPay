@@ -121,7 +121,7 @@ router.get('/saldo-mensual', authenticate, conCuenta('verSaldo'), async (req: Re
       prisma.transaction.findMany({
         where: { walletId: wallet.id, createdAt: { gte: desde } },
         orderBy: { createdAt: 'asc' },
-        select: { createdAt: true, saldoDespues: true, montoNeto: true, categoria: true, status: true },
+        select: { createdAt: true, saldoDespues: true, montoNeto: true, montoBruto: true, categoria: true, status: true },
       }),
     ]);
 
@@ -133,10 +133,12 @@ router.get('/saldo-mensual', authenticate, conCuenta('verSaldo'), async (req: Re
       cierre.set(i, Number.parseFloat(t.saldoDespues.toString()));
       if (i !== actual) continue;
       const neto = Number.parseFloat(t.montoNeto.toString());
+      // "Recibido" cuenta lo que pagó el cliente (bruto, antes de comisión), no lo que quedó tras la comisión
+      const bruto = Math.abs(Number.parseFloat((t.montoBruto ?? t.montoNeto).toString())) || Math.abs(neto);
       if (t.status === 'rechazada') continue;
       if (t.categoria === 'retiro') retirado += Math.abs(neto);
-      else if (t.categoria === 'reembolso_datafono' || t.categoria === 'reembolso_web') recibido = Math.max(0, recibido - Math.abs(neto)); // un reembolso resta de lo recibido
-      else if (neto > 0) recibido += neto;
+      else if (t.categoria === 'reembolso_datafono' || t.categoria === 'reembolso_web') recibido = Math.max(0, recibido - bruto); // un reembolso resta de lo recibido
+      else if (neto > 0) recibido += bruto;
     }
 
     const saldoActual = Number.parseFloat(wallet.saldo.toString());
