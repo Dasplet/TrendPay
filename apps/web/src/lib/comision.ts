@@ -23,4 +23,13 @@ export function useComision(): number {
   return typeof data === 'number' && Number.isFinite(data) ? data : 3;
 }
 
+// Monto que se le muestra al usuario en un movimiento: en las entradas, lo que realmente pagó el cliente (bruto, antes de comisión);
+// en las salidas, lo que salió de la billetera (neto). Devuelve el valor absoluto y si el movimiento entra.
+export function montoVisible(tx: any): { entra: boolean; monto: number } {
+  const neto = Number(tx?.monto_neto ?? tx?.montoNeto ?? 0) || 0;
+  const bruto = Number(tx?.monto_bruto ?? tx?.montoBruto ?? 0) || 0;
+  const entra = neto > 0;
+  return { entra, monto: entra && bruto > 0 ? Math.abs(bruto) : Math.abs(neto) };
+}
+
 export const textoPct = (pct: number) => `${Number.isInteger(pct) ? pct : pct.toString().replace('.', ',')}%`;
