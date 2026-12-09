@@ -360,7 +360,7 @@ router.get('/admin/terminales', authenticate, requireAdmin, async (_req: Request
   // Business-Code por empresa: las que tienen datáfonos (y las que ya tienen código aunque aún no tengan datáfonos)
   const codigos = await prisma.comercioKushkiOne.findMany({ include: { user: { select: { nombre: true } } } });
   type SedeLlave = { id: string; nombre: string; configurado: boolean; termina: string; terminales: number; canal: string };
-  const empresas = new Map<string, { titularId: string; nombre: string; configurado: boolean; termina: string; firma: boolean; terminales: number; sedes: SedeLlave[]; comisionPropia?: number | null }>();
+  const empresas = new Map<string, { titularId: string; nombre: string; configurado: boolean; termina: string; firma: boolean; kushkiOne?: boolean; terminales: number; sedes: SedeLlave[]; comisionPropia?: number | null }>();
   // "Datáfono sin identificar" y "Página web" son terminales virtuales del sistema: no son aparatos físicos y no se cuentan
   const esVirtual = (serial: string) => serial.startsWith('SIN-IDENTIFICAR') || serial.startsWith('WEB-');
   for (const t of terminales) {
@@ -381,6 +381,7 @@ router.get('/admin/terminales', authenticate, requireAdmin, async (_req: Request
     const e = empresas.get(c.userId) ?? { titularId: c.userId, nombre: c.user.nombre, configurado: false, termina: '', firma: false, terminales: 0, sedes: [] };
     const codigo = await businessCodeDeTitular(c.userId);
     e.firma = !!c.webhookSecretCif && c.activo;
+    e.kushkiOne = !!c.kushkiOneCodeCif && c.activo;
     e.configurado = !!codigo;
     e.termina = codigo ? terminaEn(codigo) : '';
     empresas.set(c.userId, e);
@@ -416,7 +417,9 @@ const credencialesSchema = z.object({
   webhookSecret: z.string().trim().regex(/^\S{8,300}$/, 'La firma de webhooks no puede tener espacios (8 a 300 caracteres)').optional(),
   // datafono = ventas de los datáfonos (card present); web = pagos en línea de la página web (card not present)
   canal: z.enum(['datafono', 'web']).optional(),
-}).refine((d) => d.businessCode !== undefined || d.webhookSecret !== undefined || d.canal !== undefined, { message: 'Envía la firma de webhooks, la llave privada o el canal' });
+  // Llave privada de la credencial "Kushki One" (Branches de la cuenta card present): para preguntarle a cada datáfono por su serial
+  kushkiOneCode: z.string().trim().regex(/^[A-Za-z0-9_-]{8,128}$/, 'La llave Kushki One solo lleva letras, números, guion y guion bajo (8 a 128 caracteres)').optional(),
+}).refine((d) => d.businessCode !== undefined || d.webhookSecret !== undefined || d.canal !== undefined || d.kushkiOneCode !== undefined, { message: 'Envía la firma de webhooks, la llave privada, la llave Kushki One o el canal' });
 
 async function empresaValida(titularId: string) {
   const u = await prisma.user.findUnique({ where: { id: titularId }, select: { id: true, rol: true, cuentaPadreId: true, eliminadoAt: true } });
@@ -436,11 +439,13 @@ router.put('/admin/empresas/:titularId/business-code', authenticate, requireAdmi
   if (!parse.success) return res.status(400).json({ ok: false, mensaje: parse.error.errors[0].message });
   const dueno = await duenoDeLlaveValido(req.params.titularId);
   if (!dueno) return res.status(404).json({ ok: false, mensaje: 'Cuenta no encontrada' });
-  const { businessCode, webhookSecret, canal } = parse.data;
+  const { businessCode, webhookSecret, canal, kushkiOneCode } = parse.data;
   // La firma de los avisos es de la cuenta de Kushki de la empresa, no de cada tienda
   if (dueno.cuentaPadreId && webhookSecret !== undefined) return res.status(400).json({ ok: false, mensaje: 'La firma de webhooks se guarda en la cuenta principal de la empresa; en una tienda solo va su llave privada' });
+  // La llave Kushki One firma lo que se le manda a los datáfonos de la empresa: va en la cuenta principal
+  if (dueno.cuentaPadreId && kushkiOneCode !== undefined) return res.status(400).json({ ok: false, mensaje: 'La llave Kushki One se guarda en la cuenta principal de la empresa' });
   // Cambiar solo el canal de una llave que ya existe (sin volver a escribirla)
-  if (canal !== undefined && businessCode === undefined && webhookSecret === undefined) {
+  if (canal !== undefined && businessCode === undefined && webhookSecret === undefined && kushkiOneCode === undefined) {
     const existente = await prisma.comercioKushkiOne.findUnique({ where: { userId: req.params.titularId }, select: { businessCodeCif: true } });
     if (!existente?.businessCodeCif) return res.status(400).json({ ok: false, mensaje: 'Esta cuenta todavía no tiene llave guardada: escríbela para asignarle el canal' });
   }
@@ -449,11 +454,12 @@ router.put('/admin/empresas/:titularId/business-code', authenticate, requireAdmi
     ...(businessCode !== undefined ? { businessCodeCif: encrypt(businessCode) } : {}),
     ...(webhookSecret !== undefined ? { webhookSecretCif: encrypt(webhookSecret) } : {}),
     ...(canal !== undefined ? { canal } : {}),
+    ...(kushkiOneCode !== undefined ? { kushkiOneCodeCif: encrypt(kushkiOneCode) } : {}),
   };
   await prisma.comercioKushkiOne.upsert({ where: { userId: req.params.titularId }, create: { userId: req.params.titularId, ...cambios }, update: { ...cambios, activo: true } });
   // La auditoría guarda solo qué se cambió y el final del código, nunca el valor
-  await prisma.auditLog.create({ data: { userId: req.user!.id, accion: 'GUARDAR_BUSINESS_CODE_KUSHKI_ONE', tabla: 'comercios_kushki_one', registroId: req.params.titularId, ip: req.ip, datos: { businessCode: businessCode ? terminaEn(businessCode) : undefined, firmaWebhooks: webhookSecret ? 'actualizada' : undefined, canal } } }).catch(() => {});
-  res.json({ ok: true, termina: businessCode ? terminaEn(businessCode) : undefined, firma: webhookSecret !== undefined });
+  await prisma.auditLog.create({ data: { userId: req.user!.id, accion: 'GUARDAR_BUSINESS_CODE_KUSHKI_ONE', tabla: 'comercios_kushki_one', registroId: req.params.titularId, ip: req.ip, datos: { businessCode: businessCode ? terminaEn(businessCode) : undefined, firmaWebhooks: webhookSecret ? 'actualizada' : undefined, canal, kushkiOne: kushkiOneCode ? terminaEn(kushkiOneCode) : undefined } } }).catch(() => {});
+  res.json({ ok: true, termina: businessCode ? terminaEn(businessCode) : undefined, firma: webhookSecret !== undefined, kushkiOne: kushkiOneCode !== undefined });
 });
 
 // POST /api/datafonos/admin/empresas/:titularId/sincronizar  → trae ahora las ventas del datáfono desde Kushki (sin esperar los 2 minutos)

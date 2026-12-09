@@ -454,6 +454,9 @@ model ComercioKushkiOne {
   businessCodeCif String?  @map("business_code_cifrado")
   // Firma de los webhooks de card present de esta empresa (Consola Kushki > Desarrolladores > Webhooks), cifrada
   webhookSecretCif String? @map("webhook_secret_cifrado")
+  // Llave privada de la credencial "Kushki One" (consola de Kushki, cuenta card present > Branches), cifrada. Firma las consultas a cada
+  // datáfono por su serial (Kushki One). Si falta, se usa businessCodeCif.
+  kushkiOneCodeCif String? @map("kushki_one_code_cifrado")
   activo          Boolean  @default(true)
   createdAt       DateTime @default(now()) @map("created_at")
   updatedAt       DateTime @updatedAt @map("updated_at")

@@ -20,10 +20,18 @@ export async function businessCodeDeTitular(titularId: string): Promise<string |
   return codigo === '****' ? null : codigo; // no se pudo descifrar (llave de cifrado distinta)
 }
 
-// El código con el que se firma un mensaje a un terminal: el de la empresa a la que pertenece
+// Llave de la credencial "Kushki One" de la empresa (distinta de la que sirve para sincronizar las ventas). null = no está guardada.
+export async function codigoKushkiOneDeTitular(titularId: string): Promise<string | null> {
+  const c = await prisma.comercioKushkiOne.findUnique({ where: { userId: titularId }, select: { activo: true, kushkiOneCodeCif: true } });
+  if (!c?.activo || !c.kushkiOneCodeCif) return null;
+  const codigo = decrypt(c.kushkiOneCodeCif);
+  return codigo === '****' ? null : codigo;
+}
+
+// El código con el que se firma un mensaje a un terminal: el de la credencial Kushki One de su empresa, o si no está, su llave general
 async function businessCodeDeTerminal(serial: string): Promise<string> {
   const t = await prisma.terminalKushki.findUnique({ where: { serial }, select: { titularId: true } });
-  const codigo = t ? await businessCodeDeTitular(t.titularId) : null;
+  const codigo = t ? (await codigoKushkiOneDeTitular(t.titularId)) ?? (await businessCodeDeTitular(t.titularId)) : null;
   if (!codigo) throw new KushkiError('Esta empresa todavía no tiene el Business-Code de Kushki One configurado', 503);
   return codigo;
 }

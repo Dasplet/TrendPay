@@ -17,7 +17,7 @@ interface CobroAdmin {
 }
 interface Empresa { userId: string; nombre: string; subcuentas: { id: string; nombre: string }[] }
 interface SedeLlave { id: string; nombre: string; configurado: boolean; termina: string; terminales: number; canal: 'datafono' | 'web' }
-interface EmpresaCodigo { titularId: string; nombre: string; configurado: boolean; termina: string; firma: boolean; terminales: number; sedes: SedeLlave[]; comisionPropia?: number | null }
+interface EmpresaCodigo { titularId: string; nombre: string; configurado: boolean; termina: string; firma: boolean; kushkiOne?: boolean; terminales: number; sedes: SedeLlave[]; comisionPropia?: number | null }
 
 const COLOR_ESTADO: Record<string, string> = { aprobado: '#6CC998', pendiente: '#d4a017', expirado: '#d4a017', revision: '#d4a017', reembolsando: '#d4a017', reembolsado: '#C0392B', rechazado: '#C0392B', cancelado: '#C0392B', error: '#C0392B' };
 const NUEVO = { serial: '', alias: '', titularId: '', sedeId: '' };
@@ -35,6 +35,7 @@ export default function DatafonosAdminPage() {
   const [buscar, setBuscar] = useState('');
   const [codigoModal, setCodigoModal] = useState<{ titularId: string } | null>(null);
   const [firma, setFirma] = useState('');
+  const [llaveOne, setLlaveOne] = useState('');
   const [codigo, setCodigo] = useState('');
   const [canal, setCanal] = useState<'datafono' | 'web'>('datafono');
   const [canalOriginal, setCanalOriginal] = useState<'datafono' | 'web'>('datafono'); // el que ya tenía la llave, para saber si lo cambiaron
@@ -67,6 +68,14 @@ export default function DatafonosAdminPage() {
     onSuccess: () => { toast.success('Datáfono registrado'); setModal(false); setForm(NUEVO); refrescar(); },
     onError: (err: any) => toast.error(err.response?.data?.mensaje || 'No se pudo registrar el datáfono'),
   });
+  const probar = useMutation({
+    mutationFn: (v: { id: string; alias: string }) => datafonosApi.admin.probarTerminal(v.id).then((r) => ({ v, r: r.data })),
+    onSuccess: ({ v, r }) => {
+      if (r.conectado) toast.success(`${v.alias}: conectado por Kushki One${r.modelo ? ` · ${r.modelo}` : ''}${r.serial ? ` · serial ${r.serial}` : ''}`, { duration: 10000 });
+      else toast.error(`${v.alias}: sin conexión · ${r.mensaje ?? 'Kushki no respondió'}`, { duration: 15000 });
+    },
+    onError: (err: any) => toast.error(err.response?.data?.mensaje || 'No se pudo probar el datáfono'),
+  });
   const editar = useMutation({
     mutationFn: (v: { id: string; data: { activo?: boolean; sedeId?: string | null } }) => datafonosApi.admin.editarTerminal(v.id, v.data),
     onSuccess: () => refrescar(),
@@ -79,8 +88,8 @@ export default function DatafonosAdminPage() {
   });
 
   const guardarCredenciales = useMutation({
-    mutationFn: () => datafonosApi.admin.guardarCredenciales(codigoModal!.titularId, { ...(firma.trim() && !esTienda ? { webhookSecret: firma.trim() } : {}), ...(codigo.trim() ? { businessCode: codigo.trim() } : {}), ...(esTienda && (codigo.trim() || canal !== canalOriginal) ? { canal } : {}) }),
-    onSuccess: () => { toast.success('Credenciales guardadas'); setCodigoModal(null); setFirma(''); setCodigo(''); refrescar(); },
+    mutationFn: () => datafonosApi.admin.guardarCredenciales(codigoModal!.titularId, { ...(firma.trim() && !esTienda ? { webhookSecret: firma.trim() } : {}), ...(llaveOne.trim() && !esTienda ? { kushkiOneCode: llaveOne.trim() } : {}), ...(codigo.trim() ? { businessCode: codigo.trim() } : {}), ...(esTienda && (codigo.trim() || canal !== canalOriginal) ? { canal } : {}) }),
+    onSuccess: () => { toast.success('Credenciales guardadas'); setCodigoModal(null); setFirma(''); setCodigo(''); setLlaveOne(''); refrescar(); },
     onError: (err: any) => toast.error(err.response?.data?.mensaje || 'No se pudieron guardar'),
   });
   const sincronizar = useMutation({
@@ -181,7 +190,8 @@ export default function DatafonosAdminPage() {
   const esTienda = !!codigoModal?.titularId && (empresasQ.data ?? []).some((e) => (e.subcuentas ?? []).some((s) => s.id === codigoModal.titularId));
   const firmaOk = firma.trim() === '' || /^\S{8,300}$/.test(firma.trim());
   const codigoOk = codigo.trim() === '' || /^[A-Za-z0-9_-]{8,128}$/.test(codigo.trim());
-  const hayAlgo = (firma.trim() !== '' && !esTienda) || codigo.trim() !== '' || (esTienda && canal !== canalOriginal);
+  const llaveOneOk = llaveOne.trim() === '' || /^[A-Za-z0-9_-]{8,128}$/.test(llaveOne.trim());
+  const hayAlgo = (firma.trim() !== '' && !esTienda) || (llaveOne.trim() !== '' && !esTienda) || codigo.trim() !== '' || (esTienda && canal !== canalOriginal);
   const urlWebhook = terminalesQ.data?.urlWebhook ?? '';
   const empresa = empresasQ.data?.find((e) => e.userId === form.titularId);
   const serialOk = /^[A-Za-z0-9_-]{4,64}$/.test(form.serial.trim());
@@ -206,7 +216,7 @@ export default function DatafonosAdminPage() {
         <PanelHeader
           title="Conexión con Kushki por empresa"
           icon={<KeyRound size={16} />}
-          actions={<div style={{ display: 'flex', gap: 8 }}><Btn title="Recalcula la comisión de las ventas ya hechas de todas las empresas (primero muestra una vista previa)" onClick={() => abrirPrevia('')}>Comisión de ventas anteriores</Btn><Btn onClick={() => { setImportCuenta(''); setImportArchivo(null); setImportarModal(true); }}><FileUp size={14} /> Importar reporte de Kushki</Btn><Btn variant="primary" onClick={() => { setFirma(''); setCodigo(''); setCodigoModal({ titularId: '' }); }}><Plus size={14} /> Asignar firma de webhooks</Btn></div>}
+          actions={<div style={{ display: 'flex', gap: 8 }}><Btn title="Recalcula la comisión de las ventas ya hechas de todas las empresas (primero muestra una vista previa)" onClick={() => abrirPrevia('')}>Comisión de ventas anteriores</Btn><Btn onClick={() => { setImportCuenta(''); setImportArchivo(null); setImportarModal(true); }}><FileUp size={14} /> Importar reporte de Kushki</Btn><Btn variant="primary" onClick={() => { setFirma(''); setCodigo(''); setLlaveOne(''); setCodigoModal({ titularId: '' }); }}><Plus size={14} /> Asignar firma de webhooks</Btn></div>}
         />
         <div style={{ padding: '12px 20px 4px', fontSize: 12, lineHeight: 1.7, opacity: 0.85 }}>
           <strong>Cómo se conectan los datáfonos.</strong> El cajero digita el valor en el aparato; TrendPay no le manda nada. Las ventas llegan de dos formas que pueden convivir: <strong>(1) sincronización</strong> — TrendPay le pregunta a Kushki cada 2 minutos con la llave privada de la empresa (columna Business-Code; basta con asignarla), y <strong>(2) webhook</strong> — Kushki avisa al instante, si te activan los webhooks de card present. Para el webhook, en la consola de la cuenta de <strong>card present</strong>:
@@ -235,7 +245,10 @@ export default function DatafonosAdminPage() {
                 {e.comisionPropia != null ? <Etiqueta texto={`${e.comisionPropia}% propia`} color="#c088f0" /> : <span style={{ fontSize: 12, opacity: 0.7 }}>General ({configQ.data ?? 0}%)</span>}
               </Td>
               <Td><Etiqueta texto={e.firma ? 'Configurada' : 'Falta'} color={e.firma ? '#6CC998' : '#d4a017'} /></Td>
-              <Td>{e.configurado ? <Etiqueta texto="Guardada" color="#6CC998" /> : <Etiqueta texto="Falta" color="#d4a017" />}</Td>
+              <Td>
+                {e.configurado ? <Etiqueta texto="Guardada" color="#6CC998" /> : <Etiqueta texto="Falta" color="#d4a017" />}
+                <div style={{ fontSize: 11, opacity: 0.7, marginTop: 4 }}>Kushki One: {e.kushkiOne ? 'guardada' : 'falta'}</div>
+              </Td>
               <Td>
                 <div style={{ display: 'flex', gap: 6 }}>
                   {e.configurado && <Btn disabled={sincronizar.isPending} title="Vuelve a mirar las ventas de los últimos 7 días (las ya registradas no se duplican) y muestra qué campos trae Kushki" onClick={() => sincronizar.mutate({ titularId: e.titularId, nombre: e.nombre, desde: new Date(Date.now() - 7 * 86_400_000).toISOString() })}>Revisar últimos 7 días</Btn>}
@@ -243,7 +256,7 @@ export default function DatafonosAdminPage() {
                   {e.configurado && <Btn disabled={identificar.isPending} title="Le pregunta a cada datáfono, por su serial, qué ventas hizo en los últimos 30 días y pasa las que están sin identificar a su datáfono y a su tienda (no mueve dinero)" onClick={() => identificar.mutate({ titularId: e.titularId, nombre: e.nombre })}>{identificar.isPending && identificar.variables?.titularId === e.titularId ? 'Identificando…' : 'Identificar datáfonos'}</Btn>}
                   <Btn title="Comisión de datáfonos de esta empresa" onClick={() => { setComisionEmpresaTexto(e.comisionPropia != null ? String(e.comisionPropia) : ''); setComisionEmpresa({ titularId: e.titularId, nombre: e.nombre }); }}>Comisión</Btn>
                   <Btn title="Simula qué pasaría con la comisión de las ventas ya hechas con la tarifa vigente (no cambia nada)" onClick={() => abrirPrevia(e.titularId)}>Comisión de ventas anteriores</Btn>
-                  <Btn onClick={() => { setFirma(''); setCodigo(''); setCodigoModal({ titularId: e.titularId }); }}>{e.firma ? 'Cambiar' : 'Asignar'}</Btn>
+                  <Btn onClick={() => { setFirma(''); setCodigo(''); setLlaveOne(''); setCodigoModal({ titularId: e.titularId }); }}>{e.firma ? 'Cambiar' : 'Asignar'}</Btn>
                   {(e.firma || e.configurado) && <Btn variant="danger" disabled={quitarCodigo.isPending} onClick={() => { if (window.confirm(`¿Quitar las credenciales de ${e.nombre}? Sus datáfonos dejarán de reflejarse en TrendPay.`)) quitarCodigo.mutate(e.titularId); }}>Quitar</Btn>}
                 </div>
               </Td>
@@ -259,7 +272,7 @@ export default function DatafonosAdminPage() {
                   <div style={{ display: 'flex', gap: 6 }}>
                     {s.configurado && s.canal === 'web' && <Btn disabled={sincronizar.isPending} title="Vuelve a mirar los pagos en línea de los últimos 7 días (los ya registrados no se duplican). Sirve para comprobar que la conexión con Kushki trae datos" onClick={() => sincronizar.mutate({ titularId: s.id, nombre: `${e.nombre} · ${s.nombre}`, desde: new Date(Date.now() - 7 * 86_400_000).toISOString() })}>Revisar últimos 7 días</Btn>}
                     {s.configurado && <Btn disabled={sincronizar.isPending} title="Trae ahora las ventas de esta tienda desde Kushki (se hace solo cada 2 minutos)" onClick={() => sincronizar.mutate({ titularId: s.id, nombre: `${e.nombre} · ${s.nombre}` })}>{sincronizar.isPending && sincronizar.variables?.titularId === s.id ? 'Sincronizando…' : 'Sincronizar ahora'}</Btn>}
-                    <Btn onClick={() => { setFirma(''); setCodigo(''); setCanal(s.canal ?? 'datafono'); setCanalOriginal(s.canal ?? 'datafono'); setCodigoModal({ titularId: s.id }); }}>{s.configurado ? 'Cambiar' : 'Asignar llave'}</Btn>
+                    <Btn onClick={() => { setFirma(''); setCodigo(''); setLlaveOne(''); setCanal(s.canal ?? 'datafono'); setCanalOriginal(s.canal ?? 'datafono'); setCodigoModal({ titularId: s.id }); }}>{s.configurado ? 'Cambiar' : 'Asignar llave'}</Btn>
                     {s.configurado && <Btn variant="danger" disabled={quitarCodigo.isPending} onClick={() => { if (window.confirm(`¿Quitar la llave de ${s.nombre}? Sus ventas dejarán de reflejarse en esa tienda por esta vía.`)) quitarCodigo.mutate(s.id); }}>Quitar</Btn>}
                   </div>
                 </Td>
@@ -313,6 +326,7 @@ export default function DatafonosAdminPage() {
               <Td><Etiqueta texto={t.activo ? 'Activo' : 'Desactivado'} color={t.activo ? '#6CC998' : '#888'} /></Td>
               <Td>
                 <div style={{ display: 'flex', gap: 6 }}>
+                  <Btn disabled={probar.isPending} title="Comprueba que TrendPay alcanza este datáfono por Kushki One (no mueve dinero)" onClick={() => probar.mutate({ id: t.id, alias: t.alias })}>{probar.isPending && probar.variables?.id === t.id ? 'Probando…' : 'Probar'}</Btn>
                   <Btn variant={t.activo ? 'danger' : 'default'} disabled={editar.isPending} onClick={() => editar.mutate({ id: t.id, data: { activo: !t.activo } })}>
                     {t.activo ? 'Desactivar' : 'Activar'}
                   </Btn>
@@ -345,7 +359,7 @@ export default function DatafonosAdminPage() {
         </Table>
       </Panel>
 
-      <Modal open={!!codigoModal} onClose={() => { setCodigoModal(null); setFirma(''); setCodigo(''); }} title="Conexión con Kushki">
+      <Modal open={!!codigoModal} onClose={() => { setCodigoModal(null); setFirma(''); setCodigo(''); setLlaveOne(''); }} title="Conexión con Kushki">
         <Select label="Empresa" value={codigoModal?.titularId ?? ''} onChange={(e) => setCodigoModal({ titularId: e.target.value })}>
           <option value="">Elige una empresa…</option>
           {(empresasQ.data ?? []).flatMap((e) => [
@@ -358,6 +372,9 @@ export default function DatafonosAdminPage() {
             <Input label="Firma de webhooks (opcional: solo si Kushki te activa los webhooks)" type="password" autoComplete="off" value={firma} onChange={(e) => setFirma(e.target.value)} />
             {!firmaOk && <p style={{ color: '#C0392B', fontSize: 12, marginTop: -8 }}>Sin espacios, de 8 a 300 caracteres.</p>}
             <p style={{ fontSize: 12, opacity: 0.7, marginTop: -6 }}>Consola de Kushki, cuenta de card present → Desarrolladores → Webhooks: aparece arriba de la página. No se vuelve a mostrar.</p>
+            <Input label="Llave Kushki One (opcional: para saber en qué datáfono se hizo cada venta)" type="password" autoComplete="off" value={llaveOne} onChange={(e) => setLlaveOne(e.target.value)} />
+            {!llaveOneOk && <p style={{ color: '#C0392B', fontSize: 12, marginTop: -8 }}>Solo letras, números, guion y guion bajo (8 a 128 caracteres).</p>}
+            <p style={{ fontSize: 12, opacity: 0.7, marginTop: -6 }}>Consola de Kushki, cuenta de card present → Desarrolladores → Branches: la llave privada de la credencial con la etiqueta “Kushki One”. Déjala vacía para conservar la guardada.</p>
           </>
         )}
         {esTienda && (
@@ -376,8 +393,8 @@ export default function DatafonosAdminPage() {
         <Input label={esTienda ? 'Llave privada del Branch de esta tienda (Private Merchant ID) — déjala vacía para conservar la que ya está guardada' : 'Llave privada de la Branch de card present (Business-Code): para la sincronización cada 2 minutos'} type="password" autoComplete="off" value={codigo} onChange={(e) => setCodigo(e.target.value)} />
         {!codigoOk && <p style={{ color: '#C0392B', fontSize: 12, marginTop: -8 }}>Solo letras, números, guion y guion bajo (8 a 128 caracteres).</p>}
         <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end' }}>
-          <Btn variant="ghost" onClick={() => { setCodigoModal(null); setFirma(''); setCodigo(''); }}>Cancelar</Btn>
-          <Btn variant="primary" disabled={!codigoModal?.titularId || !hayAlgo || !firmaOk || !codigoOk || guardarCredenciales.isPending} onClick={() => guardarCredenciales.mutate()}>{guardarCredenciales.isPending ? 'Guardando…' : 'Guardar'}</Btn>
+          <Btn variant="ghost" onClick={() => { setCodigoModal(null); setFirma(''); setCodigo(''); setLlaveOne(''); }}>Cancelar</Btn>
+          <Btn variant="primary" disabled={!codigoModal?.titularId || !hayAlgo || !firmaOk || !codigoOk || !llaveOneOk || guardarCredenciales.isPending} onClick={() => guardarCredenciales.mutate()}>{guardarCredenciales.isPending ? 'Guardando…' : 'Guardar'}</Btn>
         </div>
       </Modal>
 

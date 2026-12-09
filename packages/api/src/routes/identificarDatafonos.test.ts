@@ -6,6 +6,8 @@ import { encrypt } from '../utils/security';
 import { sincronizarEmpresa } from '../utils/sincronizarVentas';
 import { identificarDatafonos } from '../utils/identificarDatafonos';
 import { firmarAvisoDePrueba } from '../utils/kushkiWebhook';
+import { infoTerminal } from '../utils/kushkiOne';
+import { prepararSolicitud } from '../utils/kushkiOneAuth';
 
 jest.mock('axios');
 const http = axios as jest.Mocked<typeof axios>;
@@ -156,6 +158,54 @@ describe('Identificar en qué datáfono se hizo cada venta (consulta por serial)
       expect((await movimientoDe(b.ticket_number)).cobro.terminal.serial).toBe(CAJA_PIONEROS);
       // Las demás siguen sin identificar
       expect((await movimientoDe(a.ticket_number)).cobro.terminal.serial.startsWith('SIN-IDENTIFICAR')).toBe(true);
+    });
+  });
+
+  describe('llave Kushki One (credencial aparte de la de sincronizar)', () => {
+    const LLAVE_ONE = 'llave-de-la-credencial-kushki-one';
+    const guardar = (token: string, id: string, cuerpo: object) =>
+      request(app).put(`/api/datafonos/admin/empresas/${id}/business-code`).set('Authorization', `Bearer ${token}`).send(cuerpo);
+
+    it('el administrador la guarda cifrada en la empresa (no en una tienda) y la lista dice que está guardada', async () => {
+      const e = await crearUsuarioDePrueba({ saldo: 0 });
+      const tienda = await crearSubcuentaDePrueba(e.id, {});
+      await prisma.terminalKushki.create({ data: { serial: CAJA_SAN_JUAN, alias: 'Caja 1', titularId: e.id, sedeId: tienda.id } });
+      const token = tokenPara(await crearUsuarioDePrueba({ rol: 'admin' }));
+
+      expect((await guardar(token, e.id, { kushkiOneCode: LLAVE_ONE })).status).toBe(200);
+      const c = await prisma.comercioKushkiOne.findUniqueOrThrow({ where: { userId: e.id } });
+      expect(c.kushkiOneCodeCif).toBeTruthy();
+      expect(c.kushkiOneCodeCif).not.toContain(LLAVE_ONE);
+      expect(c.businessCodeCif).toBeNull(); // la llave de sincronizar no se toca
+
+      expect((await guardar(token, tienda.id, { kushkiOneCode: LLAVE_ONE })).status).toBe(400);
+      expect((await guardar(token, e.id, { kushkiOneCode: 'con espacios no' })).status).toBe(400);
+
+      const lista = await request(app).get('/api/datafonos/admin/terminales').set('Authorization', `Bearer ${token}`);
+      expect(lista.body.empresas.find((x: any) => x.titularId === e.id)).toMatchObject({ kushkiOne: true });
+    });
+
+    it('si está guardada, lo que se le manda a los datáfonos se firma con ella y no con la llave de sincronizar', async () => {
+      const e = await crearUsuarioDePrueba({ saldo: 0 });
+      await prisma.comercioKushkiOne.create({ data: { userId: e.id, businessCodeCif: encrypt(LLAVE), kushkiOneCodeCif: encrypt(LLAVE_ONE) } });
+      await prisma.terminalKushki.create({ data: { serial: CAJA_SAN_JUAN, alias: 'Caja 1', titularId: e.id } });
+      const ahora = 1_795_207_388_000;
+      const reloj = jest.spyOn(Date, 'now').mockReturnValue(ahora);
+      try {
+        http.post.mockResolvedValue({ data: { model: 'P3', serialNumber: CAJA_SAN_JUAN } });
+        await infoTerminal(CAJA_SAN_JUAN);
+        const opciones = http.post.mock.calls[0][2] as { headers: Record<string, string> };
+        expect(opciones.headers.Authorization).toBe(prepararSolicitud(CAJA_SAN_JUAN, {}, LLAVE_ONE, ahora).headers.Authorization);
+        expect(opciones.headers.Authorization).not.toBe(prepararSolicitud(CAJA_SAN_JUAN, {}, LLAVE, ahora).headers.Authorization);
+
+        // Sin llave Kushki One se sigue usando la de la empresa, como antes
+        await prisma.comercioKushkiOne.update({ where: { userId: e.id }, data: { kushkiOneCodeCif: null } });
+        await infoTerminal(CAJA_SAN_JUAN);
+        const otra = http.post.mock.calls[1][2] as { headers: Record<string, string> };
+        expect(otra.headers.Authorization).toBe(prepararSolicitud(CAJA_SAN_JUAN, {}, LLAVE, ahora).headers.Authorization);
+      } finally {
+        reloj.mockRestore();
+      }
     });
   });
 
