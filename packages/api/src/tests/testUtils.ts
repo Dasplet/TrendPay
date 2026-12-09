@@ -9,6 +9,7 @@ export async function limpiarBaseDeDatos() {
   await prisma.vinculacionDocumento.deleteMany();
   await prisma.vinculacion.deleteMany();
   await prisma.eventoDatafono.deleteMany();
+  await prisma.marcaVentaCaja.deleteMany();
   await prisma.cobroDatafono.deleteMany();
   await prisma.terminalKushki.deleteMany();
   await prisma.comercioKushkiOne.deleteMany();

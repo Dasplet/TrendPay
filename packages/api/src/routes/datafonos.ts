@@ -17,7 +17,8 @@ import { firmaKushkiValida } from '../utils/kushkiWebhook';
 import { terminalDelAviso, webhookSecretDeTitular, procesarAvisoTerminal, claveDelAviso, resumenParaRegistro, serialesDelAviso } from '../utils/ventasTerminal';
 import { encrypt } from '../utils/security';
 import { sincronizarEmpresa } from '../utils/sincronizarVentas';
-import { identificarDatafonos } from '../utils/identificarDatafonos';
+import { identificarDatafonos, PREFIJO_SIN_IDENTIFICAR } from '../utils/identificarDatafonos';
+import { emparejarMarcas } from '../utils/marcasCaja';
 import { importarVentasCsv } from '../utils/importarVentas';
 import { comisionFijaPesos, comisionDatafono } from '../utils/comision';
 import { planRecalculo, aplicarRecalculo } from '../utils/recalcularComision';
@@ -65,8 +66,76 @@ router.get('/terminales', authenticate, conCuenta('recargar'), async (req: Reque
   res.json({
     ok: true,
     disponible,
-    terminales: terminales.map((t, i) => ({ id: t.id, alias: t.alias, modelo: t.modelo, ocupado: ocupados[i] })),
+    // virtual: no es un aparato (la página web o el datáfono "sin identificar"); no se puede elegir como caja
+    terminales: terminales.map((t, i) => ({ id: t.id, alias: t.alias, modelo: t.modelo, ocupado: ocupados[i], virtual: terminalVirtual(t) })),
   });
+});
+
+// La página web y el datáfono "sin identificar" no son aparatos de verdad
+const terminalVirtual = (t: { serial: string; modelo: string }) =>
+  t.modelo === 'WEB' || t.serial.startsWith(PREFIJO_SIN_IDENTIFICAR) || t.serial.startsWith('WEB-');
+
+// ══ MODO CAJA ══
+// En cada datáfono se elige una vez qué caja es (queda guardado en ese aparato) y el cajero anota el monto de cada venta que cobró.
+// TrendPay empareja esa anotación con la venta de Kushki (mismo monto, hora cercana) y la pasa a esa caja y a su tienda.
+const marcaSchema = z.object({ terminalId: z.string().uuid(), monto: z.number().int().min(MONTO_MIN).max(MONTO_MAX) });
+
+// El aparato tiene que ser un datáfono real de la empresa, y una tienda solo puede usar los suyos (o los que no tienen tienda)
+async function cajaDeLaCuenta(req: Request, terminalId: string) {
+  const cuenta = req.cuenta!;
+  const t = await prisma.terminalKushki.findUnique({ where: { id: terminalId } });
+  if (!t || !t.activo || t.titularId !== cuenta.titularId || terminalVirtual(t)) return null;
+  if (cuenta.esSubcuenta && t.sedeId && t.sedeId !== req.user!.id) return null;
+  return t;
+}
+
+const mapMarca = (m: { id: string; monto: { toString(): string }; cobroId: string | null; createdAt: Date }) => ({
+  id: m.id, monto: Number(m.monto), identificada: !!m.cobroId, creada: m.createdAt,
+});
+
+// ══ POST /api/datafonos/caja/ventas ══
+router.post('/caja/ventas', authenticate, walletLimiter, conCuenta('recargar'), async (req: Request, res: Response) => {
+  const parse = marcaSchema.safeParse(req.body);
+  if (!parse.success) return res.status(400).json({ ok: false, mensaje: `El monto debe ser un número entero entre ${MONTO_MIN.toLocaleString('es-CO')} y ${MONTO_MAX.toLocaleString('es-CO')} COP` });
+  const terminal = await cajaDeLaCuenta(req, parse.data.terminalId);
+  if (!terminal) return res.status(404).json({ ok: false, mensaje: 'Esta caja no existe o no es de tu cuenta. Vuelve a elegir qué caja es este aparato.' });
+
+  const marca = await prisma.marcaVentaCaja.create({
+    data: { titularId: terminal.titularId, terminalId: terminal.id, registradaPor: req.user!.id, monto: parse.data.monto },
+  });
+  // Si la venta de Kushki ya llegó, se pasa a la caja de una vez; si no, se empareja cuando llegue (cada 2 minutos)
+  try { await emparejarMarcas(terminal.titularId); } catch (err: any) {
+    logger.error('No se pudo emparejar la marca de caja al momento', { err: err.message, marcaId: marca.id });
+  }
+  const actual = await prisma.marcaVentaCaja.findUnique({ where: { id: marca.id } });
+  res.status(201).json({ ok: true, caja: terminal.alias, marca: mapMarca(actual ?? marca) });
+});
+
+// ══ GET /api/datafonos/caja/ventas?terminalId= ══
+// Lo que se anotó hoy en esa caja, y si ya se encontró la venta de Kushki
+router.get('/caja/ventas', authenticate, conCuenta('recargar'), async (req: Request, res: Response) => {
+  const terminalId = typeof req.query.terminalId === 'string' ? req.query.terminalId : '';
+  if (!z.string().uuid().safeParse(terminalId).success) return res.status(400).json({ ok: false, mensaje: 'Falta la caja' });
+  const terminal = await cajaDeLaCuenta(req, terminalId);
+  if (!terminal) return res.status(404).json({ ok: false, mensaje: 'Esta caja no existe o no es de tu cuenta. Vuelve a elegir qué caja es este aparato.' });
+  const marcas = await prisma.marcaVentaCaja.findMany({
+    where: { terminalId, createdAt: { gte: new Date(Date.now() - 24 * 3_600_000) } },
+    orderBy: { createdAt: 'desc' },
+    take: 30,
+  });
+  res.json({ ok: true, caja: terminal.alias, marcas: marcas.map(mapMarca) });
+});
+
+// ══ DELETE /api/datafonos/caja/ventas/:id ══
+// Borra una anotación equivocada, solo mientras no se haya emparejado con una venta
+router.delete('/caja/ventas/:id', authenticate, conCuenta('recargar'), async (req: Request, res: Response) => {
+  const marca = await prisma.marcaVentaCaja.findUnique({ where: { id: String(req.params.id) } });
+  if (!marca || marca.titularId !== req.cuenta!.titularId || !(await cajaDeLaCuenta(req, marca.terminalId))) {
+    return res.status(404).json({ ok: false, mensaje: 'No se encontró esa anotación' });
+  }
+  const r = await prisma.marcaVentaCaja.deleteMany({ where: { id: marca.id, cobroId: null } });
+  if (r.count === 0) return res.status(409).json({ ok: false, mensaje: 'Esa venta ya se pasó a la caja; no se puede borrar' });
+  res.json({ ok: true });
 });
 
 // ══ POST /api/datafonos/cobros ══

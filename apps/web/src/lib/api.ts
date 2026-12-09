@@ -152,6 +152,10 @@ export const datafonosApi = {
   cobros:     () => api.get('/datafonos/cobros'),
   resumen:    (periodo: string) => api.get('/datafonos/resumen', { params: { periodo } }),
   reembolsar: (id: string) => api.post(`/datafonos/cobros/${id}/reembolsar`),
+  // Modo caja: el cajero anota en el datáfono el monto de la venta que acaba de cobrar
+  anotarVenta:  (terminalId: string, monto: number) => api.post('/datafonos/caja/ventas', { terminalId, monto }),
+  ventasCaja:   (terminalId: string) => api.get('/datafonos/caja/ventas', { params: { terminalId } }),
+  borrarAnotacion: (id: string) => api.delete(`/datafonos/caja/ventas/${id}`),
   admin: {
     resumen:       (periodo: string) => api.get('/datafonos/admin/resumen', { params: { periodo } }),
     terminales:    () => api.get('/datafonos/admin/terminales'),

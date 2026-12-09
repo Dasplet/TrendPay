@@ -37,7 +37,7 @@ const clavesDeItem = (it: any): string[] =>
     .map(clave).filter((c): c is string => !!c);
 
 // Mueve una venta (o reembolso) y su movimiento de billetera al datáfono correcto, y a la tienda de ese datáfono
-export async function pasarAlDatafono(cobroId: string, terminal: TerminalKushki): Promise<void> {
+export async function pasarAlDatafono(cobroId: string, terminal: TerminalKushki, identificadoPor = 'consulta_por_datafono'): Promise<void> {
   const userId = terminal.sedeId ?? terminal.titularId;
   await prisma.$transaction(async (tx) => {
     await tx.cobroDatafono.update({ where: { id: cobroId }, data: { terminalId: terminal.id, userId } });
@@ -52,7 +52,7 @@ export async function pasarAlDatafono(cobroId: string, terminal: TerminalKushki)
         data: {
           userId, sedeId: terminal.sedeId,
           descripcion: m.categoria === 'reembolso_datafono' ? `Reembolso de cobro con datáfono · ${terminal.alias}` : `Cobro con datáfono · ${terminal.alias}`,
-          metadata: { ...meta, terminal: terminal.serial, identificadoPor: 'consulta_por_datafono' } as Prisma.InputJsonObject,
+          metadata: { ...meta, terminal: terminal.serial, identificadoPor } as Prisma.InputJsonObject,
         },
       });
     }

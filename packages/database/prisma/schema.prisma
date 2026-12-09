@@ -530,6 +530,23 @@ model CobroDatafono {
   @@map("cobros_datafono")
 }
 
+// "Modo caja": el cajero, desde la app de TrendPay abierta en el propio datáfono, anota el monto de cada venta que acaba de cobrar.
+// Como ese aparato sabe qué caja es, la marca dice en qué datáfono se hizo la venta. TrendPay la empareja (por monto y hora) con la
+// venta "sin identificar" que trae Kushki y la pasa a esa caja. cobroId queda con la venta emparejada (cada venta, una sola marca).
+model MarcaVentaCaja {
+  id            String   @id @default(uuid())
+  titularId     String   @map("titular_id")
+  terminalId    String   @map("terminal_id")
+  registradaPor String   @map("registrada_por")
+  monto         Decimal  @db.Decimal(18, 2)
+  cobroId       String?  @unique @map("cobro_id")
+  createdAt     DateTime @default(now()) @map("created_at")
+
+  @@index([titularId, createdAt])
+  @@index([terminalId, createdAt])
+  @@map("marcas_venta_caja")
+}
+
 // Eventos de Kushki ya recibidos (Kushki reenvía y repite avisos): se guardan para no procesar dos veces el mismo.
 model EventoDatafono {
   id        String   @id @default(uuid())
