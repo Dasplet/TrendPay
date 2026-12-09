@@ -49,7 +49,8 @@ describe('Cifrado con llave de KMS (v2) compatible con lo guardado (v1)', () => 
 
   it('detecta manipulación de un valor v2', () => {
     const c = conV2.encrypt('1023456789');
-    expect(conV2.decrypt(c.slice(0, -2) + '00')).toBe('****');
+    // Cambia de verdad el último byte (si ya era 00, reemplazarlo por 00 no lo manipulaba: fallaba 1 de cada 256 veces)
+    expect(conV2.decrypt(c.slice(0, -2) + (c.endsWith('00') ? 'ff' : '00'))).toBe('****');
   });
 
   it('archivos: v2 lleva marca, ida y vuelta, y los antiguos siguen abriendo', () => {

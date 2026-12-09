@@ -21,7 +21,8 @@ describe('encrypt/decrypt', () => {
   it('detecta manipulación del texto cifrado (auth tag de GCM)', () => {
     const cifrado = encrypt('1023456789');
     const [iv, tag, data] = cifrado.split(':');
-    const manipulado = [iv, tag, data.slice(0, -2) + '00'].join(':');
+    // Cambia de verdad el último byte (si ya era 00, reemplazarlo por 00 no lo manipulaba: fallaba 1 de cada 256 veces)
+    const manipulado = [iv, tag, data.slice(0, -2) + (data.endsWith('00') ? 'ff' : '00')].join(':');
     expect(decrypt(manipulado)).toBe('****');
   });
 });
