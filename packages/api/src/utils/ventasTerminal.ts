@@ -5,6 +5,7 @@ import { genCodigo, decrypt } from './security';
 import { logger } from './logger';
 import { comisionDatafonoDeEmpresa } from './datafonos';
 import { comisionDatafono, comisionFijaPesos } from './comision';
+import { pasarAlDatafono, PREFIJO_SIN_IDENTIFICAR } from './identificarDatafonos';
 
 // ══════════════════════════════════════
 // VENTAS HECHAS EN EL DATÁFONO
@@ -205,5 +206,22 @@ export async function procesarAvisoTerminal(terminal: TerminalKushki, b: Aviso, 
   const monto = montoDelAviso(b);
   if (!clave) return { http: 200, detalle: 'ignorado: el aviso no trae referencia de la transacción' };
   if (monto === null) return { http: 200, detalle: 'ignorado: el aviso no trae un monto válido' };
-  return clasificacion.tipo === 'venta' ? registrarVenta(terminal, b, clave, monto, opciones) : registrarReembolso(terminal, b, clave, monto);
+  const r = clasificacion.tipo === 'venta' ? await registrarVenta(terminal, b, clave, monto, opciones) : await registrarReembolso(terminal, b, clave, monto);
+  if (r.detalle.includes('repetid')) return (await identificarYaRegistrada(terminal, b, clave, clasificacion.tipo === 'venta' ? 'cobro' : 'reembolso')) ?? r;
+  return r;
+}
+
+// La sincronización pudo registrar la venta antes de que llegara el aviso, sin saber en qué datáfono se hizo ("sin identificar"). El aviso
+// sí trae el serial: si la venta ya registrada está "sin identificar", pasa ahora a su datáfono y a su tienda (sin mover dinero).
+async function identificarYaRegistrada(terminal: TerminalKushki, b: Aviso, clave: string, tipo: 'cobro' | 'reembolso'): Promise<ResultadoAviso | null> {
+  if (esWeb(terminal) || terminal.serial.startsWith(PREFIJO_SIN_IDENTIFICAR)) return null;
+  const ticket = texto(b.ticket_number, 40);
+  const existente = await prisma.cobroDatafono.findFirst({
+    where: { tipo, origen: 'terminal', OR: [{ clientTransactionId: `terminal:${clave}` }, ...(ticket ? [{ ticketNumber: ticket }] : [])] },
+    include: { terminal: true },
+  });
+  if (!existente || existente.terminal.titularId !== terminal.titularId || !existente.terminal.serial.startsWith(PREFIJO_SIN_IDENTIFICAR)) return null;
+  await pasarAlDatafono(existente.id, terminal);
+  logger.info('Venta de datáfono identificada por el aviso de Kushki', { terminal: terminal.serial, cobroId: existente.id });
+  return { http: 200, detalle: `${tipo === 'cobro' ? 'venta' : 'reembolso'} ya registrada · pasada a su datáfono ${terminal.alias}` };
 }

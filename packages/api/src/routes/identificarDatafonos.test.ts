@@ -5,6 +5,7 @@ import { limpiarBaseDeDatos, crearUsuarioDePrueba, crearSubcuentaDePrueba, token
 import { encrypt } from '../utils/security';
 import { sincronizarEmpresa } from '../utils/sincronizarVentas';
 import { identificarDatafonos } from '../utils/identificarDatafonos';
+import { firmarAvisoDePrueba } from '../utils/kushkiWebhook';
 
 jest.mock('axios');
 const http = axios as jest.Mocked<typeof axios>;
@@ -125,6 +126,37 @@ describe('Identificar en qué datáfono se hizo cada venta (consulta por serial)
     const r = await identificarDatafonos(e.id, Date.now() - 86_400_000);
     expect(r).toMatchObject({ pendientes: 0, identificadas: 0 });
     expect(http.post).not.toHaveBeenCalled();
+  });
+
+  describe('aviso de Kushki (webhook) de una venta que la sincronización ya registró sin identificar', () => {
+    const SECRETO = 'firma-de-webhooks-de-prueba';
+    const enviar = (cuerpo: object) => {
+      const textoCuerpo = JSON.stringify(cuerpo);
+      return request(app).post('/api/datafonos/webhooks/tarjeta-presente').set('Content-Type', 'application/json').set('X-Kushki-Id', '1795207388')
+        .set('X-Kushki-Signature', firmarAvisoDePrueba(textoCuerpo, '1795207388', SECRETO)).send(textoCuerpo);
+    };
+
+    it('la pasa a su datáfono y a su tienda sin acreditarla dos veces', async () => {
+      const { e, pioneros, a, b } = await escenario();
+      await prisma.comercioKushkiOne.update({ where: { userId: e.id }, data: { webhookSecretCif: encrypt(SECRETO) } });
+      const saldoAntes = await saldoDe(e.id);
+
+      const res = await enviar({ ...b, pos_details: { terminal_id: CAJA_PIONEROS } });
+      expect(res.status).toBe(200);
+      const deB = await movimientoDe(b.ticket_number);
+      expect(deB.cobro.terminal.serial).toBe(CAJA_PIONEROS);
+      expect(deB.tx).toMatchObject({ sedeId: pioneros.id, descripcion: 'Cobro con datáfono · Caja 4' });
+      expect(await saldoDe(e.id)).toBe(saldoAntes);
+      expect(await prisma.cobroDatafono.count({ where: { ticketNumber: b.ticket_number } })).toBe(1);
+      const registro = await prisma.kushkiWebhookLog.findFirstOrThrow({ orderBy: { createdAt: 'desc' } });
+      expect(registro.detalle).toContain('pasada a su datáfono Caja 4');
+
+      // Una venta que ya tiene datáfono no se cambia aunque llegue repetida
+      await enviar({ ...b, pos_details: { terminal_id: CAJA_SAN_JUAN } });
+      expect((await movimientoDe(b.ticket_number)).cobro.terminal.serial).toBe(CAJA_PIONEROS);
+      // Las demás siguen sin identificar
+      expect((await movimientoDe(a.ticket_number)).cobro.terminal.serial.startsWith('SIN-IDENTIFICAR')).toBe(true);
+    });
   });
 
   describe('POST /api/datafonos/admin/empresas/:id/identificar-datafonos', () => {

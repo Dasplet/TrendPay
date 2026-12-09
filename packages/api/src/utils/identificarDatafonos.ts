@@ -13,7 +13,7 @@ import { transaccionesDelTerminal } from './kushkiOne';
 // pasa a ese datáfono y a su tienda. El dinero no se toca: el saldo, la comisión y el monto quedan igual; solo cambia a qué
 // datáfono y a qué tienda pertenece el movimiento.
 
-const PREFIJO_SIN_IDENTIFICAR = 'SIN-IDENTIFICAR';
+export const PREFIJO_SIN_IDENTIFICAR = 'SIN-IDENTIFICAR';
 const MARGEN_MS = 10 * 60_000; // Kushki y TrendPay pueden no coincidir al segundo en la hora de la venta
 
 export interface IdentificacionPorDatafono { alias: string; serial: string; transacciones: number; identificadas: number; error?: string }
@@ -37,7 +37,7 @@ const clavesDeItem = (it: any): string[] =>
     .map(clave).filter((c): c is string => !!c);
 
 // Mueve una venta (o reembolso) y su movimiento de billetera al datáfono correcto, y a la tienda de ese datáfono
-async function pasarAlDatafono(cobroId: string, terminal: TerminalKushki): Promise<void> {
+export async function pasarAlDatafono(cobroId: string, terminal: TerminalKushki): Promise<void> {
   const userId = terminal.sedeId ?? terminal.titularId;
   await prisma.$transaction(async (tx) => {
     await tx.cobroDatafono.update({ where: { id: cobroId }, data: { terminalId: terminal.id, userId } });
