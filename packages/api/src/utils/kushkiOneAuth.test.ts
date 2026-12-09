@@ -97,6 +97,10 @@ describe('Autenticación y cifrado de Kushki One', () => {
     const a = prepararSolicitud(SERIAL, PAYLOAD, BUSINESS_CODE, TS * 1000);
     const b = prepararSolicitud('P3F6P624J0354', PAYLOAD, BUSINESS_CODE, TS * 1000);
     expect(a.headers.Authorization).not.toBe(b.headers.Authorization);
-    expect(() => descifrar(b.body.data, REF.aesKey)).toThrow();
+    // Con la llave de otro serial no se lee el mensaje. Casi siempre falla el relleno (lanza error), pero como el IV es
+    // aleatorio, 1 de cada ~256 veces el relleno sale válido por azar: entonces lo que se obtiene es basura, nunca el mensaje.
+    let leido: string | null = null;
+    try { leido = descifrar(b.body.data, REF.aesKey); } catch { leido = null; }
+    expect(leido).not.toBe(JSON.stringify(PAYLOAD));
   });
 });
