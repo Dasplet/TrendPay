@@ -6,6 +6,7 @@ import { businessCodeDeTitular } from './kushkiOne';
 import { procesarAvisoTerminal, terminalDelAviso, serialesDelAviso, claveDelAviso } from './ventasTerminal';
 import { buscarTransaccionesWeb, itemWebAAviso, terminalWeb } from './ventasWeb';
 import { identificarPendientesDeTodas } from './identificarDatafonos';
+import { emparejarMarcasDeTodas } from './marcasCaja';
 
 // ══════════════════════════════════════
 // SINCRONIZAR LAS VENTAS DEL DATÁFONO (sin webhook)
@@ -243,6 +244,8 @@ export function iniciarSincronizacionVentas(): void {
   const timer = setInterval(() => {
     sincronizarTodas()
       .catch((err: any) => logger.error('Falló la sincronización de ventas de datáfono', { err: err.message }))
+      .then(() => emparejarMarcasDeTodas()) // las ventas que el cajero anotó en su caja ("modo caja")
+      .catch((err: any) => logger.error('Falló el emparejamiento de marcas de caja', { err: err.message }))
       .then(() => identificarPendientesDeTodas())
       .catch((err: any) => logger.error('Falló la identificación de datáfonos de las ventas', { err: err.message }));
   }, 2 * 60_000);

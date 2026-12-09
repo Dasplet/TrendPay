@@ -374,6 +374,7 @@ export const userMenu: { section: string; items: { href: string; label: string; 
   { section: 'Operaciones', items: [
     { href: '/dashboard/cobrar-qr', label: 'Cobrar QR', icon: <QrCode size={15} />, permiso: 'recargar' },
     { href: '/dashboard/ventas', label: 'Mis ventas', icon: <BarChart3 size={15} />, permiso: 'recargar' },
+    { href: '/dashboard/caja', label: 'Modo caja', icon: <CreditCard size={15} />, permiso: 'recargar', soloConDatafonos: true },
     { href: '/dashboard/retirar-banco', label: 'Retirar a banco', icon: <Building2 size={15} />, permiso: 'retirar' },
   ]},
   { section: 'Cuenta', items: [
