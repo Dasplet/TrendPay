@@ -5,6 +5,7 @@ import { AMBIENTES_KUSHKI, KushkiError } from './kushki';
 import { businessCodeDeTitular } from './kushkiOne';
 import { procesarAvisoTerminal, terminalDelAviso, serialesDelAviso, claveDelAviso } from './ventasTerminal';
 import { buscarTransaccionesWeb, itemWebAAviso, terminalWeb } from './ventasWeb';
+import { identificarPendientesDeTodas } from './identificarDatafonos';
 
 // ══════════════════════════════════════
 // SINCRONIZAR LAS VENTAS DEL DATÁFONO (sin webhook)
@@ -238,7 +239,13 @@ export async function sincronizarTodas(): Promise<{ cuentas: number; fallidas: n
 
 export function iniciarSincronizacionVentas(): void {
   if (process.env.NODE_ENV === 'test') return;
-  const timer = setInterval(() => { sincronizarTodas().catch((err: any) => logger.error('Falló la sincronización de ventas de datáfono', { err: err.message })); }, 2 * 60_000);
+  // Después de cada vuelta se intenta saber en qué datáfono se hizo cada venta que quedó "sin identificar" (preguntándole a cada aparato)
+  const timer = setInterval(() => {
+    sincronizarTodas()
+      .catch((err: any) => logger.error('Falló la sincronización de ventas de datáfono', { err: err.message }))
+      .then(() => identificarPendientesDeTodas())
+      .catch((err: any) => logger.error('Falló la identificación de datáfonos de las ventas', { err: err.message }));
+  }, 2 * 60_000);
   timer.unref();
   logger.info('🔄 Sincronización de ventas de datáfono activa (cada 2 minutos)');
 }

@@ -92,6 +92,19 @@ export default function DatafonosAdminPage() {
     },
     onError: (err: any) => toast.error(err.response?.data?.mensaje || 'No se pudo sincronizar con Kushki', { duration: 10000 }),
   });
+  // Le pregunta a cada datáfono (por su serial) qué ventas hizo y pasa a su datáfono las que estaban "sin identificar". No mueve dinero.
+  const identificar = useMutation({
+    mutationFn: (e: { titularId: string; nombre: string }) => datafonosApi.admin.identificarDatafonos(e.titularId, 30).then((r) => ({ e, r: r.data.resumen })),
+    onSuccess: ({ e, r }) => {
+      refrescar();
+      if (r.pendientes === 0) { toast.success(`${e.nombre}: no hay ventas sin identificar en los últimos 30 días`, { duration: 8000 }); return; }
+      const detalle = (r.porDatafono as { alias: string; transacciones: number; identificadas: number; error?: string }[])
+        .map((d) => d.error ? `${d.alias}: no respondió (${d.error})` : `${d.alias}: ${d.identificadas} de ${d.transacciones} en Kushki`).join(' · ');
+      const texto = `${e.nombre}: ${r.identificadas} de ${r.pendientes} ventas pasaron a su datáfono${r.sinCoincidencia ? ` · ${r.sinCoincidencia} sin coincidencia` : ''}${detalle ? ` · ${detalle}` : ''}`;
+      if (r.identificadas > 0) toast.success(texto, { duration: 20000 }); else toast(texto, { duration: 20000 });
+    },
+    onError: (err: any) => toast.error(err.response?.data?.mensaje || 'No se pudo consultar a Kushki', { duration: 10000 }),
+  });
   // Importar un reporte de transacciones de la consola de Kushki (.csv): refleja lo que ya ocurrió (datáfono y/o página web)
   const [importarModal, setImportarModal] = useState(false);
   const [importCuenta, setImportCuenta] = useState('');
@@ -227,6 +240,7 @@ export default function DatafonosAdminPage() {
                 <div style={{ display: 'flex', gap: 6 }}>
                   {e.configurado && <Btn disabled={sincronizar.isPending} title="Vuelve a mirar las ventas de los últimos 7 días (las ya registradas no se duplican) y muestra qué campos trae Kushki" onClick={() => sincronizar.mutate({ titularId: e.titularId, nombre: e.nombre, desde: new Date(Date.now() - 7 * 86_400_000).toISOString() })}>Revisar últimos 7 días</Btn>}
                   {e.configurado && <Btn disabled={sincronizar.isPending} title="Trae ahora las ventas del datáfono desde Kushki (se hace solo cada 2 minutos)" onClick={() => sincronizar.mutate(e)}>{sincronizar.isPending && sincronizar.variables?.titularId === e.titularId ? 'Sincronizando…' : 'Sincronizar ahora'}</Btn>}
+                  {e.configurado && <Btn disabled={identificar.isPending} title="Le pregunta a cada datáfono, por su serial, qué ventas hizo en los últimos 30 días y pasa las que están sin identificar a su datáfono y a su tienda (no mueve dinero)" onClick={() => identificar.mutate({ titularId: e.titularId, nombre: e.nombre })}>{identificar.isPending && identificar.variables?.titularId === e.titularId ? 'Identificando…' : 'Identificar datáfonos'}</Btn>}
                   <Btn title="Comisión de datáfonos de esta empresa" onClick={() => { setComisionEmpresaTexto(e.comisionPropia != null ? String(e.comisionPropia) : ''); setComisionEmpresa({ titularId: e.titularId, nombre: e.nombre }); }}>Comisión</Btn>
                   <Btn title="Simula qué pasaría con la comisión de las ventas ya hechas con la tarifa vigente (no cambia nada)" onClick={() => abrirPrevia(e.titularId)}>Comisión de ventas anteriores</Btn>
                   <Btn onClick={() => { setFirma(''); setCodigo(''); setCodigoModal({ titularId: e.titularId }); }}>{e.firma ? 'Cambiar' : 'Asignar'}</Btn>

@@ -162,6 +162,7 @@ export const datafonosApi = {
     guardarConfig: (comisionPct: number) => api.put('/datafonos/admin/config', { comisionPct }),
     guardarCredenciales: (titularId: string, datos: { webhookSecret?: string; businessCode?: string; canal?: 'datafono' | 'web' }) => api.put(`/datafonos/admin/empresas/${titularId}/business-code`, datos),
     sincronizar: (titularId: string, desde?: string) => api.post(`/datafonos/admin/empresas/${titularId}/sincronizar`, desde ? { desde } : {}),
+    identificarDatafonos: (titularId: string, dias: number) => api.post(`/datafonos/admin/empresas/${titularId}/identificar-datafonos`, { dias }),
     importarVentas: (cuentaId: string, archivo: File) => {
       const datos = new FormData();
       datos.append('archivo', archivo);

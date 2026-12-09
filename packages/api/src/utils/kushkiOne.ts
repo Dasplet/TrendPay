@@ -151,3 +151,24 @@ export async function buscarTransaccion(serial: string, clientTransactionId: str
     montoAprobado: Number(venta.approved_transaction_amount ?? 0),
   };
 }
+
+// Las transacciones que Kushki tiene registradas para UN datáfono (por su serial) entre dos fechas, en milisegundos. Es la única
+// consulta que dice con certeza en qué aparato se hizo cada venta: la consulta de la empresa (pos-analytics) no trae el serial.
+// Devuelve los ítems tal como los manda Kushki (ticket_number, transaction_reference, transaction_type, transaction_status...).
+const TAMANO_PAGINA_TERMINAL = 100;
+const MAX_PAGINAS_TERMINAL = 20;
+
+export async function transaccionesDelTerminal(serial: string, desdeMs: number, hastaMs: number): Promise<any[]> {
+  const items: any[] = [];
+  for (let pagina = 1; pagina <= MAX_PAGINAS_TERMINAL; pagina++) {
+    const datos = await llamar(serial, 'sync/transaction_search_online', {
+      page: pagina,
+      size: TAMANO_PAGINA_TERMINAL,
+      filters: { start_date: desdeMs, end_date: hastaMs },
+    }, { timeoutMs: 40_000 });
+    const lote: any[] = Array.isArray(datos?.items) ? datos.items : [];
+    items.push(...lote);
+    if (lote.length < TAMANO_PAGINA_TERMINAL) break;
+  }
+  return items;
+}

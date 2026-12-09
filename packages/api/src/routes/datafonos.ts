@@ -17,6 +17,7 @@ import { firmaKushkiValida } from '../utils/kushkiWebhook';
 import { terminalDelAviso, webhookSecretDeTitular, procesarAvisoTerminal, claveDelAviso, resumenParaRegistro, serialesDelAviso } from '../utils/ventasTerminal';
 import { encrypt } from '../utils/security';
 import { sincronizarEmpresa } from '../utils/sincronizarVentas';
+import { identificarDatafonos } from '../utils/identificarDatafonos';
 import { importarVentasCsv } from '../utils/importarVentas';
 import { comisionFijaPesos, comisionDatafono } from '../utils/comision';
 import { planRecalculo, aplicarRecalculo } from '../utils/recalcularComision';
@@ -473,6 +474,23 @@ router.post('/admin/empresas/:titularId/sincronizar', authenticate, requireAdmin
     }
     logger.warn('Sincronización manual de ventas de datáfono fallida', { err: err.message, status: err.status, respuesta: err instanceof KushkiError ? err.respuesta : undefined });
     res.status(502).json({ ok: false, mensaje });
+  }
+});
+
+// POST /api/datafonos/admin/empresas/:titularId/identificar-datafonos  { dias?: 1..60 (7 por defecto) }
+// Le pregunta a cada datáfono registrado de la empresa (por su serial) qué ventas hizo y pasa a su datáfono y a su tienda las ventas
+// que estaban "sin identificar". No mueve dinero. Con el id de una tienda se revisa toda su empresa.
+router.post('/admin/empresas/:titularId/identificar-datafonos', authenticate, requireAdmin, async (req: Request, res: Response) => {
+  const cuenta = await prisma.user.findUnique({ where: { id: req.params.titularId }, select: { id: true, cuentaPadreId: true } });
+  if (!cuenta) return res.status(404).json({ ok: false, mensaje: 'Cuenta no encontrada' });
+  const dias = req.body?.dias === undefined ? 7 : Number(req.body.dias);
+  if (!Number.isInteger(dias) || dias < 1 || dias > 60) return res.status(400).json({ ok: false, mensaje: 'Los días deben ser un número entre 1 y 60' });
+  try {
+    const resumen = await identificarDatafonos(cuenta.cuentaPadreId ?? cuenta.id, Date.now() - dias * 86_400_000);
+    res.json({ ok: true, resumen });
+  } catch (err: any) {
+    logger.warn('Identificación de datáfonos fallida', { err: err.message });
+    res.status(502).json({ ok: false, mensaje: err instanceof KushkiError ? descripcionDeError(err) : 'No se pudo consultar a Kushki' });
   }
 });
 
