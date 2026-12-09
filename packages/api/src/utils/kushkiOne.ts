@@ -77,7 +77,7 @@ export interface InfoTerminal { modelo: string | null; version: string | null; s
 // Pregunta al terminal por sus datos (modelo, versión de la aplicación y serial) sin mover dinero. Sirve para comprobar que
 // Kushki alcanza al aparato, que el Business-Code es el correcto y que el serial existe.
 export async function infoTerminal(serial: string): Promise<InfoTerminal> {
-  const datos = await llamar(serial, 'sync/config/terminal_info', {}, { timeoutMs: 95_000 });
+  const datos = await llamar(serial, 'sync/config/terminal_info', {}, { timeoutMs: 40_000 });
   return { modelo: datos?.model ?? null, version: datos?.room ?? null, serial: datos?.serialNumber ?? null };
 }
 
