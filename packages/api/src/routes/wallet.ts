@@ -35,10 +35,34 @@ export function inicioDeAyerColombia(ahora: Date = new Date()): Date {
   return new Date(medianocheHoy - 24 * 60 * 60 * 1000 + DESFASE_COLOMBIA_HISTORIAL_MS);
 }
 
+// Periodos del historial, en hora de Colombia: [desde, hasta) como instantes UTC. "todo" no filtra por fecha.
+export const PERIODOS_HISTORIAL = ['hoy', 'ayer', '7d', '30d', 'mes', 'mes_anterior', 'todo'] as const;
+export type PeriodoHistorial = typeof PERIODOS_HISTORIAL[number];
+export function rangoHistorial(periodo: PeriodoHistorial, ahora: Date = new Date()): { gte?: Date; lt?: Date } {
+  const D = DESFASE_COLOMBIA_HISTORIAL_MS;
+  const DIA = 24 * 60 * 60 * 1000;
+  const local = new Date(ahora.getTime() - D);
+  const hoy = Date.UTC(local.getUTCFullYear(), local.getUTCMonth(), local.getUTCDate());
+  const inicioMes = Date.UTC(local.getUTCFullYear(), local.getUTCMonth(), 1);
+  const utc = (ms: number) => new Date(ms + D);
+  switch (periodo) {
+    case 'hoy': return { gte: utc(hoy) };
+    case 'ayer': return { gte: utc(hoy - DIA), lt: utc(hoy) };
+    case '7d': return { gte: utc(hoy - 6 * DIA) };
+    case '30d': return { gte: utc(hoy - 29 * DIA) };
+    case 'mes': return { gte: utc(inicioMes) };
+    case 'mes_anterior': return { gte: utc(Date.UTC(local.getUTCFullYear(), local.getUTCMonth() - 1, 1)), lt: utc(inicioMes) };
+    default: return {};
+  }
+}
+
+
 function mapTransaction(t: any) {
   const montoNeto  = Number.parseFloat(t.montoNeto.toString());
   const montoBruto = Number.parseFloat(t.montoBruto.toString());
-  return { id: t.id, codigo: t.codigo, categoria: t.categoria, tipo: t.categoria, descripcion: t.descripcion, montoNeto, monto_neto: montoNeto, montoBruto, monto_bruto: montoBruto, status: t.status, estado: t.status, createdAt: t.createdAt, created_at: t.createdAt };
+  // Un cobro con QR Bre-B se guarda como "consigna", pero para quien lo ve es un cobro con QR (pestaña "Cobro QR")
+  const tipo = t.categoria === 'consigna' && String(t.descripcion ?? '').startsWith('Cobro Bre-B') ? 'cobro_qr_breb' : t.categoria;
+  return { id: t.id, codigo: t.codigo, categoria: t.categoria, tipo, sedeId: t.sedeId ?? null, descripcion: t.descripcion, montoNeto, monto_neto: montoNeto, montoBruto, monto_bruto: montoBruto, status: t.status, estado: t.status, createdAt: t.createdAt, created_at: t.createdAt };
 }
 
 // ══ GET /api/wallet/comision ══
@@ -63,8 +87,12 @@ router.get('/balance', authenticate, conCuenta('verSaldo'), async (req: Request,
 // Movimientos de la billetera (compartida, en el caso de subcuentas empresariales).
 router.get('/history', authenticate, conCuenta(), async (req: Request, res: Response) => {
   try {
-    const limit = Math.min(Number(req.query.limit) || 20, 100);
+    // ?periodo=hoy|ayer|7d|30d|mes|mes_anterior|todo filtra por fecha (hora de Colombia). Con un periodo se traen hasta 2000
+    // movimientos, para que una empresa con muchas ventas al día las vea todas; sin periodo, como antes (hasta 100).
+    const periodo = (PERIODOS_HISTORIAL as readonly string[]).includes(String(req.query.periodo)) ? (req.query.periodo as PeriodoHistorial) : null;
+    const limit = Math.min(Number(req.query.limit) || 20, periodo ? 2000 : 100);
     const offset = Number(req.query.offset) || 0;
+    const rango = periodo ? rangoHistorial(periodo) : {};
 
     const wallet = await prisma.wallet.findUnique({ where: { userId: req.cuenta!.titularId } });
     if (!wallet) return res.json({ ok: true, transacciones: [] });
@@ -76,8 +104,9 @@ router.get('/history', authenticate, conCuenta(), async (req: Request, res: Resp
       : {};
     // Las sedes (subcuentas) ven únicamente los movimientos de hoy y de ayer; la cuenta principal ve todo
     const soloRecientes = req.cuenta!.esSubcuenta ? { createdAt: { gte: inicioDeAyerColombia() } } : {};
+    const delPeriodo = rango.gte || rango.lt ? { createdAt: rango } : {};
     const transactions = await prisma.transaction.findMany({
-      where: { walletId: wallet.id, ...soloMiTienda, ...soloRecientes },
+      where: { walletId: wallet.id, ...soloMiTienda, AND: [soloRecientes, delPeriodo] },
       orderBy: { createdAt: 'desc' },
       take: limit,
       skip: offset,

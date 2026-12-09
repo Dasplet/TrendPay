@@ -20,7 +20,7 @@ import { sincronizarEmpresa } from '../utils/sincronizarVentas';
 import { identificarDatafonos, PREFIJO_SIN_IDENTIFICAR } from '../utils/identificarDatafonos';
 import { emparejarMarcas } from '../utils/marcasCaja';
 import { importarVentasCsv } from '../utils/importarVentas';
-import { comisionFijaPesos, comisionDatafono } from '../utils/comision';
+import { comisionFijaPesos, comisionDatafono, comisionDescontada } from '../utils/comision';
 import { planRecalculo, aplicarRecalculo } from '../utils/recalcularComision';
 import multer from 'multer';
 import { terminaEn } from '../utils/comerciosKushki';
@@ -192,7 +192,20 @@ router.get('/cobros', authenticate, conCuenta('recargar'), async (req: Request, 
     orderBy: { createdAt: 'desc' },
     take: 30,
   });
-  res.json({ ok: true, cobros: cobros.map(mapCobro) });
+  // Junto con los QR Bre-B pagados, en el mismo formato, para que "Mis ventas" muestre todo lo que entró
+  const qrs = (await cobrosQr(await visibilidadQr(req), undefined, 30)).map((q) => {
+    const monto = Number(q.monto);
+    return {
+      id: q.id, estado: 'aprobado', estadoTerminal: null, detalle: null, monto,
+      terminal: tiendaDelQr(q.user) ? `QR Bre-B · ${q.user.nombre}` : 'QR Bre-B',
+      ticketNumber: q.ticketNumber, neto: monto - comisionDescontada(monto, Number(q.comisionPct), Number(q.comisionFija)),
+      tipo: 'cobro', origen: 'qr', canal: 'qr' as const, creado: q.createdAt,
+    };
+  });
+  const todos = [...cobros.map(mapCobro), ...qrs]
+    .sort((a, b) => new Date(b.creado).getTime() - new Date(a.creado).getTime())
+    .slice(0, 30);
+  res.json({ ok: true, cobros: todos });
 });
 
 // ══ POST /api/datafonos/cobros/:id/reembolsar ══
@@ -270,12 +283,37 @@ export function inicioDePeriodo(periodo: Periodo, ahora = Date.now()): Date {
 interface FilaResumen { cobros: number; bruto: number; comision: number; neto: number }
 const vacia = (): FilaResumen => ({ cobros: 0, bruto: 0, comision: 0, neto: 0 });
 // monto ya viene con signo (negativo en un reembolso); el contador solo cuenta cobros, no reembolsos
-function sumar(fila: FilaResumen, monto: number, pct: number, signo = 1, fija = 0) {
-  const comision = signo < 0 ? 0 : comisionDatafono(monto, pct, fija); // un reembolso no lleva comisión
+function sumar(fila: FilaResumen, monto: number, pct: number, signo = 1, fija = 0, comisionDada?: number) {
+  const comision = signo < 0 ? 0 : (comisionDada ?? comisionDatafono(monto, pct, fija)); // un reembolso no lleva comisión
   fila.cobros += signo > 0 ? 1 : 0; fila.bruto += monto; fila.comision += comision; fila.neto += monto - comision;
 }
 
-async function resumenDeCobros(where: object, desde: Date) {
+type CanalVenta = 'datafono' | 'web' | 'qr';
+
+// ══ Cobros con QR Bre-B ══
+// Los QR que genera una tienda (o la cuenta principal) en "Cobrar" y que el cliente pagó. Cuentan como ventas de esa tienda.
+// Lo ve la cuenta principal (los de todas sus tiendas) y la tienda que generó el QR.
+async function visibilidadQr(req: Request) {
+  const cuenta = req.cuenta!;
+  return cuenta.esSubcuenta ? { userId: req.user!.id } : { userId: { in: await miembrosDe(cuenta.titularId) } };
+}
+
+async function cobrosQr(where: object, desde?: Date, take?: number) {
+  return prisma.kushkiPayment.findMany({
+    where: { metodo: 'breb', estado: 'completado', ...(desde ? { createdAt: { gte: desde } } : {}), ...where },
+    select: {
+      id: true, monto: true, comisionPct: true, comisionFija: true, ticketNumber: true, createdAt: true,
+      user: { select: { id: true, nombre: true, cuentaPadreId: true, cuentaPadre: { select: { nombre: true } } } },
+    },
+    orderBy: { createdAt: 'desc' },
+    ...(take ? { take } : {}),
+  });
+}
+
+// La tienda que generó el QR (null si lo generó la cuenta principal)
+const tiendaDelQr = (u: { id: string; cuentaPadreId: string | null }) => (u.cuentaPadreId ? u.id : null);
+
+async function resumenDeCobros(where: object, desde: Date, qrWhere?: object) {
   // Ventas aprobadas y reembolsos (restan el monto completo devuelto). Los cobros mandados desde TrendPay que se anularon dejan de contar.
   const cobros = await prisma.cobroDatafono.findMany({
     where: {
@@ -293,8 +331,8 @@ async function resumenDeCobros(where: object, desde: Date) {
     select: { tipo: true, monto: true, comisionPct: true, comisionFija: true, terminal: { select: { id: true, alias: true, modelo: true, sedeId: true, sede: { select: { nombre: true } }, titular: { select: { id: true, nombre: true } } } } },
   });
   const total = vacia();
-  const porCanal = { datafono: vacia(), web: vacia() };
-  const tiendas = new Map<string, FilaResumen & { empresa: string; sedeId: string | null; nombre: string; terminales: Map<string, FilaResumen & { id: string; alias: string; canal: 'datafono' | 'web' }> }>();
+  const porCanal = { datafono: vacia(), web: vacia(), qr: vacia() };
+  const tiendas = new Map<string, FilaResumen & { empresa: string; sedeId: string | null; nombre: string; terminales: Map<string, FilaResumen & { id: string; alias: string; canal: CanalVenta }> }>();
   for (const c of cobros) {
     const signo = c.tipo === 'reembolso' ? -1 : 1;
     const monto = Number(c.monto) * signo;
@@ -307,6 +345,21 @@ async function resumenDeCobros(where: object, desde: Date) {
     let term = tienda.terminales.get(t.id);
     if (!term) { term = { ...vacia(), id: t.id, alias: t.alias, canal: t.modelo === 'WEB' ? 'web' : 'datafono' }; tienda.terminales.set(t.id, term); }
     sumar(total, monto, pct, signo, fija); sumar(tienda, monto, pct, signo, fija); sumar(term, monto, pct, signo, fija); sumar(porCanal[term.canal], monto, pct, signo, fija);
+  }
+  // Los QR Bre-B pagados: un punto de venta "QR Bre-B" en la tienda que los generó. Su comisión se descuenta de lo cobrado, igual
+  // que se acreditó en la billetera.
+  for (const q of qrWhere ? await cobrosQr(qrWhere, desde) : []) {
+    const sedeId = tiendaDelQr(q.user);
+    const titularId = q.user.cuentaPadreId ?? q.user.id;
+    const clave = `${titularId}:${sedeId ?? ''}`;
+    let tienda = tiendas.get(clave);
+    if (!tienda) { tienda = { ...vacia(), empresa: q.user.cuentaPadre?.nombre ?? q.user.nombre, sedeId, nombre: sedeId ? q.user.nombre : 'Sin tienda asignada', terminales: new Map() }; tiendas.set(clave, tienda); }
+    const idQr = `qr-${clave}`;
+    let term = tienda.terminales.get(idQr);
+    if (!term) { term = { ...vacia(), id: idQr, alias: 'QR Bre-B', canal: 'qr' }; tienda.terminales.set(idQr, term); }
+    const monto = Number(q.monto);
+    const comision = comisionDescontada(monto, Number(q.comisionPct), Number(q.comisionFija));
+    for (const fila of [total, tienda, term, porCanal.qr]) sumar(fila, monto, 0, 1, 0, comision);
   }
   return {
     total,
@@ -325,7 +378,7 @@ router.get('/resumen', authenticate, conCuenta('recargar'), async (req: Request,
   // La cuenta principal ve las ventas de todas sus tiendas; una tienda (que no ve el saldo) solo las suyas
   const periodo = periodoDe(req);
   const desde = inicioDePeriodo(periodo);
-  const r = await resumenDeCobros(visibilidadCobros(req), desde);
+  const r = await resumenDeCobros(visibilidadCobros(req), desde, await visibilidadQr(req));
   res.json({ ok: true, periodo, desde, ...r });
 });
 

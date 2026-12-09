@@ -181,6 +181,7 @@ router.post('/consignar/tarjeta', authenticate, walletLimiter, conCuenta('recarg
         data: {
           walletId: wallet.id,
           userId: req.user!.id,
+          sedeId: req.cuenta!.esSubcuenta ? req.user!.id : null, // la tienda que consignó
           codigo: genCodigo('DEP'),
           categoria: 'consigna',
           descripcion: 'Consignación con tarjeta vía Kushki',

@@ -67,6 +67,8 @@ export async function resolverPagoPse(pago: KushkiPayment): Promise<ResultadoPag
       data: {
         walletId: wallet.id,
         userId: pago.userId,
+        // La tienda que generó el QR (o inició el pago): así el movimiento queda en esa tienda, como las ventas con datáfono
+        sedeId: pagador?.cuentaPadreId ? pago.userId : null,
         codigo: genCodigo('DEP'),
         categoria: 'consigna',
         descripcion: pago.metodo === 'breb' ? (cancelado ? 'Cobro Bre-B por QR vía Kushki (pagado después de cancelar el QR)' : 'Cobro Bre-B por QR vía Kushki') : 'Consignación PSE vía Kushki',

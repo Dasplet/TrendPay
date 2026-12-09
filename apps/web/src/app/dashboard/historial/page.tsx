@@ -21,14 +21,27 @@ const FILTROS = [
   { etiqueta: 'Envío', clave: 'envi' },
 ] as const;
 
+// Periodos (hora de Colombia). Una tienda solo ve hoy y ayer.
+const PERIODOS = [
+  { clave: 'hoy', etiqueta: 'Hoy' },
+  { clave: 'ayer', etiqueta: 'Ayer' },
+  { clave: '7d', etiqueta: '7 días' },
+  { clave: '30d', etiqueta: '30 días' },
+  { clave: 'mes', etiqueta: 'Este mes' },
+  { clave: 'mes_anterior', etiqueta: 'Mes anterior' },
+  { clave: 'todo', etiqueta: 'Todo' },
+] as const;
+
 export default function HistorialPage() {
   const [filtro, setFiltro] = useState<string>('Todas');
   const [busqueda, setBusqueda] = useState('');
+  const [periodo, setPeriodo] = useState<string>('hoy');
   const esSede = useAuthStore((s) => !!s.user?.cuentaPadre);
+  const periodos = esSede ? PERIODOS.filter((p) => p.clave === 'hoy' || p.clave === 'ayer') : PERIODOS;
 
   const { data, isLoading } = useQuery({
-    queryKey: ['wallet-history-full'],
-    queryFn: () => walletApi.history({ limit: 100 }),
+    queryKey: ['wallet-history-full', periodo],
+    queryFn: () => walletApi.history({ periodo, limit: 2000 }),
     select: (res) => res.data,
     retry: false,
   });
@@ -58,7 +71,7 @@ export default function HistorialPage() {
   return (
     <div className="tp-user-page">
       <div className="tp-kpis">
-        <div className="tp-kpi"><span>Recibido</span><strong className="tp-success">{fmtCOP(recibido)}</strong><small>En los movimientos que se ven abajo</small></div>
+        <div className="tp-kpi"><span>Recibido</span><strong className="tp-success">{fmtCOP(recibido)}</strong><small>En el periodo y filtro elegidos</small></div>
         <div className="tp-kpi"><span>Retirado a bancos</span><strong className="tp-danger">{fmtCOP(retirado)}</strong><small>Solo retiros</small></div>
       </div>
 
@@ -84,6 +97,13 @@ export default function HistorialPage() {
             Aquí ves los movimientos de hoy y de ayer.
           </p>
         )}
+
+        {/* Periodo */}
+        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, padding: '12px 16px 0' }}>
+          {periodos.map((p) => (
+            <Btn key={p.clave} variant={periodo === p.clave ? 'primary' : 'ghost'} onClick={() => setPeriodo(p.clave)}>{p.etiqueta}</Btn>
+          ))}
+        </div>
 
         {/* Pestañas de filtro */}
         <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, padding: '12px 16px', borderBottom: '1px solid rgba(133,46,199,.12)' }}>

@@ -8,18 +8,25 @@ import { Panel, Table, Td, Tr, Btn, fmtDate } from '@/components/admin/ui';
 import { PanelTitle } from '@/components/admin/dash';
 
 interface Fila { cobros: number; bruto: number; comision: number; neto: number }
-interface Terminal extends Fila { id: string; alias: string; canal?: 'datafono' | 'web' }
+interface Terminal extends Fila { id: string; alias: string; canal?: CanalVenta }
 interface Tienda extends Fila { empresa: string; sedeId: string | null; nombre: string; terminales: Terminal[] }
-interface Resumen { total: Fila; porCanal?: { datafono: Fila; web: Fila }; tiendas: Tienda[] }
+interface Resumen { total: Fila; porCanal?: { datafono: Fila; web: Fila; qr?: Fila }; tiendas: Tienda[] }
 interface Movimiento {
   id: string; estado: string; monto: number; neto?: number; terminal: string; tipo: 'cobro' | 'reembolso'; creado: string;
-  ticketNumber: string | null; canal?: 'datafono' | 'web';
+  ticketNumber: string | null; canal?: CanalVenta;
 }
 
-// Etiqueta de origen: página web (morado) o datáfono (azul)
-function Canal({ web }: Readonly<{ web: boolean }>) {
-  const color = web ? '#c088f0' : '#4a90d9';
-  return <span style={{ background: `${color}26`, color, padding: '3px 10px', borderRadius: 20, fontSize: 11, fontWeight: 600, whiteSpace: 'nowrap' }}>{web ? 'Página web' : 'Datáfono'}</span>;
+type CanalVenta = 'datafono' | 'web' | 'qr';
+
+// Etiqueta de origen: página web (morado), QR Bre-B (verde) o datáfono (azul)
+const CANALES: Record<CanalVenta, { color: string; texto: string }> = {
+  datafono: { color: '#4a90d9', texto: 'Datáfono' },
+  web: { color: '#c088f0', texto: 'Página web' },
+  qr: { color: '#2bb673', texto: 'QR Bre-B' },
+};
+function Canal({ canal }: Readonly<{ canal?: CanalVenta }>) {
+  const { color, texto } = CANALES[canal ?? 'datafono'];
+  return <span style={{ background: `${color}26`, color, padding: '3px 10px', borderRadius: 20, fontSize: 11, fontWeight: 600, whiteSpace: 'nowrap' }}>{texto}</span>;
 }
 
 const PERIODOS = [
@@ -28,7 +35,7 @@ const PERIODOS = [
   { clave: 'mes', etiqueta: 'Este mes' },
 ] as const;
 
-// Todo lo que entra por ventas: los cobros que se digitan en el datáfono y los pagos en línea de la página web. TrendPay no cobra
+// Todo lo que entra por ventas: los cobros que se digitan en el datáfono, los pagos en línea de la página web y los QR Bre-B. TrendPay no cobra
 // ni reembolsa desde aquí: cada venta y cada devolución llega desde Kushki y se refleja en el saldo y en los movimientos, en vivo.
 // La cuenta principal ve todas sus tiendas; una tienda solo ve las suyas.
 export default function MisVentasPage() {
@@ -76,6 +83,11 @@ export default function MisVentasPage() {
           <strong>{fmtCOP(resumen?.porCanal?.web.bruto ?? 0)}</strong>
           <small>{plural(resumen?.porCanal?.web.cobros ?? 0, 'pago', 'pagos')}</small>
         </div>
+        <div className="tp-kpi">
+          <span>QR Bre-B</span>
+          <strong>{fmtCOP(resumen?.porCanal?.qr?.bruto ?? 0)}</strong>
+          <small>{plural(resumen?.porCanal?.qr?.cobros ?? 0, 'pago', 'pagos')}</small>
+        </div>
         {hayComision && (
           <div className="tp-kpi">
             <span>Neto que recibes</span>
@@ -86,7 +98,7 @@ export default function MisVentasPage() {
       </div>
 
       <Panel>
-        <PanelTitle title="Por tienda y punto de venta" sub="Cada datáfono y la página web, con lo que vendió en el periodo" />
+        <PanelTitle title="Por tienda y punto de venta" sub="Cada datáfono, la página web y los QR, con lo que vendió en el periodo" />
         <div style={{ paddingTop: 8 }}>
           {!resumen || resumen.tiendas.length === 0 ? (
             <EmptyState title="Todavía no hay cobros aprobados en este periodo" />
@@ -106,7 +118,7 @@ export default function MisVentasPage() {
                 ...t.terminales.map((d) => (
                   <Tr key={`d-${d.id}`}>
                     <Td style={{ paddingLeft: 32, color: 'rgba(var(--adm-fg-rgb),.65)' }}>{d.alias}</Td>
-                    <Td><Canal web={d.canal === 'web'} /></Td>
+                    <Td><Canal canal={d.canal} /></Td>
                     <Td>{d.cobros}</Td>
                     <Td>{fmtCOP(d.bruto)}</Td>
                     <Td>{d.comision > 0 ? fmtCOP(d.comision) : '—'}</Td>
@@ -131,7 +143,7 @@ export default function MisVentasPage() {
                         <strong>{fmtCOP(d.bruto)}</strong>
                       </div>
                       <div className="tp-vta-punto-bottom">
-                        <Canal web={d.canal === 'web'} />
+                        <Canal canal={d.canal} />
                         <small>{plural(d.cobros, 'cobro', 'cobros')}{d.comision > 0 ? ` · neto ${fmtCOP(d.neto)}` : ''}</small>
                       </div>
                     </div>
@@ -162,7 +174,7 @@ export default function MisVentasPage() {
                   <Tr key={m.id}>
                     <Td style={{ fontSize: 11, color: 'rgba(var(--adm-fg-rgb),.45)', whiteSpace: 'nowrap' }}>{fmtDate(m.creado)}</Td>
                     <Td>{m.terminal}</Td>
-                    <Td><Canal web={m.canal === 'web'} /></Td>
+                    <Td><Canal canal={m.canal} /></Td>
                     <Td>{reembolso ? 'Reembolso' : anulada ? 'Venta reembolsada' : 'Venta'}</Td>
                     <Td style={{ fontFamily: 'monospace', fontSize: 11, color: 'rgba(var(--adm-fg-rgb),.4)' }}>{m.ticketNumber ?? '—'}</Td>
                     <Td style={{ fontWeight: 700, whiteSpace: 'nowrap', color: reembolso || anulada ? 'var(--tp-danger)' : 'var(--tp-success)', textDecoration: anulada ? 'line-through' : 'none' }}>
@@ -187,7 +199,7 @@ export default function MisVentasPage() {
                     </div>
                     <div className="tp-hist-card-bottom">
                       <span>{fmtDate(m.creado)}</span>
-                      <Canal web={m.canal === 'web'} />
+                      <Canal canal={m.canal} />
                     </div>
                     <div className="tp-hist-card-bottom">
                       <span>{reembolso ? 'Reembolso' : anulada ? 'Venta reembolsada' : 'Venta'}</span>
