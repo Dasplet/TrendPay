@@ -31,7 +31,6 @@ const nota = { fontSize: 13, opacity: 0.75 } as const;
 export default function CajaPage() {
   const queryClient = useQueryClient();
   const user = useAuthStore((s) => s.user);
-  const esPrincipal = !!user && !user.cuentaPadre;
   const [caja, setCaja] = useState<Caja | null>(null);
   const [cargada, setCargada] = useState(false);
   const [eligiendo, setEligiendo] = useState<Terminal | null>(null);
@@ -152,13 +151,9 @@ export default function CajaPage() {
               Si una venta sigue «Esperando a Kushki» después de 15 minutos, revisa que el valor sea exactamente el del cobro.
             </p>
 
-            {esPrincipal ? (
-              <ThemeButton tone="secondary" onClick={() => { if (window.confirm(`¿Cambiar la caja de este aparato? Ahora es ${caja.alias}.`)) guardarCaja(null); }}>
-                Cambiar qué caja es este aparato
-              </ThemeButton>
-            ) : (
-              <p style={nota}>Para cambiar qué caja es este aparato, entra en él con la cuenta principal de la empresa.</p>
-            )}
+            <ThemeButton tone="secondary" onClick={() => { if (window.confirm(`¿Seguro que quieres cambiar la caja de este aparato? Ahora es ${caja.alias}. Las ventas que se anoten después quedarán en la caja que elijas.`)) guardarCaja(null); }}>
+              Cambiar qué caja es este aparato
+            </ThemeButton>
           </>
         )}
       </div>

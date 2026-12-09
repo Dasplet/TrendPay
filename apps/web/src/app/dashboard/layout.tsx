@@ -105,7 +105,7 @@ export default function DashboardLayout({ children }: Readonly<{ children: React
   const estado = ETIQUETA_ESTADO[enVivo];
   const cuenta = user.cuentaPadre ? `Tienda de ${user.cuentaPadre.nombre}` : 'Cuenta principal';
 
-  const opciones = userMenu.flatMap((g) => g.items).filter((item) => (!item.permiso || puede(user, item.permiso)) && (!item.soloConDatafonos || tieneDatafonos) && (!item.soloPrincipal || !user.cuentaPadre));
+  const opciones = userMenu.flatMap((g) => g.items).filter((item) => (!item.permiso || puede(user, item.permiso)) && (!item.soloConDatafonos || tieneDatafonos) && (!item.soloPrincipal || !user.cuentaPadre) && (!item.soloTienda || !!user.cuentaPadre));
   const enBarra = opciones.filter((item) => ACCESOS_BARRA.includes(item.href));
   const enMas = opciones.filter((item) => !ACCESOS_BARRA.includes(item.href));
   const estaActiva = (href: string) => pathname === href || (href !== '/dashboard' && pathname.startsWith(href));
@@ -122,7 +122,7 @@ export default function DashboardLayout({ children }: Readonly<{ children: React
           {userMenu.map((group) => (
             <div key={group.section} className="tp-nav-group">
               <p>{group.section}</p>
-              {group.items.filter((item) => (!item.permiso || puede(user, item.permiso)) && (!item.soloConDatafonos || tieneDatafonos) && (!item.soloPrincipal || !user.cuentaPadre)).map((item) => {
+              {group.items.filter((item) => (!item.permiso || puede(user, item.permiso)) && (!item.soloConDatafonos || tieneDatafonos) && (!item.soloPrincipal || !user.cuentaPadre) && (!item.soloTienda || !!user.cuentaPadre)).map((item) => {
                 const active = pathname === item.href || (item.href !== '/dashboard' && pathname.startsWith(item.href));
                 return (
                   <Link key={item.href} href={item.href} className={`tp-nav-link ${active ? 'active' : ''}`}>

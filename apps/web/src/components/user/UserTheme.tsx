@@ -366,7 +366,8 @@ export function EmptyState({ title = 'Sin movimientos', icon = <History size={40
 }
 
 // soloConDatafonos: el enlace aparece únicamente si la cuenta tiene datáfonos asignados
-export const userMenu: { section: string; items: { href: string; label: string; icon: React.ReactNode; permiso?: Permiso; soloConDatafonos?: boolean; soloPrincipal?: boolean }[] }[] = [
+// soloTienda: solo en las cuentas hijas (sucursales), no en la cuenta principal
+export const userMenu: { section: string; items: { href: string; label: string; icon: React.ReactNode; permiso?: Permiso; soloConDatafonos?: boolean; soloPrincipal?: boolean; soloTienda?: boolean }[] }[] = [
   { section: 'Principal', items: [
     { href: '/dashboard', label: 'Inicio', icon: <Home size={15} /> },
     { href: '/dashboard/historial', label: 'Historial', icon: <History size={15} /> },
@@ -374,7 +375,7 @@ export const userMenu: { section: string; items: { href: string; label: string; 
   { section: 'Operaciones', items: [
     { href: '/dashboard/cobrar-qr', label: 'Cobrar QR', icon: <QrCode size={15} />, permiso: 'recargar' },
     { href: '/dashboard/ventas', label: 'Mis ventas', icon: <BarChart3 size={15} />, permiso: 'recargar' },
-    { href: '/dashboard/caja', label: 'Modo caja', icon: <CreditCard size={15} />, permiso: 'recargar', soloConDatafonos: true },
+    { href: '/dashboard/caja', label: 'Modo caja', icon: <CreditCard size={15} />, permiso: 'recargar', soloConDatafonos: true, soloTienda: true },
     { href: '/dashboard/retirar-banco', label: 'Retirar a banco', icon: <Building2 size={15} />, permiso: 'retirar' },
   ]},
   { section: 'Cuenta', items: [
