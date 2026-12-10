@@ -43,9 +43,22 @@ export function PanelHeader({ title, icon, actions }: Readonly<{ title: string; 
 
 // ── Table ──
 export function Table({ headers, children, empty }: Readonly<{ headers: string[]; children: React.ReactNode; empty?: string }>) {
+  // Cada celda guarda el nombre de su columna: en el celular la tabla se muestra como tarjetas "Columna: valor"
+  const tablaRef = useRef<HTMLTableElement>(null);
+  useEffect(() => {
+    tablaRef.current?.querySelectorAll('tbody tr').forEach((fila) => {
+      let col = 0;
+      Array.from(fila.children).forEach((celda) => {
+        const td = celda as HTMLTableCellElement;
+        if (td.colSpan > 1) td.setAttribute('data-ancha', '');
+        else td.setAttribute('data-label', headers[col] ?? '');
+        col += td.colSpan || 1;
+      });
+    });
+  });
   return (
-    <div style={{ overflowX:'auto' }}>
-      <table style={{ width:'100%', borderCollapse:'collapse', fontSize:13 }}>
+    <div className="adm-table-wrap" style={{ overflowX:'auto' }}>
+      <table ref={tablaRef} className="adm-table" style={{ width:'100%', borderCollapse:'collapse', fontSize:13 }}>
         <thead>
           <tr>
             {headers.map(h => (

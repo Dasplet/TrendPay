@@ -31,8 +31,8 @@
   --adm-card-rgb:  26,26,32;
   --adm-text:      #ffffff;
   --adm-fg-rgb:    255,255,255;
-  --adm-muted:     #a19cab;
-  --adm-muted-rgb: 161,156,171;
+  --adm-muted:     #ddd9e4; /* texto secundario casi blanco: el gris se leía apagado */
+  --adm-muted-rgb: 221,217,228;
 
   --logo-color:    #ffffff;
 
@@ -723,6 +723,16 @@ a.tp-profile-option:hover { background: rgba(133,46,199,.05); }
   .adm-content .tp-ph { flex-wrap: wrap; gap: 10px; padding: 14px !important; }
   .adm-content .tp-ph-actions { width: 100%; flex-wrap: wrap; }
   .adm-content .tp-ph-actions input { flex: 1 1 auto; width: auto !important; min-width: 0; }
-  .adm-content table th, .adm-content table td { white-space: nowrap; }
+  /* Tablas como tarjetas: cada fila es un bloque y cada dato va con el nombre de su columna */
+  .adm-content .adm-table-wrap { overflow-x: visible !important; }
+  .adm-content table.adm-table, .adm-content table.adm-table tbody { display: block; width: 100%; }
+  .adm-content table.adm-table thead { display: none; }
+  .adm-content table.adm-table tr { display: block; padding: 10px 14px; border-bottom: 1px solid rgba(133,46,199,.18) !important; }
+  .adm-content table.adm-table td { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 5px 0 !important; text-align: right; overflow-wrap: anywhere; font-size: 14px; }
+  .adm-content table.adm-table td::before { content: attr(data-label); flex: 0 0 auto; max-width: 45%; text-align: left; color: var(--adm-muted); font-size: 12px; font-weight: 700; }
+  .adm-content table.adm-table td[data-label=""]::before { content: none; }
+  .adm-content table.adm-table td[data-label=""] { justify-content: flex-end; }
+  .adm-content table.adm-table td[data-ancha] { display: block; text-align: center; }
+  .adm-content table.adm-table td > * { min-width: 0; }
   .adm-dialog { padding: 22px 16px !important; max-height: 88dvh !important; }
 }
