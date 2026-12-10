@@ -2,7 +2,7 @@
 // cargas más rápidas en visitas repetidas. El resto — páginas, y en
 // especial cualquier llamada al API — va siempre a la red. Los datos
 // financieros nunca deben servirse desde una copia offline.
-const CACHE_NAME = 'trendpay-static-v1';
+const CACHE_NAME = 'trendpay-static-v2'; // v2: íconos con el logo nuevo
 const STATIC_PATTERNS = [
   /^\/_next\/static\//,
   /^\/tp_icon(_512)?\.png$/,
