@@ -75,7 +75,7 @@ export function maskPhone(phone?: string | null) {
 export function BrandLogo({ compact = false }: Readonly<{ compact?: boolean }>) {
   return (
     <div className="tp-logo">
-      <Logo height={compact ? 20 : 24} />
+      <Logo height={compact ? 26 : 32} />
     </div>
   );
 }

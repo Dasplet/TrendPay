@@ -84,7 +84,7 @@ export default function LoginPage() {
 
         {/* Logo */}
         <div className="text-center mb-8">
-          <div style={{ display: 'flex', justifyContent: 'center', marginBottom: 14 }}><Logo height={40} /></div>
+          <div style={{ display: 'flex', justifyContent: 'center', marginBottom: 14 }}><Logo height={52} /></div>
           <div className="text-sm text-[var(--tp-muted)]">Billetera virtual segura</div>
         </div>
 

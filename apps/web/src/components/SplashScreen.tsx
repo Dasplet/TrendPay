@@ -20,7 +20,7 @@ export function SplashScreen({ onDone }: Readonly<{ onDone: () => void }>) {
   return (
     <div style={{ position:'fixed', inset:0, zIndex:9999, background:'linear-gradient(160deg,#0a0a0d 0%,#1a1620 55%,#131316 100%)', display:'flex', flexDirection:'column', alignItems:'center', justifyContent:'center' }}>
       <div style={{ marginBottom:48, textAlign:'center' }}>
-        <div style={{ display:'flex', justifyContent:'center' }}><Logo height={44} color="#ffffff" /></div>
+        <div style={{ display:'flex', justifyContent:'center' }}><Logo height={56} color="#ffffff" /></div>
         <div style={{ fontSize:13, color:'rgba(255,255,255,.4)', marginTop:14, letterSpacing:'2px', textTransform:'uppercase' }}>Billetera Virtual</div>
       </div>
       <div style={{ width:240, marginBottom:16 }}>
