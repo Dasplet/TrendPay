@@ -129,7 +129,7 @@ export const banksApi = {
 
 export const withdrawalsApi = {
   create:  (data: any) => api.post('/withdrawals', data),
-  history: () => api.get('/withdrawals/me'),
+  history: (periodo?: string) => api.get('/withdrawals/me', { params: periodo ? { periodo } : {} }),
   modo:    () => api.get('/withdrawals/modo'),
 };
 

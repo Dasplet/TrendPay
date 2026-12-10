@@ -11,6 +11,7 @@ import { conCuenta, miembrosDe, saldoVisible } from '../utils/cuentas';
 import { getPayoutDetalle, KushkiError } from '../utils/kushki';
 import { enviarRetiroPorKushki } from '../utils/enviarRetiro';
 import { pinValido } from './auth';
+import { rangoHistorial, PERIODOS_HISTORIAL, type PeriodoHistorial } from './wallet';
 import { destinoDeDispersion, credencialesDePago, esDirecto } from '../utils/comerciosKushki';
 import { completarRetiro, revertirRetiro, EstadoRetiro } from '../utils/retiros';
 
@@ -176,10 +177,14 @@ router.get('/modo', authenticate, conCuenta(), async (req: Request, res: Respons
 router.get('/me', authenticate, conCuenta(), async (req: Request, res: Response) => {
   try {
     const miembros = await miembrosDe(req.cuenta!.titularId);
+    // ?periodo=hoy|ayer|7d|30d|mes|mes_anterior|todo (hora de Colombia), igual que el historial; sin periodo, los últimos 100
+    const periodo = (PERIODOS_HISTORIAL as readonly string[]).includes(String(req.query.periodo)) ? (req.query.periodo as PeriodoHistorial) : null;
+    const rango = periodo ? rangoHistorial(periodo) : {};
     const withdrawals = await prisma.withdrawal.findMany({
-      where: { userId: { in: miembros } },
+      where: { userId: { in: miembros }, ...(rango.gte || rango.lt ? { createdAt: rango } : {}) },
+      include: { user: { select: { nombre: true, cedula: true } } },
       orderBy: { createdAt: 'desc' },
-      take: 100,
+      take: periodo ? 1000 : 100,
     });
     res.json({ ok: true, retiros: withdrawals.map((w) => mapWithdrawal(w, { mask: true })) });
   } catch (err: any) {
