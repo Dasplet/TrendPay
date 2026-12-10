@@ -19,6 +19,8 @@ export default function CobrarQrPage() {
     queryKey: ['kushki-metodos'],
     queryFn: async () => (await kushkiApi.metodos()).data as { breb: boolean; pruebas?: boolean; comisionBreb?: { pct: number; fija: number } },
     staleTime: 60_000,
+    // Si Kushki no confirmó Bre-B (p. ej. no respondió), se vuelve a preguntar cada 20 s: la opción aparece sola al volver
+    refetchInterval: (q) => (q.state.data?.breb ? false : 20_000),
   });
   const brebActivo = !!metodosQ.data?.breb;
   const [brebMonto, setBrebMonto] = useState('');

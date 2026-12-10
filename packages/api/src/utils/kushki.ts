@@ -299,7 +299,7 @@ export async function cancelarPagoBreB(token: string, cred: CredencialesKushki =
 }
 
 // ¿Tiene el comercio Bre-B (QR) activo? Se consulta a Kushki y se recuerda 5 minutos. Si Kushki no responde
-// se considera apagado (la opción simplemente no se muestra), sin guardar ese resultado.
+// se usa la última respuesta conocida (o apagado si nunca respondió), sin guardar ese resultado.
 const cacheBreB = new Map<string, { hasta: number; activo: boolean }>();
 
 export async function brebHabilitado(cred: CredencialesKushki = credencialesGlobales()): Promise<boolean> {
@@ -312,7 +312,8 @@ export async function brebHabilitado(cred: CredencialesKushki = credencialesGlob
     cacheBreB.set(clave, { hasta: Date.now() + 5 * 60_000, activo });
     return activo;
   } catch {
-    return false;
+    // Si Kushki falla un momento se usa lo último que respondió: una caída pasajera no debe apagar el cobro por QR
+    return guardado?.activo ?? false;
   }
 }
 
