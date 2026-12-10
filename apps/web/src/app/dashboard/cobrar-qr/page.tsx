@@ -139,8 +139,8 @@ export default function CobrarQrPage() {
           </>
         ) : (
           <>
-            <img src={breb.qr} alt="Código QR de Bre-B" width={240} height={240} style={{ display: 'block', margin: '0 auto', background: '#fff', padding: 8, borderRadius: 12 }} />
-            <p style={{ textAlign: 'center', fontSize: 15 }}><strong>${breb.monto.toLocaleString('es-CO')} COP</strong></p>
+            <img src={breb.qr} alt="Código QR de Bre-B" className="tp-cobro-qr" />
+            <p className="tp-cobro-monto">${breb.monto.toLocaleString('es-CO')} <span>COP</span></p>
             <ThemeButton tone="secondary" disabled={cancelarBreb.isPending} onClick={() => cancelarBreb.mutate()}>
               {cancelarBreb.isPending ? 'Cancelando...' : 'Cancelar este QR'}
             </ThemeButton>

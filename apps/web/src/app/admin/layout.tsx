@@ -6,7 +6,7 @@ import Link from 'next/link';
 import {
   LayoutDashboard, Users, ArrowLeftRight,
   Landmark, Percent, AlertTriangle, FileText,
-  Settings, ClipboardList, UserCheck, LogOut, Search, CreditCard, FolderCheck, Smartphone
+  Settings, ClipboardList, UserCheck, LogOut, Search, CreditCard, FolderCheck, Smartphone, Menu, X
 } from 'lucide-react';
 import { NotificationBell } from '@/components/admin/NotificationBell';
 import { useTiempoReal, ETIQUETA_ESTADO } from '@/lib/tiempoReal';
@@ -59,6 +59,7 @@ export default function AdminLayout({ children }: Readonly<{ children: React.Rea
   const user     = useAuthStore(s => s.user);
   const logout   = useAuthStore(s => s.logout);
   const [search, setSearch] = useState('');
+  const [menuAbierto, setMenuAbierto] = useState(false);
   const [hydrated, setHydrated] = useState(false);
   // Tiempo real: el panel se actualiza solo cada vez que algo cambia en el sistema
   const enVivo = useTiempoReal(hydrated && !!user && user.rol === 'admin');
@@ -77,6 +78,9 @@ export default function AdminLayout({ children }: Readonly<{ children: React.Rea
     if (user.rol !== 'admin') router.push('/dashboard');
   }, [user, hydrated]);
 
+  // En celular el menú es un panel que se abre con ☰; al cambiar de sección se cierra solo
+  useEffect(() => { setMenuAbierto(false); }, [pathname]);
+
   if (!hydrated || !user) return null;
 
   const initials   = user.nombre?.split(' ').slice(0,2).map((w:string) => w[0]).join('').toUpperCase() || 'AT';
@@ -88,13 +92,15 @@ export default function AdminLayout({ children }: Readonly<{ children: React.Rea
   }
 
   return (
-    <div style={{ display:'flex', minHeight:'100vh', background:'var(--adm-bg)' }}>
+    <div className="adm-shell" style={{ display:'flex', minHeight:'100vh', background:'var(--adm-bg)' }}>
+      {menuAbierto && <div className="adm-backdrop" onClick={() => setMenuAbierto(false)} />}
 
       {/* Sidebar */}
-      <aside style={{ width:220, flexShrink:0, position:'fixed', top:0, bottom:0, left:0, display:'flex', flexDirection:'column', zIndex:40, background:'linear-gradient(180deg,var(--adm-bg2) 0%,var(--adm-bg2b) 100%)', borderRight:'1px solid rgba(133,46,199,.18)' }}>
+      <aside className={`adm-sidebar${menuAbierto ? ' abierto' : ''}`} style={{ width:220, flexShrink:0, position:'fixed', top:0, bottom:0, left:0, display:'flex', flexDirection:'column', zIndex:40, background:'linear-gradient(180deg,var(--adm-bg2) 0%,var(--adm-bg2b) 100%)', borderRight:'1px solid rgba(133,46,199,.18)' }}>
 
         {/* Logo */}
-        <div style={{ padding:'18px 18px 14px', borderBottom:'1px solid rgba(133,46,199,.12)' }}>
+        <div style={{ padding:'18px 18px 14px', borderBottom:'1px solid rgba(133,46,199,.12)', position:'relative' }}>
+          <button className="adm-icon-button adm-menu-close" onClick={() => setMenuAbierto(false)} aria-label="Cerrar menú"><X size={17} /></button>
           <Logo height={32} />
           <div style={{ marginTop:6 }}>
             <span style={{ fontSize:10, fontWeight:700, background:'rgba(133,46,199,.2)', color:'#c088f0', padding:'3px 10px', borderRadius:20, border:'1px solid rgba(133,46,199,.3)' }}>
@@ -154,34 +160,35 @@ export default function AdminLayout({ children }: Readonly<{ children: React.Rea
       </aside>
 
       {/* Main */}
-      <div style={{ marginLeft:220, flex:1, display:'flex', flexDirection:'column', minHeight:'100vh' }}>
+      <div className="adm-main" style={{ marginLeft:220, flex:1, minWidth:0, display:'flex', flexDirection:'column', minHeight:'100vh' }}>
 
         {/* Topbar */}
-        <header style={{ height:58, display:'flex', alignItems:'center', padding:'0 28px', gap:16, flexShrink:0, background:'var(--adm-bg2b)', borderBottom:'1px solid rgba(133,46,199,.15)' }}>
-          <div style={{ flex:1 }}>
+        <header className="adm-topbar" style={{ height:58, display:'flex', alignItems:'center', padding:'0 28px', gap:16, flexShrink:0, background:'var(--adm-bg2b)', borderBottom:'1px solid rgba(133,46,199,.15)' }}>
+          <button className="adm-icon-button adm-menu-button" onClick={() => setMenuAbierto(true)} aria-label="Abrir menú"><Menu size={18} /></button>
+          <div className="adm-topbar-title" style={{ flex:1, minWidth:0 }}>
             <div style={{ fontSize:18, fontWeight:800, color:'var(--adm-text)', letterSpacing:'-.3px' }}>{pageInfo.title}</div>
             <div style={{ fontSize:11, color:'var(--adm-muted)' }}>{pageInfo.sub}</div>
           </div>
-          <div style={{ display:'flex', alignItems:'center', gap:10 }}>
-            <div style={{ position:'relative' }}>
+          <div className="adm-topbar-actions" style={{ display:'flex', alignItems:'center', gap:10 }}>
+            <div className="adm-search" style={{ position:'relative' }}>
               <input value={search} onChange={e => setSearch(e.target.value)} placeholder="Buscar..."
                 style={{ background:'rgba(var(--adm-card-rgb),.6)', border:'1px solid rgba(133,46,199,.2)', borderRadius:10, padding:'7px 14px 7px 32px', fontSize:12, color:'var(--adm-text)', outline:'none', width:200 }}/>
               <Search size={13} style={{ position:'absolute', left:10, top:'50%', transform:'translateY(-50%)', color:'var(--adm-muted)' }}/>
             </div>
-            <span title="El panel se actualiza solo cada vez que algo cambia" style={{ display:'inline-flex', alignItems:'center', gap:6, fontSize:12, fontWeight:600, color:ETIQUETA_ESTADO[enVivo].color, padding:'6px 10px', borderRadius:20, background:`${ETIQUETA_ESTADO[enVivo].color}1f` }}>
+            <span className="adm-live" title="El panel se actualiza solo cada vez que algo cambia" style={{ display:'inline-flex', alignItems:'center', gap:6, fontSize:12, fontWeight:600, color:ETIQUETA_ESTADO[enVivo].color, padding:'6px 10px', borderRadius:20, background:`${ETIQUETA_ESTADO[enVivo].color}1f` }}>
               <span style={{ width:8, height:8, borderRadius:'50%', background:ETIQUETA_ESTADO[enVivo].color, boxShadow: enVivo === 'en-vivo' ? `0 0 0 3px ${ETIQUETA_ESTADO[enVivo].color}33` : 'none' }} />
               {ETIQUETA_ESTADO[enVivo].texto}
             </span>
             <ThemeToggle className="adm-icon-button" iconSize={17} />
             <NotificationBell />
-            <div style={{ width:34, height:34, borderRadius:10, background:'linear-gradient(135deg,#852EC7,#321168)', display:'flex', alignItems:'center', justifyContent:'center', fontSize:12, fontWeight:800, color:'#fff' }}>
+            <div className="adm-avatar" style={{ width:34, height:34, borderRadius:10, background:'linear-gradient(135deg,#852EC7,#321168)', display:'flex', alignItems:'center', justifyContent:'center', fontSize:12, fontWeight:800, color:'#fff' }}>
               {initials}
             </div>
           </div>
         </header>
 
         {/* Content */}
-        <main style={{ flex:1, padding:'20px 24px', overflowY:'auto' }}>
+        <main className="adm-content" style={{ flex:1, minWidth:0, padding:'20px 24px' }}>
           {children}
         </main>
       </div>

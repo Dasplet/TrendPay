@@ -82,7 +82,7 @@ export function NotificationBell() {
       {open && (
         <>
           <div aria-hidden="true" style={{ position:'fixed', inset:0, zIndex:49 }} onClick={() => setOpen(false)}/>
-          <div style={{ position:'absolute', top:46, right:0, width:340, maxHeight:480, background:'var(--adm-panel)', border:'1px solid rgba(133,46,199,.3)', borderRadius:16, overflow:'hidden', zIndex:50, boxShadow:'0 16px 48px rgba(0,0,0,.5)' }}>
+          <div className="adm-notif-panel" style={{ position:'absolute', top:46, right:0, width:340, maxHeight:480, background:'var(--adm-panel)', border:'1px solid rgba(133,46,199,.3)', borderRadius:16, overflow:'hidden', zIndex:50, boxShadow:'0 16px 48px rgba(0,0,0,.5)' }}>
             <div style={{ display:'flex', alignItems:'center', justifyContent:'space-between', padding:'14px 18px', borderBottom:'1px solid rgba(133,46,199,.15)' }}>
               <div style={{ fontSize:14, fontWeight:700, color:'var(--adm-text)' }}>
                 Notificaciones {unread > 0 && <span style={{ fontSize:11, background:'rgba(192,57,43,.2)', color:'#C0392B', padding:'2px 8px', borderRadius:20, marginLeft:6 }}>{unread} sin leer</span>}
