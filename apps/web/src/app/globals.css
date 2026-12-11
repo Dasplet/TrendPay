@@ -734,5 +734,9 @@ a.tp-profile-option:hover { background: rgba(133,46,199,.05); }
   .adm-content table.adm-table td[data-label=""] { justify-content: flex-end; }
   .adm-content table.adm-table td[data-ancha] { display: block; text-align: center; }
   .adm-content table.adm-table td > * { min-width: 0; }
+  /* Botones dentro de las tablas: tamaño natural, en varias filas si no caben (antes se aplastaban letra por letra) */
+  .adm-content table.adm-table td[data-label=""] { flex-wrap: wrap; justify-content: flex-start; padding-top: 10px !important; }
+  .adm-content table.adm-table td div[style*="flex"] { flex-wrap: wrap !important; }
+  .adm-content table.adm-table td button, .adm-content table.adm-table td a { flex: 0 0 auto; white-space: nowrap; min-width: auto !important; max-width: 100%; }
   .adm-dialog { padding: 22px 16px !important; max-height: 88dvh !important; }
 }
