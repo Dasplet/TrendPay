@@ -31,8 +31,8 @@
   --adm-card-rgb:  26,26,32;
   --adm-text:      #ffffff;
   --adm-fg-rgb:    255,255,255;
-  --adm-muted:     #ddd9e4; /* texto secundario casi blanco: el gris se leía apagado */
-  --adm-muted-rgb: 221,217,228;
+  --adm-muted:     #a19cab;
+  --adm-muted-rgb: 161,156,171;
 
   --logo-color:    #ffffff;
 

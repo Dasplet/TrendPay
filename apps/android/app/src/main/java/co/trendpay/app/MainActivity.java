@@ -65,6 +65,7 @@ public class MainActivity extends Activity {
         ajustes.setLoadWithOverviewMode(true);
         // La página ya trae su propio modo claro y oscuro: Android no debe oscurecer a la fuerza el modo claro
         if (Build.VERSION.SDK_INT >= 29 && Build.VERSION.SDK_INT < 33) ajustes.setForceDark(WebSettings.FORCE_DARK_OFF);
+        if (Build.VERSION.SDK_INT >= 33) ajustes.setAlgorithmicDarkeningAllowed(false); // Android 13+: mismo efecto, con la opción nueva
         ajustes.setUserAgentString(ajustes.getUserAgentString() + " TrendPayApp/1.0");
 
         CookieManager galletas = CookieManager.getInstance();
