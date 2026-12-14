@@ -108,6 +108,8 @@ export interface ResumenSincronizacion {
   conSerial: boolean; // ¿la respuesta de Kushki trae el serial del aparato? (si no, las ventas no se pueden asignar a un datáfono)
   campos?: string[];  // nombres de los campos que trae la respuesta (sin valores)
   formaRespuesta?: string[]; // pagos en línea: qué trae el nivel de arriba de la respuesta de Kushki (para entender una consulta vacía)
+  // Pagos en línea: de dónde vino cada pago según Kushki (canal, credencial, nombres de los campos de metadata; sin datos del cliente)
+  origenesWeb?: { ticket: string | null; monto: number; channel: unknown; credencial: unknown; submetodo: unknown; metadata: string[] }[];
   desde?: string; hasta?: string;
 }
 
@@ -152,6 +154,10 @@ export async function sincronizarEmpresa(duenoId: string, opciones: { desdeMs?: 
   }
   resumen.revisadas = crudos.length;
   if (crudos.length > 0) resumen.campos = nombresDeCampos(crudos[0]);
+  if (canalWeb) resumen.origenesWeb = crudos.slice(0, 40).map((c) => {
+    const a = itemWebAAviso(c);
+    return { ticket: a.ticket_number ?? a.transaction_id ?? null, monto: Number(a.approved_transaction_amount) || 0, channel: c?.channel ?? null, credencial: c?.credential_alias ?? null, submetodo: c?.payment_submethod ?? null, metadata: c?.metadata && typeof c.metadata === 'object' ? Object.keys(c.metadata).slice(0, 20) : [] };
+  });
   const items = canalWeb ? crudos.map(itemWebAAviso) : crudos;
 
   // Primero las más viejas, para que un reembolso encuentre la venta que lo precede
