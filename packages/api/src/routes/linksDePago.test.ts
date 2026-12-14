@@ -76,5 +76,7 @@ describe('Smartlinks (Smartlink de Kushki): se separan de las compras de la tien
     const m = (await request(app).get('/api/admin/metrics').query({ periodo: 'hoy' }).set('Authorization', `Bearer ${tokenPara(admin)}`)).body.metricas;
     expect(m.por_tipo.web).toEqual({ cantidad: 1, monto: 50000 });
     expect(m.por_tipo.smartlink).toEqual({ cantidad: 1, monto: 10000 });
+    const k = (await request(app).get('/api/admin/kushki/pagos').query({ periodo: 'hoy' }).set('Authorization', `Bearer ${tokenPara(admin)}`)).body;
+    expect(k.canales).toMatchObject({ web: { cobros: 1, bruto: 50000 }, link: { cobros: 1, bruto: 10000 }, datafono: { cobros: 0 }, qr: { cobros: 0 } });
   });
 });

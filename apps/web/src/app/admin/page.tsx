@@ -101,19 +101,19 @@ export default function AdminDashboard() {
   const stepX = Math.max(0, Math.ceil(serie.length / 10) - 1);
   const agrupadoPor: Record<string, string> = { hora: 'hora', dia: 'día', semana: 'semana', mes: 'mes' };
 
-  // ── Consignaciones Kushki por canal ──
-  // Se calcula con los totales del periodo completo (la lista de pagos llega cortada en 100)
-  const porMetodo: { metodo: string; estado: string; cantidad: number; monto: number }[] = kushkiData?.porMetodo || [];
-  const canales = (['breb', 'tarjeta', 'pse'] as const).map((metodo) => {
-    const filas = porMetodo.filter((t) => t.metodo === metodo);
-    const suma = (f: typeof filas) => f.reduce((s, t) => s + num(t.cantidad), 0);
-    const ok = filas.filter((t) => t.estado === 'completado');
-    const resueltos = suma(filas.filter((t) => t.estado !== 'pendiente'));
-    return {
-      metodo, total: suma(filas), monto: ok.reduce((s, t) => s + num(t.monto), 0),
-      aprobacion: pct(suma(ok), resueltos), color: metodo === 'breb' ? GREEN : metodo === 'tarjeta' ? ACCENT_L : BLUE,
-    };
-  });
+  // ── Cobros por canal, en todas las empresas (lo mismo que suma "Mis ventas") ──
+  // QR Bre-B: todos los pagos por QR · Tarjeta: datáfonos Kushki One · En línea: página web y Smartlinks
+  type FilaCanal = { cobros: number; bruto: number };
+  const pc: Partial<Record<'datafono' | 'web' | 'link' | 'qr', FilaCanal>> = kushkiData?.canales || {};
+  const fila = (...k: (keyof typeof pc)[]) => k.reduce((s, c) => ({ cobros: s.cobros + num(pc[c]?.cobros), bruto: s.bruto + num(pc[c]?.bruto) }), { cobros: 0, bruto: 0 });
+  const porMetodo: { metodo: string; estado: string; cantidad: number }[] = kushkiData?.porMetodo || [];
+  const qrOk = porMetodo.filter((t) => t.metodo === 'breb' && t.estado === 'completado').reduce((s, t) => s + num(t.cantidad), 0);
+  const qrResueltos = porMetodo.filter((t) => t.metodo === 'breb' && t.estado !== 'pendiente').reduce((s, t) => s + num(t.cantidad), 0);
+  const canales = [
+    { metodo: 'qr', label: 'QR Bre-B', ...fila('qr'), color: GREEN, extra: ` · aprobación ${Math.round(pct(qrOk, qrResueltos))}%` },
+    { metodo: 'tarjeta', label: 'Tarjeta (datáfonos)', ...fila('datafono'), color: ACCENT_L, extra: '' },
+    { metodo: 'linea', label: 'En línea (página web y Smartlinks)', ...fila('web', 'link'), color: BLUE, extra: '' },
+  ].map((c) => ({ ...c, monto: c.bruto }));
   const maxCanal = Math.max(...canales.map((c) => c.monto), 1);
   const totalKushki = kOk.cantidad + kPend.cantidad + kRech.cantidad;
 
@@ -205,11 +205,11 @@ export default function AdminDashboard() {
 
       <div style={grid(320)}>
         <Panel>
-          <PanelTitle title="Consignaciones por canal" sub={`QR Bre-B, tarjeta y PSE · ${periodoLabel}`} action={<LinkPill href="/admin/pagos-kushki">Ver pagos →</LinkPill>} />
+          <PanelTitle title="Cobros por canal" sub={`Todas las empresas · ${periodoLabel}`} action={<LinkPill href="/admin/datafonos">Ver ventas →</LinkPill>} />
           <div style={{ padding: '14px 20px 8px' }}>
             {canales.map((c) => (
-              <BarRow key={c.metodo} label={c.metodo === 'pse' ? 'PSE (débito bancario)' : c.metodo === 'breb' ? 'QR Bre-B' : 'Tarjeta'} value={fmt(c.monto)} pct={pct(c.monto, maxCanal)} color={c.color}
-                sub={`${c.total} pagos · aprobación ${Math.round(c.aprobacion)}%`} />
+              <BarRow key={c.metodo} label={c.label} value={fmt(c.monto)} pct={pct(c.monto, maxCanal)} color={c.color}
+                sub={`${c.cobros} ${c.cobros === 1 ? 'pago' : 'pagos'}${c.extra}`} />
             ))}
           </div>
         </Panel>

@@ -299,9 +299,12 @@ async function visibilidadQr(req: Request) {
   return cuenta.esSubcuenta ? { userId: req.user!.id } : { userId: { in: await miembrosDe(cuenta.titularId) } };
 }
 
-async function cobrosQr(where: object, desde?: Date, take?: number) {
+type FiltroFecha = Date | { gte?: Date; lt?: Date; lte?: Date };
+const fechaDe = (f: FiltroFecha) => (f instanceof Date ? { gte: f } : f);
+
+async function cobrosQr(where: object, desde?: FiltroFecha, take?: number) {
   return prisma.kushkiPayment.findMany({
-    where: { metodo: 'breb', estado: 'completado', ...(desde ? { createdAt: { gte: desde } } : {}), ...where },
+    where: { metodo: 'breb', estado: 'completado', ...(desde ? { createdAt: fechaDe(desde) } : {}), ...where },
     select: {
       id: true, monto: true, comisionPct: true, comisionFija: true, ticketNumber: true, createdAt: true,
       user: { select: { id: true, nombre: true, cuentaPadreId: true, cuentaPadre: { select: { nombre: true } } } },
@@ -314,11 +317,12 @@ async function cobrosQr(where: object, desde?: Date, take?: number) {
 // La tienda que generó el QR (null si lo generó la cuenta principal)
 const tiendaDelQr = (u: { id: string; cuentaPadreId: string | null }) => (u.cuentaPadreId ? u.id : null);
 
-async function resumenDeCobros(where: object, desde: Date, qrWhere?: object) {
+// `desde` puede ser una fecha (desde ahí hasta hoy) o un rango { gte, lt|lte } (el Dashboard de admin)
+export async function resumenDeCobros(where: object, desde: FiltroFecha, qrWhere?: object) {
   // Ventas aprobadas y reembolsos (restan el monto completo devuelto). Los cobros mandados desde TrendPay que se anularon dejan de contar.
   const cobros = await prisma.cobroDatafono.findMany({
     where: {
-      createdAt: { gte: desde },
+      createdAt: fechaDe(desde),
       AND: [
         { OR: [
           { tipo: 'cobro', estado: 'aprobado' },

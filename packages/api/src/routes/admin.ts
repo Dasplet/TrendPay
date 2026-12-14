@@ -14,6 +14,7 @@ import { PERMISOS_SEDE } from '../utils/cuentas';
 import { logger } from '../utils/logger';
 import { comisionGeneralPct, guardarComisionGeneralPct, comisionBrebPct, guardarComisionBrebPct, comisionFijaPesos, guardarComisionFija, COMISION_MAXIMA, COMISION_FIJA_MAXIMA } from '../utils/comision';
 import { comisionDatafonoPct } from '../utils/datafonos';
+import { resumenDeCobros } from './datafonos';
 import { periodoDe, rangoDelPeriodo, filtroDeFecha, construirSerie, tipoDeCategoria } from '../utils/periodos';
 import { contarDatos, limpiarDatos, limpiezaPermitida, FRASE_LIMPIEZA } from '../utils/limpiarDatos';
 import { solicitarEliminacion, cancelarEliminacion, ErrorEliminacion } from '../utils/eliminarCuentas';
@@ -493,6 +494,8 @@ router.get('/kushki/pagos', authenticate, requireAdmin, async (req: Request, res
       totales: totales.map((t) => ({ estado: t.estado, cantidad: t._count._all, monto: Number(t._sum.monto ?? 0) })),
       // Por medio de pago (tarjeta, PSE, QR Bre-B) y estado, sobre todo el periodo (la lista de pagos se corta en 100)
       porMetodo: porMetodo.map((t) => ({ metodo: t.metodo, estado: t.estado, cantidad: t._count._all, monto: Number(t._sum.monto ?? 0) })),
+      // Lo cobrado por canal en todas las empresas (datáfonos Kushki One, página web, Smartlinks y QR Bre-B), igual que "Mis ventas"
+      canales: (await resumenDeCobros({}, fecha, {})).porCanal,
       pagos: pagos.map((p) => ({
         id: p.id,
         metodo: p.metodo,
