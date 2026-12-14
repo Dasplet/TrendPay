@@ -1,10 +1,11 @@
 import axios from 'axios';
+import { Prisma } from '@prisma/client';
 import { prisma } from '../index';
 import { logger } from './logger';
 import { AMBIENTES_KUSHKI, KushkiError } from './kushki';
 import { businessCodeDeTitular } from './kushkiOne';
 import { procesarAvisoTerminal, terminalDelAviso, serialesDelAviso, claveDelAviso } from './ventasTerminal';
-import { buscarTransaccionesWeb, itemWebAAviso, terminalWeb } from './ventasWeb';
+import { buscarTransaccionesWeb, itemWebAAviso, terminalWeb, terminalLink, esPagoPorLink } from './ventasWeb';
 import { identificarPendientesDeTodas } from './identificarDatafonos';
 import { emparejarMarcasDeTodas } from './marcasCaja';
 
@@ -163,6 +164,7 @@ export async function sincronizarEmpresa(duenoId: string, opciones: { desdeMs?: 
   // Primero las más viejas, para que un reembolso encuentre la venta que lo precede
   const ordenadas = [...items].sort((a, b) => Number(a?.created ?? 0) - Number(b?.created ?? 0));
   const huerfano = { terminal: null as Awaited<ReturnType<typeof terminalSinIdentificar>> | null };
+  const enlace = { terminal: null as Awaited<ReturnType<typeof terminalLink>> | null }; // "Link de pago" (Smartlink)
 
   // Lo que ya está registrado se salta de una vez (con ventanas largas casi todo lo que llega ya está): una sola consulta por lote
   const claveCobro = (it: any) => { const c = claveDelAviso(it); return c ? `terminal:${c}` : null; };
@@ -184,9 +186,16 @@ export async function sincronizarEmpresa(duenoId: string, opciones: { desdeMs?: 
     try {
       const clave = claveCobro(item);
       // Una venta ya registrada se salta; un reembolso (que comparte el ticket de la venta que anula en su campo aparte) sigue su camino normal
-      if ((clave && yaRegistradas.has(clave)) || (typeof item?.ticket_number === 'string' && ticketsRegistrados.has(item.ticket_number))) { resumen.repetidas += 1; continue; }
+      if ((clave && yaRegistradas.has(clave)) || (typeof item?.ticket_number === 'string' && ticketsRegistrados.has(item.ticket_number))) {
+        resumen.repetidas += 1;
+        // Un pago por link de pago que quedó registrado como "Página web" (antes de separarlos) se pasa a "Link de pago"
+        if (canalWeb && esPagoPorLink(item)) await pasarALink(item, await (enlace.terminal ??= await terminalLink(titularId, sedeFija))).catch(() => {});
+        continue;
+      }
       if (serialesDelAviso(item).length > 0) resumen.conSerial = true;
-      let terminal = canalWeb ? await (huerfano.terminal ??= await terminalWeb(titularId, sedeFija)) : await terminalDelAviso(item);
+      let terminal = !canalWeb ? await terminalDelAviso(item)
+        : esPagoPorLink(item) ? await (enlace.terminal ??= await terminalLink(titularId, sedeFija))
+        : await (huerfano.terminal ??= await terminalWeb(titularId, sedeFija));
       // Con llave de sede solo vale un aparato de esa misma sede; cualquier otra cosa queda en la sede de la llave
       if (!canalWeb && sedeFija && terminal && terminal.sedeId !== sedeFija.id) terminal = null;
       if (!terminal) {
@@ -257,4 +266,35 @@ export function iniciarSincronizacionVentas(): void {
   }, 2 * 60_000);
   timer.unref();
   logger.info('🔄 Sincronización de ventas de datáfono activa (cada 2 minutos)');
+}
+
+// Pasa a "Link de pago" una venta por Smartlink que quedó registrada como pago de la página web (antes de separar los dos canales).
+// Solo mueve el registro: el dinero, la comisión y la tienda no cambian.
+async function pasarALink(item: any, link: { id: string; serial: string; alias: string; titularId: string; sedeId: string | null }): Promise<void> {
+  const clave = claveDelAviso(item);
+  const ticket = typeof item?.ticket_number === 'string' ? item.ticket_number : null;
+  if (!clave && !ticket) return;
+  const cobro = await prisma.cobroDatafono.findFirst({
+    where: {
+      tipo: 'cobro', origen: 'terminal', terminal: { titularId: link.titularId, serial: { startsWith: 'WEB-' } },
+      OR: [...(clave ? [{ clientTransactionId: `terminal:${clave}` }] : []), ...(ticket ? [{ ticketNumber: ticket }] : [])],
+    },
+    select: { id: true },
+  });
+  if (!cobro) return;
+  await prisma.$transaction(async (tx) => {
+    await tx.cobroDatafono.update({ where: { id: cobro.id }, data: { terminalId: link.id } });
+    const movimientos = await tx.transaction.findMany({ where: { metadata: { path: ['cobroId'], equals: cobro.id } }, select: { id: true, categoria: true, metadata: true } });
+    for (const m of movimientos) {
+      const meta = m.metadata && typeof m.metadata === 'object' && !Array.isArray(m.metadata) ? (m.metadata as Prisma.JsonObject) : {};
+      await tx.transaction.update({
+        where: { id: m.id },
+        data: {
+          descripcion: m.categoria === 'reembolso_web' ? `Reembolso de pago por link · ${link.alias}` : `Pago por link de pago · ${link.alias}`,
+          metadata: { ...meta, terminal: link.serial } as Prisma.InputJsonObject,
+        },
+      });
+    }
+  });
+  logger.info('Venta por link de pago separada de la página web', { cobroId: cobro.id });
 }

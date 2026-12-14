@@ -17,6 +17,7 @@ import { firmaKushkiValida } from '../utils/kushkiWebhook';
 import { terminalDelAviso, webhookSecretDeTitular, procesarAvisoTerminal, claveDelAviso, resumenParaRegistro, serialesDelAviso } from '../utils/ventasTerminal';
 import { encrypt } from '../utils/security';
 import { sincronizarEmpresa } from '../utils/sincronizarVentas';
+import { canalDeTerminal } from '../utils/ventasWeb';
 import { identificarDatafonos, PREFIJO_SIN_IDENTIFICAR } from '../utils/identificarDatafonos';
 import { emparejarMarcas } from '../utils/marcasCaja';
 import { importarVentasCsv } from '../utils/importarVentas';
@@ -48,7 +49,7 @@ const mapCobro = (c: CobroConTerminal) => ({
   neto: netoDelCobro(c),
   tipo: c.tipo,       // cobro | reembolso
   origen: c.origen,   // terminal (digitado en el datáfono) | trendpay
-  canal: c.terminal.modelo === 'WEB' ? 'web' : 'datafono', // de dónde vino: un datáfono o el pago en línea de la página web
+  canal: canalDeTerminal(c.terminal), // de dónde vino: un datáfono, la página web o un link de pago
   creado: c.createdAt,
 });
 
@@ -288,7 +289,7 @@ function sumar(fila: FilaResumen, monto: number, pct: number, signo = 1, fija = 
   fila.cobros += signo > 0 ? 1 : 0; fila.bruto += monto; fila.comision += comision; fila.neto += monto - comision;
 }
 
-type CanalVenta = 'datafono' | 'web' | 'qr';
+type CanalVenta = 'datafono' | 'web' | 'link' | 'qr';
 
 // ══ Cobros con QR Bre-B ══
 // Los QR que genera una tienda (o la cuenta principal) en "Cobrar" y que el cliente pagó. Cuentan como ventas de esa tienda.
@@ -328,10 +329,10 @@ async function resumenDeCobros(where: object, desde: Date, qrWhere?: object) {
         where,
       ],
     },
-    select: { tipo: true, monto: true, comisionPct: true, comisionFija: true, terminal: { select: { id: true, alias: true, modelo: true, sedeId: true, sede: { select: { nombre: true } }, titular: { select: { id: true, nombre: true } } } } },
+    select: { tipo: true, monto: true, comisionPct: true, comisionFija: true, terminal: { select: { id: true, serial: true, alias: true, modelo: true, sedeId: true, sede: { select: { nombre: true } }, titular: { select: { id: true, nombre: true } } } } },
   });
   const total = vacia();
-  const porCanal = { datafono: vacia(), web: vacia(), qr: vacia() };
+  const porCanal = { datafono: vacia(), web: vacia(), link: vacia(), qr: vacia() };
   const tiendas = new Map<string, FilaResumen & { empresa: string; sedeId: string | null; nombre: string; terminales: Map<string, FilaResumen & { id: string; alias: string; canal: CanalVenta }> }>();
   for (const c of cobros) {
     const signo = c.tipo === 'reembolso' ? -1 : 1;
@@ -343,7 +344,7 @@ async function resumenDeCobros(where: object, desde: Date, qrWhere?: object) {
     let tienda = tiendas.get(clave);
     if (!tienda) { tienda = { ...vacia(), empresa: t.titular.nombre, sedeId: t.sedeId, nombre: t.sede?.nombre ?? 'Sin tienda asignada', terminales: new Map() }; tiendas.set(clave, tienda); }
     let term = tienda.terminales.get(t.id);
-    if (!term) { term = { ...vacia(), id: t.id, alias: t.alias, canal: t.modelo === 'WEB' ? 'web' : 'datafono' }; tienda.terminales.set(t.id, term); }
+    if (!term) { term = { ...vacia(), id: t.id, alias: t.alias, canal: canalDeTerminal(t) }; tienda.terminales.set(t.id, term); }
     sumar(total, monto, pct, signo, fija); sumar(tienda, monto, pct, signo, fija); sumar(term, monto, pct, signo, fija); sumar(porCanal[term.canal], monto, pct, signo, fija);
   }
   // Los QR Bre-B pagados: un punto de venta "QR Bre-B" en la tienda que los generó. Su comisión se descuenta de lo cobrado, igual
@@ -484,7 +485,7 @@ router.get('/admin/terminales', authenticate, requireAdmin, async (_req: Request
   type SedeLlave = { id: string; nombre: string; configurado: boolean; termina: string; terminales: number; canal: string };
   const empresas = new Map<string, { titularId: string; nombre: string; configurado: boolean; termina: string; firma: boolean; kushkiOne?: boolean; terminales: number; sedes: SedeLlave[]; comisionPropia?: number | null }>();
   // "Datáfono sin identificar" y "Página web" son terminales virtuales del sistema: no son aparatos físicos y no se cuentan
-  const esVirtual = (serial: string) => serial.startsWith('SIN-IDENTIFICAR') || serial.startsWith('WEB-');
+  const esVirtual = (serial: string) => serial.startsWith('SIN-IDENTIFICAR') || serial.startsWith('WEB-') || serial.startsWith('LINK-');
   for (const t of terminales) {
     const e = empresas.get(t.titularId) ?? { titularId: t.titularId, nombre: t.titular.nombre, configurado: false, termina: '', firma: false, terminales: 0, sedes: [] };
     if (!esVirtual(t.serial)) e.terminales += 1;

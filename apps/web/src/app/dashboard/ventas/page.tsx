@@ -10,18 +10,19 @@ import { PanelTitle } from '@/components/admin/dash';
 interface Fila { cobros: number; bruto: number; comision: number; neto: number }
 interface Terminal extends Fila { id: string; alias: string; canal?: CanalVenta }
 interface Tienda extends Fila { empresa: string; sedeId: string | null; nombre: string; terminales: Terminal[] }
-interface Resumen { total: Fila; porCanal?: { datafono: Fila; web: Fila; qr?: Fila }; tiendas: Tienda[] }
+interface Resumen { total: Fila; porCanal?: { datafono: Fila; web: Fila; link?: Fila; qr?: Fila }; tiendas: Tienda[] }
 interface Movimiento {
   id: string; estado: string; monto: number; neto?: number; terminal: string; tipo: 'cobro' | 'reembolso'; creado: string;
   ticketNumber: string | null; canal?: CanalVenta;
 }
 
-type CanalVenta = 'datafono' | 'web' | 'qr';
+type CanalVenta = 'datafono' | 'web' | 'link' | 'qr';
 
-// Etiqueta de origen: página web (morado), QR Bre-B (verde) o datáfono (azul)
+// Etiqueta de origen: página web (morado), link de pago (naranja), QR Bre-B (verde) o datáfono (azul)
 const CANALES: Record<CanalVenta, { color: string; texto: string }> = {
   datafono: { color: '#4a90d9', texto: 'Datáfono' },
   web: { color: '#c088f0', texto: 'Página web' },
+  link: { color: '#f0a040', texto: 'Link de pago' },
   qr: { color: '#2bb673', texto: 'QR Bre-B' },
 };
 function Canal({ canal }: Readonly<{ canal?: CanalVenta }>) {
@@ -82,6 +83,11 @@ export default function MisVentasPage() {
           <span>Página web</span>
           <strong>{fmtCOP(resumen?.porCanal?.web.bruto ?? 0)}</strong>
           <small>{plural(resumen?.porCanal?.web.cobros ?? 0, 'pago', 'pagos')}</small>
+        </div>
+        <div className="tp-kpi">
+          <span>Links de pago</span>
+          <strong>{fmtCOP(resumen?.porCanal?.link?.bruto ?? 0)}</strong>
+          <small>{plural(resumen?.porCanal?.link?.cobros ?? 0, 'pago', 'pagos')}</small>
         </div>
         <div className="tp-kpi">
           <span>QR Bre-B</span>

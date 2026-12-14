@@ -83,6 +83,7 @@ export function itemWebAAviso(it: any): Record<string, any> {
     merchant_name: primero(it?.merchant_name, it?.merchantName),
     payment_brand: primero(it?.payment_brand, it?.paymentBrand),
     payment_method: primero(it?.payment_method, it?.paymentMethod),
+    canal_kushki: primero(it?.channel, it?.channelName), // SHOPIFY (tienda en línea), WEBCHECKOUT (Smartlink / link de pago)…
   };
 }
 
@@ -95,3 +96,20 @@ export async function terminalWeb(titularId: string, sede?: { id: string; nombre
     create: { serial, alias: 'Página web', modelo: 'WEB', titularId, sedeId: sede?.id ?? null },
   });
 }
+
+// Pagos por link de pago (Smartlink de Kushki): Kushki los marca con el canal WEBCHECKOUT; las compras de la tienda en línea vienen como SHOPIFY
+export const esPagoPorLink = (aviso: Record<string, any>) => /WEBCHECKOUT|SMART.?LINK|PAYMENT.?LINK/i.test(String(aviso?.canal_kushki ?? ''));
+
+// "Terminal" virtual de los links de pago. Es de tipo WEB (mismo cobro, comisión y reembolsos que la página web); el prefijo LINK- la separa
+export async function terminalLink(titularId: string, sede?: { id: string; nombre: string }) {
+  const clave = (sede?.id ?? titularId).slice(0, 8);
+  const serial = `LINK-${clave}`;
+  return prisma.terminalKushki.upsert({
+    where: { serial }, update: { sedeId: sede?.id ?? null, titularId },
+    create: { serial, alias: 'Link de pago', modelo: 'WEB', titularId, sedeId: sede?.id ?? null },
+  });
+}
+
+// Canal de venta de un punto de venta: datáfono, página web o link de pago
+export const canalDeTerminal = (t: { serial?: string | null; modelo: string }): 'datafono' | 'web' | 'link' =>
+  t.serial?.startsWith('LINK-') ? 'link' : t.modelo === 'WEB' ? 'web' : 'datafono';
