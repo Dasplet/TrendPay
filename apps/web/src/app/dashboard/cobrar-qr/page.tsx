@@ -34,24 +34,42 @@ export default function CobrarQrPage() {
   useEffect(() => {
     if (!breb || brebVencido) return;
     const reloj = setInterval(() => setAhora(Date.now()), 1000);
-    const consulta = setInterval(async () => {
+    let terminado = false;
+    let enCurso = false;
+    const consultar = async () => {
+      if (terminado || enCurso) return;
+      enCurso = true;
       try {
         const { data } = await kushkiApi.confirmarPSE(breb.token);
+        if (terminado) return;
         if (data.estado === 'completado') {
+          terminado = true;
           clearInterval(consulta);
-          await refreshUser();
-          queryClient.invalidateQueries();
-          toast.success(`¡Pago recibido! ${breb.monto.toLocaleString('es-CO')} COP`);
+          // Primero el aviso: actualizar el saldo no debe poder impedir que se vea
+          toast.success(`¡Pago recibido! ${breb.monto.toLocaleString('es-CO')} COP`, { duration: 8000 });
           setBreb(null);
           setBrebMonto('');
+          queryClient.invalidateQueries();
+          refreshUser();
         } else if (data.estado === 'rechazado') {
+          terminado = true;
           clearInterval(consulta);
           toast.error('El pago no fue autorizado. Genera un nuevo QR para intentarlo de nuevo');
           setBreb(null);
         }
-      } catch { /* se reintenta en el siguiente ciclo */ }
-    }, 4000);
-    return () => { clearInterval(reloj); clearInterval(consulta); };
+      } catch { /* se reintenta en el siguiente ciclo */ } finally { enCurso = false; }
+    };
+    const consulta = setInterval(consultar, 4000);
+    // Con la pantalla apagada o la app en segundo plano el navegador frena los relojes: al volver se pregunta de una vez
+    const alVolver = () => { if (document.visibilityState === 'visible') { setAhora(Date.now()); consultar(); } };
+    document.addEventListener('visibilitychange', alVolver);
+    window.addEventListener('focus', alVolver);
+    return () => {
+      terminado = true;
+      clearInterval(reloj); clearInterval(consulta);
+      document.removeEventListener('visibilitychange', alVolver);
+      window.removeEventListener('focus', alVolver);
+    };
   }, [breb, brebVencido, refreshUser, queryClient]);
 
   // Al vencer el contador se anula el QR también en Kushki (si no, el banco podría seguir dejándolo pagar). Si alguien alcanzó a pagarlo,

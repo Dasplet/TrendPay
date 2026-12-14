@@ -2,7 +2,7 @@ import { Router, Request, Response } from 'express';
 import { z } from 'zod';
 import { prisma } from '../index';
 import { authenticate } from '../middleware/auth';
-import { walletLimiter, webhookLimiter } from '../middleware/rateLimiter';
+import { walletLimiter, webhookLimiter, consultaPagoLimiter } from '../middleware/rateLimiter';
 import { registrarWebhook } from '../utils/kushkiWebhookLog';
 import { genCodigo } from '../utils/security';
 import { chargeCardToken, initTransfer, iniciarPagoBreB, cancelarPagoBreB, getTransferStatus, brebHabilitado, credencialesGlobales, AMBIENTES_KUSHKI, KushkiError } from '../utils/kushki';
@@ -289,7 +289,7 @@ router.post('/consignar/pse/iniciar', authenticate, walletLimiter, conCuenta('re
 // devuelve el estado guardado sin volver a tocar la billetera.
 const pseConfirmarSchema = z.object({ token: z.string().min(10) });
 
-router.post('/consignar/pse/confirmar', authenticate, walletLimiter, conCuenta('recargar'), async (req: Request, res: Response) => {
+router.post('/consignar/pse/confirmar', authenticate, consultaPagoLimiter, conCuenta('recargar'), async (req: Request, res: Response) => {
   const parse = pseConfirmarSchema.safeParse(req.body);
   if (!parse.success) return res.status(400).json({ ok: false, mensaje: 'Token inválido' });
 

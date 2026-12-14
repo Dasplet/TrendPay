@@ -4,7 +4,7 @@ import type { Request } from 'express';
 import app, { prisma } from '../index';
 import { limpiarBaseDeDatos, crearUsuarioDePrueba, crearSubcuentaDePrueba, tokenPara } from '../tests/testUtils';
 import { totalConexiones } from '../utils/eventos';
-import { esLecturaAutenticada, identidadDeLaPeticion } from '../middleware/rateLimiter';
+import { esLecturaAutenticada, esConsultaDePagoAutenticada, identidadDeLaPeticion } from '../middleware/rateLimiter';
 
 let servidor: http.Server;
 let puerto: number;
@@ -159,5 +159,14 @@ describe('Límite de consultas con sesión', () => {
     expect(esLecturaAutenticada(pedir('GET'))).toBe(false);            // sin sesión
     expect(esLecturaAutenticada(pedir('GET', 'Bearer token-falso'))).toBe(false); // un token inventado no salta el límite
     expect(identidadDeLaPeticion(pedir('GET', token))).toBe('u-1');
+  });
+
+  it('las consultas de la pantalla de cobro (¿ya pagaron el QR?) no gastan el límite general por IP', () => {
+    const token = `Bearer ${tokenPara(admin)}`;
+    const post = (url: string, authorization?: string) => ({ ...pedir('POST', authorization), originalUrl: url }) as unknown as Request;
+    expect(esConsultaDePagoAutenticada(post('/api/kushki/consignar/pse/confirmar', token))).toBe(true);
+    expect(esConsultaDePagoAutenticada(post('/api/kushki/consignar/pse/confirmar?x=1', token))).toBe(true);
+    expect(esConsultaDePagoAutenticada(post('/api/kushki/consignar/pse/confirmar'))).toBe(false);          // sin sesión
+    expect(esConsultaDePagoAutenticada(post('/api/kushki/consignar/breb/iniciar', token))).toBe(false);    // otras escrituras: límite general
   });
 });
