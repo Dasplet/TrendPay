@@ -48,6 +48,16 @@ router.get('/metrics', authenticate, requireAdmin, async (req: Request, res: Res
       por_tipo[tipo] ??= { cantidad: 0, monto: 0 };
       por_tipo[tipo].cantidad += cantidad; por_tipo[tipo].monto += monto;
     }
+    // Los pagos por Smartlink se guardan como pagos de la página web: se sacan de "web" para mostrarlos aparte
+    const smartlinks = await prisma.transaction.aggregate({
+      where: { categoria: { in: ['pago_web', 'reembolso_web'] }, createdAt: filtroDeFecha(rango), metadata: { path: ['terminal'], string_starts_with: 'LINK-' } },
+      _count: { _all: true }, _sum: { montoBruto: true },
+    });
+    if (smartlinks._count._all > 0) {
+      const sl = { cantidad: smartlinks._count._all, monto: n(smartlinks._sum.montoBruto) };
+      por_tipo.smartlink = sl;
+      if (por_tipo.web) { por_tipo.web.cantidad -= sl.cantidad; por_tipo.web.monto -= sl.monto; }
+    }
     const comision_pct     = await comisionGeneralPct();
     const comision_fija    = await comisionFijaPesos();
     const comision_datafono_pct = await comisionDatafonoPct();

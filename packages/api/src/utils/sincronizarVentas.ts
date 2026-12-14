@@ -164,7 +164,7 @@ export async function sincronizarEmpresa(duenoId: string, opciones: { desdeMs?: 
   // Primero las más viejas, para que un reembolso encuentre la venta que lo precede
   const ordenadas = [...items].sort((a, b) => Number(a?.created ?? 0) - Number(b?.created ?? 0));
   const huerfano = { terminal: null as Awaited<ReturnType<typeof terminalSinIdentificar>> | null };
-  const enlace = { terminal: null as Awaited<ReturnType<typeof terminalLink>> | null }; // "Link de pago" (Smartlink)
+  const enlace = { terminal: null as Awaited<ReturnType<typeof terminalLink>> | null }; // "Smartlink" (Smartlink)
 
   // Lo que ya está registrado se salta de una vez (con ventanas largas casi todo lo que llega ya está): una sola consulta por lote
   const claveCobro = (it: any) => { const c = claveDelAviso(it); return c ? `terminal:${c}` : null; };
@@ -188,7 +188,7 @@ export async function sincronizarEmpresa(duenoId: string, opciones: { desdeMs?: 
       // Una venta ya registrada se salta; un reembolso (que comparte el ticket de la venta que anula en su campo aparte) sigue su camino normal
       if ((clave && yaRegistradas.has(clave)) || (typeof item?.ticket_number === 'string' && ticketsRegistrados.has(item.ticket_number))) {
         resumen.repetidas += 1;
-        // Un pago por link de pago que quedó registrado como "Página web" (antes de separarlos) se pasa a "Link de pago"
+        // Un pago por link de pago que quedó registrado como "Página web" (antes de separarlos) se pasa a "Smartlink"
         if (canalWeb && esPagoPorLink(item)) await pasarALink(item, await (enlace.terminal ??= await terminalLink(titularId, sedeFija))).catch(() => {});
         continue;
       }
@@ -268,7 +268,7 @@ export function iniciarSincronizacionVentas(): void {
   logger.info('🔄 Sincronización de ventas de datáfono activa (cada 2 minutos)');
 }
 
-// Pasa a "Link de pago" una venta por Smartlink que quedó registrada como pago de la página web (antes de separar los dos canales).
+// Pasa a "Smartlink" una venta por Smartlink que quedó registrada como pago de la página web (antes de separar los dos canales).
 // Solo mueve el registro: el dinero, la comisión y la tienda no cambian.
 async function pasarALink(item: any, link: { id: string; serial: string; alias: string; titularId: string; sedeId: string | null }): Promise<void> {
   const clave = claveDelAviso(item);
@@ -290,7 +290,7 @@ async function pasarALink(item: any, link: { id: string; serial: string; alias: 
       await tx.transaction.update({
         where: { id: m.id },
         data: {
-          descripcion: m.categoria === 'reembolso_web' ? `Reembolso de pago por link · ${link.alias}` : `Pago por link de pago · ${link.alias}`,
+          descripcion: m.categoria === 'reembolso_web' ? `Reembolso de pago por Smartlink · ${link.alias}` : `Pago por Smartlink · ${link.alias}`,
           metadata: { ...meta, terminal: link.serial } as Prisma.InputJsonObject,
         },
       });

@@ -23,6 +23,7 @@ const TIPOS = [
   { clave: 'retiro', label: 'Retiros', color: RED },
   { clave: 'datafono', label: 'Datáfonos', color: AMBER },
   { clave: 'web', label: 'Página web', color: ACCENT },
+  { clave: 'smartlink', label: 'Smartlinks', color: '#2ec4c4' },
 ] as const;
 
 // Todas las consultas del dashboard se refrescan solas (tiempo real) y al volver a la pestaña

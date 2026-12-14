@@ -105,8 +105,8 @@ export async function terminalLink(titularId: string, sede?: { id: string; nombr
   const clave = (sede?.id ?? titularId).slice(0, 8);
   const serial = `LINK-${clave}`;
   return prisma.terminalKushki.upsert({
-    where: { serial }, update: { sedeId: sede?.id ?? null, titularId },
-    create: { serial, alias: 'Link de pago', modelo: 'WEB', titularId, sedeId: sede?.id ?? null },
+    where: { serial }, update: { sedeId: sede?.id ?? null, titularId, alias: 'Smartlink' },
+    create: { serial, alias: 'Smartlink', modelo: 'WEB', titularId, sedeId: sede?.id ?? null },
   });
 }
 

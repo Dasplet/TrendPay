@@ -49,7 +49,7 @@ const mapCobro = (c: CobroConTerminal) => ({
   neto: netoDelCobro(c),
   tipo: c.tipo,       // cobro | reembolso
   origen: c.origen,   // terminal (digitado en el datáfono) | trendpay
-  canal: canalDeTerminal(c.terminal), // de dónde vino: un datáfono, la página web o un link de pago
+  canal: canalDeTerminal(c.terminal), // de dónde vino: un datáfono, la página web o un Smartlink
   creado: c.createdAt,
 });
 

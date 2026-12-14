@@ -125,7 +125,7 @@ async function registrarVenta(terminal: TerminalKushki, b: Aviso, clave: string,
       await tx.transaction.create({
         data: {
           walletId: wallet.id, userId, sedeId: terminal.sedeId, createdAt: fecha, codigo: genCodigo(esWeb(terminal) ? 'WEB' : 'DTF'), categoria: esWeb(terminal) ? 'pago_web' : 'datafono',
-          descripcion: terminal.serial.startsWith('LINK-') ? `Pago por link de pago · ${terminal.alias}` : esWeb(terminal) ? `Pago en la página web · ${terminal.alias}` : `Cobro con datáfono · ${terminal.alias}`, montoBruto: monto, comisionPct: pct, comisionValor: comision, montoNeto: neto,
+          descripcion: terminal.serial.startsWith('LINK-') ? `Pago por Smartlink · ${terminal.alias}` : esWeb(terminal) ? `Pago en la página web · ${terminal.alias}` : `Cobro con datáfono · ${terminal.alias}`, montoBruto: monto, comisionPct: pct, comisionValor: comision, montoNeto: neto,
           saldoAntes: saldoDespues - neto, saldoDespues, status: 'exitosa',
           metadata: { terminal: terminal.serial, cobroId: cobro.id, referencia: clave, ticketNumber: texto(b.ticket_number, 40) ?? null, origen: 'terminal' },
         },
@@ -179,7 +179,7 @@ async function registrarReembolso(terminal: TerminalKushki, b: Aviso, clave: str
       await tx.transaction.create({
         data: {
           walletId: wallet.id, userId, sedeId: terminal.sedeId, createdAt: fecha, codigo: genCodigo(esWeb(terminal) ? 'RWB' : 'RDT'), categoria: esWeb(terminal) ? 'reembolso_web' : 'reembolso_datafono',
-          descripcion: terminal.serial.startsWith('LINK-') ? `Reembolso de pago por link · ${terminal.alias}` : esWeb(terminal) ? `Reembolso de pago en la página web · ${terminal.alias}` : `Reembolso de cobro con datáfono · ${terminal.alias}`, montoBruto: monto, comisionPct: pct, comisionValor: comision, montoNeto: -neto,
+          descripcion: terminal.serial.startsWith('LINK-') ? `Reembolso de pago por Smartlink · ${terminal.alias}` : esWeb(terminal) ? `Reembolso de pago en la página web · ${terminal.alias}` : `Reembolso de cobro con datáfono · ${terminal.alias}`, montoBruto: monto, comisionPct: pct, comisionValor: comision, montoNeto: -neto,
           saldoAntes: despues + neto, saldoDespues: despues, status: 'exitosa',
           metadata: { terminal: terminal.serial, cobroId: cobro.id, referencia: clave, ligadoA: ligado ? original!.id : null, origen: 'terminal' },
         },

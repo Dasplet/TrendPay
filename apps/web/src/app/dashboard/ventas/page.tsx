@@ -18,11 +18,11 @@ interface Movimiento {
 
 type CanalVenta = 'datafono' | 'web' | 'link' | 'qr';
 
-// Etiqueta de origen: página web (morado), link de pago (naranja), QR Bre-B (verde) o datáfono (azul)
+// Etiqueta de origen: página web (morado), Smartlink (turquesa), QR Bre-B (verde) o datáfono (azul)
 const CANALES: Record<CanalVenta, { color: string; texto: string }> = {
   datafono: { color: '#4a90d9', texto: 'Datáfono' },
   web: { color: '#c088f0', texto: 'Página web' },
-  link: { color: '#f0a040', texto: 'Link de pago' },
+  link: { color: '#2ec4c4', texto: 'Smartlink' },
   qr: { color: '#2bb673', texto: 'QR Bre-B' },
 };
 function Canal({ canal }: Readonly<{ canal?: CanalVenta }>) {
@@ -85,7 +85,7 @@ export default function MisVentasPage() {
           <small>{plural(resumen?.porCanal?.web.cobros ?? 0, 'pago', 'pagos')}</small>
         </div>
         <div className="tp-kpi">
-          <span>Links de pago</span>
+          <span>Smartlinks</span>
           <strong>{fmtCOP(resumen?.porCanal?.link?.bruto ?? 0)}</strong>
           <small>{plural(resumen?.porCanal?.link?.cobros ?? 0, 'pago', 'pagos')}</small>
         </div>
