@@ -67,7 +67,6 @@ export default function AdminDashboard() {
   const users: any[] = usersData?.usuarios || [];
   const pendientes: any[] = pendData?.retiros || [];
   const retiros: any[] = retirosData?.retiros || [];
-  const pagos: any[] = kushkiData?.pagos || [];
   const totalesKushki: Array<{ estado: string; cantidad: number; monto: number }> = kushkiData?.totales || [];
 
   // ── KPIs ──
@@ -103,13 +102,16 @@ export default function AdminDashboard() {
   const agrupadoPor: Record<string, string> = { hora: 'hora', dia: 'día', semana: 'semana', mes: 'mes' };
 
   // ── Consignaciones Kushki por canal ──
-  const canales = (['tarjeta', 'pse'] as const).map((metodo) => {
-    const lista = pagos.filter((p) => p.metodo === metodo);
-    const ok = lista.filter((p) => p.estado === 'completado');
-    const resueltos = lista.filter((p) => p.estado !== 'pendiente').length;
+  // Se calcula con los totales del periodo completo (la lista de pagos llega cortada en 100)
+  const porMetodo: { metodo: string; estado: string; cantidad: number; monto: number }[] = kushkiData?.porMetodo || [];
+  const canales = (['breb', 'tarjeta', 'pse'] as const).map((metodo) => {
+    const filas = porMetodo.filter((t) => t.metodo === metodo);
+    const suma = (f: typeof filas) => f.reduce((s, t) => s + num(t.cantidad), 0);
+    const ok = filas.filter((t) => t.estado === 'completado');
+    const resueltos = suma(filas.filter((t) => t.estado !== 'pendiente'));
     return {
-      metodo, total: lista.length, monto: ok.reduce((s, p) => s + num(p.monto), 0),
-      aprobacion: pct(ok.length, resueltos), color: metodo === 'tarjeta' ? ACCENT_L : BLUE,
+      metodo, total: suma(filas), monto: ok.reduce((s, t) => s + num(t.monto), 0),
+      aprobacion: pct(suma(ok), resueltos), color: metodo === 'breb' ? GREEN : metodo === 'tarjeta' ? ACCENT_L : BLUE,
     };
   });
   const maxCanal = Math.max(...canales.map((c) => c.monto), 1);
@@ -203,10 +205,10 @@ export default function AdminDashboard() {
 
       <div style={grid(320)}>
         <Panel>
-          <PanelTitle title="Consignaciones por canal" sub={`Tarjeta vs PSE · ${periodoLabel}`} action={<LinkPill href="/admin/pagos-kushki">Ver pagos →</LinkPill>} />
+          <PanelTitle title="Consignaciones por canal" sub={`QR Bre-B, tarjeta y PSE · ${periodoLabel}`} action={<LinkPill href="/admin/pagos-kushki">Ver pagos →</LinkPill>} />
           <div style={{ padding: '14px 20px 8px' }}>
             {canales.map((c) => (
-              <BarRow key={c.metodo} label={c.metodo === 'pse' ? 'PSE (débito bancario)' : 'Tarjeta'} value={fmt(c.monto)} pct={pct(c.monto, maxCanal)} color={c.color}
+              <BarRow key={c.metodo} label={c.metodo === 'pse' ? 'PSE (débito bancario)' : c.metodo === 'breb' ? 'QR Bre-B' : 'Tarjeta'} value={fmt(c.monto)} pct={pct(c.monto, maxCanal)} color={c.color}
                 sub={`${c.total} pagos · aprobación ${Math.round(c.aprobacion)}%`} />
             ))}
           </div>

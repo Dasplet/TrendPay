@@ -477,7 +477,7 @@ router.get('/kushki/pagos', authenticate, requireAdmin, async (req: Request, res
   try {
     const estado = typeof req.query.estado === 'string' && req.query.estado ? req.query.estado : undefined;
     const fecha = filtroDeFecha(rangoDelPeriodo(periodoDe(req.query.periodo)));
-    const [pagos, totales] = await Promise.all([
+    const [pagos, totales, porMetodo] = await Promise.all([
       prisma.kushkiPayment.findMany({
         where: { createdAt: fecha, ...(estado ? { estado } : {}) },
         orderBy: { createdAt: 'desc' },
@@ -485,11 +485,14 @@ router.get('/kushki/pagos', authenticate, requireAdmin, async (req: Request, res
         include: { user: { select: { nombre: true, cedula: true } } },
       }),
       prisma.kushkiPayment.groupBy({ by: ['estado'], where: { createdAt: fecha }, _count: { _all: true }, _sum: { monto: true } }),
+      prisma.kushkiPayment.groupBy({ by: ['metodo', 'estado'], where: { createdAt: fecha }, _count: { _all: true }, _sum: { monto: true } }),
     ]);
 
     res.json({
       ok: true,
       totales: totales.map((t) => ({ estado: t.estado, cantidad: t._count._all, monto: Number(t._sum.monto ?? 0) })),
+      // Por medio de pago (tarjeta, PSE, QR Bre-B) y estado, sobre todo el periodo (la lista de pagos se corta en 100)
+      porMetodo: porMetodo.map((t) => ({ metodo: t.metodo, estado: t.estado, cantidad: t._count._all, monto: Number(t._sum.monto ?? 0) })),
       pagos: pagos.map((p) => ({
         id: p.id,
         metodo: p.metodo,

@@ -73,7 +73,7 @@ describe('Smartlinks (Smartlink de Kushki): se separan de las compras de la tien
     respuesta([pago({ channel: 'SHOPIFY', approved_transaction_amount: 50000 }), pago({ channel: 'WEBCHECKOUT', approved_transaction_amount: 10000 })]);
     await sincronizarEmpresa(web.id, { desdeMs: hace1h() });
     const admin = await crearUsuarioDePrueba({ rol: 'admin' });
-    const m = (await request(app).get('/api/admin/metrics').query({ periodo: 'hoy' }).set('Authorization', `Bearer ${tokenPara(admin)}`)).body;
+    const m = (await request(app).get('/api/admin/metrics').query({ periodo: 'hoy' }).set('Authorization', `Bearer ${tokenPara(admin)}`)).body.metricas;
     expect(m.por_tipo.web).toEqual({ cantidad: 1, monto: 50000 });
     expect(m.por_tipo.smartlink).toEqual({ cantidad: 1, monto: 10000 });
   });
