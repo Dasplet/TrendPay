@@ -4,7 +4,7 @@ import type { Request } from 'express';
 import app, { prisma } from '../index';
 import { limpiarBaseDeDatos, crearUsuarioDePrueba, crearSubcuentaDePrueba, tokenPara } from '../tests/testUtils';
 import { totalConexiones } from '../utils/eventos';
-import { esLecturaAutenticada, esConsultaDePagoAutenticada, identidadDeLaPeticion } from '../middleware/rateLimiter';
+import { esLecturaAutenticada, esConsultaDePagoAutenticada, esEscrituraAutenticada, identidadDeLaPeticion } from '../middleware/rateLimiter';
 
 let servidor: http.Server;
 let puerto: number;
@@ -167,6 +167,10 @@ describe('Límite de consultas con sesión', () => {
     expect(esConsultaDePagoAutenticada(post('/api/kushki/consignar/pse/confirmar', token))).toBe(true);
     expect(esConsultaDePagoAutenticada(post('/api/kushki/consignar/pse/confirmar?x=1', token))).toBe(true);
     expect(esConsultaDePagoAutenticada(post('/api/kushki/consignar/pse/confirmar'))).toBe(false);          // sin sesión
-    expect(esConsultaDePagoAutenticada(post('/api/kushki/consignar/breb/iniciar', token))).toBe(false);    // otras escrituras: límite general
+    expect(esConsultaDePagoAutenticada(post('/api/kushki/consignar/breb/iniciar', token))).toBe(false);    // otras escrituras: su propio límite
+    // Las demás escrituras con sesión se limitan por usuario (varias cajas comparten IP y a veces usuario)
+    expect(esEscrituraAutenticada(post('/api/kushki/consignar/breb/iniciar', token))).toBe(true);
+    expect(esEscrituraAutenticada(post('/api/kushki/consignar/pse/confirmar', token))).toBe(false);
+    expect(esEscrituraAutenticada(post('/api/auth/login'))).toBe(false);                                    // sin sesión: límite por IP
   });
 });

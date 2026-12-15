@@ -13,7 +13,7 @@ import cookieParser from 'cookie-parser';
 import path from 'node:path';
 import { PrismaClient } from '@prisma/client';
 import { logger } from './utils/logger';
-import { apiLimiter, lecturaLimiter } from './middleware/rateLimiter';
+import { apiLimiter, lecturaLimiter, escrituraLimiter } from './middleware/rateLimiter';
 import { errorHandler } from './middleware/errorHandler';
 import { iniciarConciliacionKushki } from './utils/kushkiPayments';
 import { iniciarConciliacionDatafonos } from './utils/datafonos';
@@ -107,6 +107,7 @@ if (process.env.NODE_ENV !== 'test') {
 // ── Rate limiting ──
 app.use('/api/', apiLimiter);
 app.use('/api/', lecturaLimiter);
+app.use('/api/', escrituraLimiter);
 
 // ── Trust proxy (Railway/Render) ──
 app.set('trust proxy', 1);

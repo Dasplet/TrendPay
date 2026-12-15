@@ -20,13 +20,30 @@ const apiWindowMs = Number.parseInt(process.env.RATE_LIMIT_WINDOW_MS || '900000'
 const apiMax = Number.parseInt(process.env.RATE_LIMIT_MAX || '100');
 
 // Las pantallas de cobro preguntan cada pocos segundos si el banco ya aprobó el pago (un QR vive 10 min). Esas consultas
-// no gastan el límite general por IP: varias cajas de una misma tienda salen por la misma IP y lo agotaban en minutos,
-// así que la confirmación del pago dejaba de llegar. Tienen su propio límite, por usuario (consultaPagoLimiter).
+// tienen su propio límite (consultaPagoLimiter), porque una tienda puede tener varias cajas con la misma sesión de usuario.
 const RUTA_CONSULTA_PAGO = '/api/kushki/consignar/pse/confirmar';
 export const esConsultaDePagoAutenticada = (req: Request) =>
   req.method === 'POST' && (req.originalUrl || '').split('?')[0] === RUTA_CONSULTA_PAGO && identidadDeLaPeticion(req) !== null;
 
-export const apiLimiter = rateLimit({ windowMs: apiWindowMs, max: apiMax, standardHeaders: true, legacyHeaders: false, skip: (req) => process.env.NODE_ENV === 'test' || esLecturaAutenticada(req) || esConsultaDePagoAutenticada(req), message: { ok: false, mensaje: 'Demasiadas solicitudes. Intenta en 15 minutos.' } });
+// Escrituras con sesión válida (cobros de datáfono, QR, envíos…) que no son consultas de pago: límite por usuario
+export const esEscrituraAutenticada = (req: Request) =>
+  req.method !== 'GET' && !esConsultaDePagoAutenticada(req) && identidadDeLaPeticion(req) !== null;
+
+// El límite general por IP es solo para peticiones sin sesión (login, registro, abusos): varias cajas y datáfonos de una
+// tienda salen por la misma IP y lo agotaban en minutos (p. ej. la confirmación del pago por QR dejaba de llegar).
+// Lo que se hace con sesión tiene sus propios límites, por usuario.
+export const apiLimiter = rateLimit({ windowMs: apiWindowMs, max: apiMax, standardHeaders: true, legacyHeaders: false, skip: (req) => process.env.NODE_ENV === 'test' || identidadDeLaPeticion(req) !== null, message: { ok: false, mensaje: 'Demasiadas solicitudes. Intenta en 15 minutos.' } });
+
+// Escrituras con sesión: 200 por minuto por usuario (varias cajas pueden compartir un usuario)
+export const escrituraLimiter = rateLimit({
+  windowMs: 60 * 1000,
+  max: Number.parseInt(process.env.RATE_LIMIT_ESCRITURA_MAX || '200'),
+  standardHeaders: true,
+  legacyHeaders: false,
+  keyGenerator: (req) => identidadDeLaPeticion(req) ?? req.ip ?? 'anonimo',
+  skip: (req) => process.env.NODE_ENV === 'test' || !esEscrituraAutenticada(req),
+  message: { ok: false, mensaje: 'Demasiadas operaciones. Espera un momento.' },
+});
 
 // Lecturas de una sesión válida: 600 por minuto por usuario (un panel de monitoreo consulta unas decenas por minuto)
 export const lecturaLimiter = rateLimit({
@@ -58,19 +75,21 @@ export const webhookLimiter = rateLimit({
   message: { ok: false },
 });
 
-// Por usuario (no por IP): las cajas y datáfonos de una tienda comparten la conexión a internet
+// Por usuario (no por IP): las cajas y datáfonos de una tienda comparten la conexión a internet, y a veces el usuario.
+// 60 por minuto alcanza para varias cajas cobrando a la vez (cada cobro o QR es una operación).
 export const walletLimiter = rateLimit({
   windowMs: 60 * 1000,
-  max: 20,
+  max: 60,
   keyGenerator: (req) => identidadDeLaPeticion(req) ?? req.ip ?? 'anonimo',
   skip: () => process.env.NODE_ENV === 'test',
   message: { ok: false, mensaje: 'Demasiadas operaciones. Espera un momento.' },
 });
 
-// Consultas del estado de un pago (ver esConsultaDePagoAutenticada): una pantalla de cobro pregunta 15 veces por minuto
+// Consultas del estado de un pago (ver esConsultaDePagoAutenticada): cada pantalla de cobro pregunta hasta 30 veces por
+// minuto (QR abierto + verificación del anterior). 300 cubre unas 10 cajas con el mismo usuario.
 export const consultaPagoLimiter = rateLimit({
   windowMs: 60 * 1000,
-  max: 90,
+  max: 300,
   keyGenerator: (req) => identidadDeLaPeticion(req) ?? req.ip ?? 'anonimo',
   skip: () => process.env.NODE_ENV === 'test',
   message: { ok: false, mensaje: 'Demasiadas consultas. Espera un momento.' },
