@@ -113,6 +113,7 @@ export interface ResumenSincronizacion {
   origenesWeb?: { ticket: string | null; monto: number; channel: unknown; credencial: unknown; submetodo: unknown; metadata: string[] }[];
   // Datáfonos: de qué comercio dice Kushki que es cada venta (para saber si las ventas de varias tiendas se pueden separar)
   comercios?: { merchantId: unknown; merchantName: unknown; ventas: number; metadata: string[] }[];
+  detalle?: { ticket: unknown; referencia: unknown; monto: number; pedido: number; estado: unknown; tipo: unknown; creado: unknown; aprobacion: boolean; cliente: unknown }[];
   desde?: string; hasta?: string;
 }
 
@@ -121,7 +122,7 @@ const claveMarca = (titularId: string) => `ventas_pos_desde_${titularId}`;
 
 // `duenoId` es quien tiene la llave: una empresa (cuenta principal) o una de sus sedes. Con la llave de una sede todo se registra
 // en esa sede; con la de la empresa, el aparato decide (o queda "sin identificar").
-export async function sincronizarEmpresa(duenoId: string, opciones: { desdeMs?: number } = {}): Promise<ResumenSincronizacion> {
+export async function sincronizarEmpresa(duenoId: string, opciones: { desdeMs?: number; detalle?: boolean } = {}): Promise<ResumenSincronizacion> {
   const llave = await businessCodeDeTitular(duenoId);
   if (!llave) return { ...vacio(), omitida: 'la cuenta no tiene la llave privada de Kushki guardada' };
 
@@ -171,6 +172,14 @@ export async function sincronizarEmpresa(duenoId: string, opciones: { desdeMs?: 
       porComercio.set(k, fila);
     }
     resumen.comercios = [...porComercio.values()].slice(0, 20).map((f) => ({ ...f, metadata: [...f.metadata] }));
+  }
+  // Solo a pedido del admin: estado y tipo de cada transacción tal como los reporta Kushki (sin datos de la tarjeta)
+  if (opciones.detalle) {
+    resumen.detalle = crudos.slice(0, 300).map((c) => ({
+      ticket: c?.ticket_number ?? null, referencia: c?.transaction_reference ?? null, monto: Number(c?.approved_transaction_amount ?? c?.request_amount) || 0,
+      pedido: Number(c?.request_amount) || 0, estado: c?.transaction_status ?? null, tipo: c?.transaction_type ?? null, creado: c?.created ?? null,
+      aprobacion: !!c?.approval_code, cliente: c?.client_transaction_id ?? null,
+    }));
   }
   const items = canalWeb ? crudos.map(itemWebAAviso) : crudos;
 

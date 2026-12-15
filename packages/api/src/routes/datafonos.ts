@@ -599,7 +599,7 @@ router.post('/admin/empresas/:titularId/sincronizar', authenticate, requireAdmin
   const desde = typeof req.body?.desde === 'string' ? Date.parse(req.body.desde) : undefined;
   if (req.body?.desde !== undefined && (desde === undefined || Number.isNaN(desde))) return res.status(400).json({ ok: false, mensaje: 'La fecha "desde" no es válida' });
   try {
-    res.json({ ok: true, resumen: await sincronizarEmpresa(req.params.titularId, { desdeMs: desde }) });
+    res.json({ ok: true, resumen: await sincronizarEmpresa(req.params.titularId, { desdeMs: desde, detalle: req.body?.detalle === true }) });
   } catch (err: any) {
     let mensaje = err instanceof KushkiError ? descripcionDeError(err) : 'No se pudo sincronizar con Kushki';
     if (err instanceof KushkiError && (err.status === 401 || err.status === 403)) {
