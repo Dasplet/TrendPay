@@ -111,6 +111,8 @@ export interface ResumenSincronizacion {
   formaRespuesta?: string[]; // pagos en línea: qué trae el nivel de arriba de la respuesta de Kushki (para entender una consulta vacía)
   // Pagos en línea: de dónde vino cada pago según Kushki (canal, credencial, nombres de los campos de metadata; sin datos del cliente)
   origenesWeb?: { ticket: string | null; monto: number; channel: unknown; credencial: unknown; submetodo: unknown; metadata: string[] }[];
+  // Datáfonos: de qué comercio dice Kushki que es cada venta (para saber si las ventas de varias tiendas se pueden separar)
+  comercios?: { merchantId: unknown; merchantName: unknown; ventas: number; metadata: string[] }[];
   desde?: string; hasta?: string;
 }
 
@@ -159,6 +161,17 @@ export async function sincronizarEmpresa(duenoId: string, opciones: { desdeMs?: 
     const a = itemWebAAviso(c);
     return { ticket: a.ticket_number ?? a.transaction_id ?? null, monto: Number(a.approved_transaction_amount) || 0, channel: c?.channel ?? null, credencial: c?.credential_alias ?? null, submetodo: c?.payment_submethod ?? null, metadata: c?.metadata && typeof c.metadata === 'object' ? Object.keys(c.metadata).slice(0, 20) : [] };
   });
+  if (!canalWeb) {
+    const porComercio = new Map<string, { merchantId: unknown; merchantName: unknown; ventas: number; metadata: Set<string> }>();
+    for (const c of crudos) {
+      const k = `${c?.merchant_id ?? ''}|${c?.merchant_name ?? ''}`;
+      const fila = porComercio.get(k) ?? { merchantId: c?.merchant_id ?? null, merchantName: c?.merchant_name ?? null, ventas: 0, metadata: new Set<string>() };
+      fila.ventas += 1;
+      if (c?.metadata && typeof c.metadata === 'object') for (const m of Object.keys(c.metadata).slice(0, 20)) fila.metadata.add(m);
+      porComercio.set(k, fila);
+    }
+    resumen.comercios = [...porComercio.values()].slice(0, 20).map((f) => ({ ...f, metadata: [...f.metadata] }));
+  }
   const items = canalWeb ? crudos.map(itemWebAAviso) : crudos;
 
   // Primero las más viejas, para que un reembolso encuentre la venta que lo precede
