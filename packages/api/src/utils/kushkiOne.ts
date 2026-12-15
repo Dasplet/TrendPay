@@ -20,6 +20,18 @@ export async function businessCodeDeTitular(titularId: string): Promise<string |
   return codigo === '****' ? null : codigo; // no se pudo descifrar (llave de cifrado distinta)
 }
 
+// ¿Esta tienda ve también las ventas de datáfono "sin identificar" de su empresa? Sí, si tiene datáfonos propios pero no su propia
+// llave de Kushki: sus ventas llegan por la llave de otra tienda o de la empresa, mezcladas y sin el aparato, así que no se pueden
+// separar. Mejor que las vea (junto con las de la otra tienda) a que no vea ninguna.
+export async function veVentasSinIdentificar(cuenta: { esSubcuenta: boolean; titularId: string }, userId: string): Promise<boolean> {
+  if (!cuenta.esSubcuenta) return false; // la cuenta principal ya ve todo
+  if (await businessCodeDeTitular(userId)) return false;
+  const propios = await prisma.terminalKushki.count({
+    where: { titularId: cuenta.titularId, sedeId: userId, activo: true, NOT: [{ modelo: 'WEB' }, { serial: { startsWith: 'SIN-IDENTIFICAR' } }] },
+  });
+  return propios > 0;
+}
+
 // Llave de la credencial "Kushki One" de la empresa (distinta de la que sirve para sincronizar las ventas). null = no está guardada.
 export async function codigoKushkiOneDeTitular(titularId: string): Promise<string | null> {
   const c = await prisma.comercioKushkiOne.findUnique({ where: { userId: titularId }, select: { activo: true, kushkiOneCodeCif: true } });

@@ -9,6 +9,7 @@ import { exigir2fa } from '../utils/verificacion2fa';
 
 import { comisionGeneralPct, comisionFijaPesos, calcularComision } from '../utils/comision';
 import { conCuenta, saldoVisible } from '../utils/cuentas';
+import { veVentasSinIdentificar } from '../utils/kushkiOne';
 import { transferenciasInternas } from '../utils/transferenciasInternas';
 
 const router = Router();
@@ -99,8 +100,12 @@ router.get('/history', authenticate, conCuenta(), async (req: Request, res: Resp
 
     // Los cobros con datáfono (y sus reembolsos) los ve la cuenta principal y la sede a la que pertenecen; las demás
     // sedes de la empresa no. El resto de movimientos de la billetera compartida se ve como siempre.
+    // Una tienda con datáfonos pero sin llave propia de Kushki ve además las ventas "sin identificar" (ver veVentasSinIdentificar)
+    const sinIdentificar = req.cuenta!.esSubcuenta && await veVentasSinIdentificar(req.cuenta!, req.user!.id)
+      ? [{ categoria: { in: ['datafono', 'reembolso_datafono'] }, metadata: { path: ['terminal'], string_starts_with: 'SIN-IDENTIFICAR' } }]
+      : [];
     const soloMiTienda = req.cuenta!.esSubcuenta
-      ? { OR: [{ categoria: { notIn: CATEGORIAS_DATAFONO } }, { sedeId: req.user!.id }] }
+      ? { OR: [{ categoria: { notIn: CATEGORIAS_DATAFONO } }, { sedeId: req.user!.id }, ...sinIdentificar] }
       : {};
     // Las sedes (subcuentas) ven únicamente los movimientos de hoy y de ayer; la cuenta principal ve todo
     const soloRecientes = req.cuenta!.esSubcuenta ? { createdAt: { gte: inicioDeAyerColombia() } } : {};

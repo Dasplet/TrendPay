@@ -1,13 +1,14 @@
 import { Router, Request, Response } from 'express';
 import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
+import type { Prisma } from '@prisma/client';
 import { prisma } from '../index';
 import { authenticate, requireAdmin } from '../middleware/auth';
 import { walletLimiter, webhookLimiter } from '../middleware/rateLimiter';
 import { conCuenta, miembrosDe } from '../utils/cuentas';
 import { logger } from '../utils/logger';
 import { KushkiError } from '../utils/kushki';
-import { enviarCobroAsync, enviarReembolsoAsync, businessCodeDeTitular, infoTerminal } from '../utils/kushkiOne';
+import { enviarCobroAsync, enviarReembolsoAsync, businessCodeDeTitular, infoTerminal, veVentasSinIdentificar } from '../utils/kushkiOne';
 import {
   comisionDatafonoPct, comisionDatafonoDeEmpresa, comisionesPropias, guardarComisionDatafonoEmpresa, guardarComisionDatafonoPct, webhookDatafonoUrl, tokenWebhookValido, datafonosListosParaEmpresa, urlPublicaApi,
   terminalOcupado, procesarEvento, resolverCobro, resolverReembolso, netoDelCobro, type CobroConTerminal,
@@ -178,17 +179,19 @@ router.post('/cobros', authenticate, walletLimiter, conCuenta('recargar'), async
 });
 
 // Los cobros los ve la cuenta principal (todos los de su empresa) y la tienda a la que pertenece el datáfono; las demás sedes no
-function visibilidadCobros(req: Request) {
+// (Una tienda con datáfonos pero sin llave propia de Kushki ve además las ventas "sin identificar" de la empresa: ver veVentasSinIdentificar)
+async function visibilidadCobros(req: Request) {
   const cuenta = req.cuenta!;
-  return cuenta.esSubcuenta
-    ? { terminal: { titularId: cuenta.titularId }, OR: [{ terminal: { sedeId: req.user!.id } }, { userId: req.user!.id }] }
-    : { terminal: { titularId: cuenta.titularId } };
+  if (!cuenta.esSubcuenta) return { terminal: { titularId: cuenta.titularId } };
+  const OR: Prisma.CobroDatafonoWhereInput[] = [{ terminal: { sedeId: req.user!.id } }, { userId: req.user!.id }];
+  if (await veVentasSinIdentificar(cuenta, req.user!.id)) OR.push({ terminal: { serial: { startsWith: PREFIJO_SIN_IDENTIFICAR } } });
+  return { terminal: { titularId: cuenta.titularId }, OR };
 }
 
 // ══ GET /api/datafonos/cobros ══
 router.get('/cobros', authenticate, conCuenta('recargar'), async (req: Request, res: Response) => {
   const cobros = await prisma.cobroDatafono.findMany({
-    where: visibilidadCobros(req),
+    where: await visibilidadCobros(req),
     include: { terminal: true },
     orderBy: { createdAt: 'desc' },
     take: 30,
@@ -251,7 +254,7 @@ router.post('/cobros/:id/reembolsar', authenticate, walletLimiter, conCuenta('re
 // La pantalla lo consulta cada pocos segundos. Si pasaron más de 20 s y sigue pendiente, además se le pregunta a Kushki
 // (por si el aviso se perdió); ese error nunca rompe la respuesta.
 router.get('/cobros/:id', authenticate, conCuenta('recargar'), async (req: Request, res: Response) => {
-  const donde = { id: req.params.id, ...visibilidadCobros(req) };
+  const donde = { id: req.params.id, ...(await visibilidadCobros(req)) };
   let cobro = await prisma.cobroDatafono.findFirst({ where: donde, include: { terminal: true } });
   if (!cobro) return res.status(404).json({ ok: false, mensaje: 'Cobro no encontrado' });
 
@@ -383,7 +386,7 @@ router.get('/resumen', authenticate, conCuenta('recargar'), async (req: Request,
   // La cuenta principal ve las ventas de todas sus tiendas; una tienda (que no ve el saldo) solo las suyas
   const periodo = periodoDe(req);
   const desde = inicioDePeriodo(periodo);
-  const r = await resumenDeCobros(visibilidadCobros(req), desde, await visibilidadQr(req));
+  const r = await resumenDeCobros(await visibilidadCobros(req), desde, await visibilidadQr(req));
   res.json({ ok: true, periodo, desde, ...r });
 });
 
