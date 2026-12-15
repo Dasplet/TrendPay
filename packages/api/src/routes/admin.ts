@@ -24,6 +24,23 @@ const router = Router();
 // ══ GET /api/admin/metrics ══
 // ?periodo=hoy|ayer|7d|15d|1m|3m|6m|12m|todo (por defecto todo): volumen, comisiones y operaciones se calculan dentro del periodo;
 // el saldo, las billeteras y los retiros pendientes son el estado de ahora y no cambian con el filtro.
+// GET /api/admin/conciliacion → por categoría y estado: cuántas, monto, comisión, neto y cuánto movieron realmente los saldos
+// (saldo después − saldo antes). Sirve para cuadrar el volumen y las comisiones con el saldo en plataforma.
+router.get('/conciliacion', authenticate, requireAdmin, async (_req: Request, res: Response) => {
+  try {
+    const filas = await prisma.$queryRaw<{ categoria: string; status: string; cantidad: bigint; bruto: unknown; comision: unknown; neto: unknown; efecto: unknown }[]>`
+      SELECT t.categoria, t.status, COUNT(*) AS cantidad, SUM(t.monto_bruto) AS bruto, SUM(t.comision_valor) AS comision,
+             SUM(t.monto_neto) AS neto, SUM(t.saldo_despues - t.saldo_antes) AS efecto
+      FROM transactions t JOIN wallets w ON w.id = t.wallet_id JOIN users u ON u.id = w.user_id
+      WHERE u.eliminado_at IS NULL
+      GROUP BY t.categoria, t.status ORDER BY t.categoria, t.status`;
+    const n = (v: unknown) => Number.parseFloat(String(v ?? '0')) || 0;
+    const saldo = await prisma.wallet.aggregate({ where: { user: { eliminadoAt: null } }, _sum: { saldo: true } });
+    const desglose = filas.map((f) => ({ categoria: f.categoria, estado: f.status, cantidad: Number(f.cantidad), bruto: n(f.bruto), comision: n(f.comision), neto: n(f.neto), efecto: n(f.efecto) }));
+    res.json({ ok: true, saldo: n(saldo._sum.saldo), efectoTotal: desglose.reduce((a, f) => a + f.efecto, 0), desglose });
+  } catch (e: any) { res.status(500).json({ ok: false, mensaje: e.message }); }
+});
+
 router.get('/metrics', authenticate, requireAdmin, async (req: Request, res: Response) => {
   try {
     const rango = rangoDelPeriodo(periodoDe(req.query.periodo));
