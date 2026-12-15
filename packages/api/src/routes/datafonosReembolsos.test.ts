@@ -78,17 +78,24 @@ describe('Datáfonos: visibilidad por tienda y reembolsos', () => {
       // un movimiento común de la billetera compartida (no es de datáfono)
       const wallet = await prisma.wallet.findUniqueOrThrow({ where: { userId: e.empresa.id } });
       await prisma.transaction.create({ data: { walletId: wallet.id, userId: e.empresa.id, codigo: 'DEP-COMUN', categoria: 'consigna', descripcion: 'Consignación PSE', montoBruto: 1000, montoNeto: 1000, saldoAntes: 0, saldoDespues: 1000 } });
+      // un cobro por QR Bre-B que generó San Juan (se guarda como consignación de esa tienda)
+      await prisma.transaction.create({ data: { walletId: wallet.id, userId: e.sanJuan.id, sedeId: e.sanJuan.id, codigo: 'DEP-QR-SJ', categoria: 'consigna', descripcion: 'Cobro Bre-B por QR vía Kushki', montoBruto: 2000, montoNeto: 2000, saldoAntes: 0, saldoDespues: 2000 } });
+      // un envío de la empresa: lo demás de la billetera compartida se sigue viendo en todas las tiendas
+      await prisma.transaction.create({ data: { walletId: wallet.id, userId: e.empresa.id, codigo: 'ENV-COMUN', categoria: 'envio', descripcion: 'Envío', montoBruto: 500, montoNeto: 500, saldoAntes: 0, saldoDespues: 0 } });
 
       const principal = await historial(e.tokenEmpresa);
       expect(delTipo(principal, 'datafono')).toHaveLength(2);
-      expect(delTipo(principal, 'consigna')).toHaveLength(1);
+      expect(delTipo(principal, 'consigna')).toHaveLength(2);
 
       const sanJuan = await historial(e.tokenSanJuan);
       expect(delTipo(sanJuan, 'datafono').map((t) => t.descripcion)).toEqual(['Cobro con datáfono · Caja San Juan']);
-      expect(delTipo(sanJuan, 'consigna')).toHaveLength(1); // lo demás de la billetera compartida no cambia
+      expect(delTipo(sanJuan, 'consigna').map((t) => t.descripcion)).toEqual(['Cobro Bre-B por QR vía Kushki']); // solo sus QR
+      expect(delTipo(sanJuan, 'envio')).toHaveLength(1);
 
       const norte = await historial(e.tokenNorte);
       expect(delTipo(norte, 'datafono').map((t) => t.descripcion)).toEqual(['Cobro con datáfono · Caja Norte']);
+      expect(delTipo(norte, 'consigna')).toHaveLength(0); // ni los QR de San Juan ni las consignaciones de la empresa
+      expect(delTipo(norte, 'envio')).toHaveLength(1);
     });
 
     it('un datáfono sin tienda queda en la sede que cobró; si cobra la cuenta principal solo lo ve la principal', async () => {

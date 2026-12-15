@@ -8,10 +8,8 @@ import { CircleDollarSign, Percent, BarChart3, PieChart, Settings2, Check } from
 
 export default function ComisionesPage() {
   const { data } = useQuery({ queryKey:['admin-metrics'], queryFn:()=>adminApi.metrics(), select:d=>d.data });
-  const { data: txData } = useQuery({ queryKey:['admin-tx-all'], queryFn:()=>adminApi.transactions({ limit:500 }), select:d=>d.data });
 
   const m   = data?.metricas || {};
-  const txs = txData?.transacciones || [];
   const queryClient = useQueryClient();
   // Las cifras vigentes salen del servidor; lo que se escribe en las casillas solo se guarda al pulsar "Guardar comisión"
   const { data: com } = useQuery({ queryKey:['admin-comision'], queryFn:()=>adminApi.comision(), select:d=>({ pct:Number(d.data.comisionPct), breb:Number(d.data.comisionBrebPct), fija:Number(d.data.comisionFija) }) });
@@ -35,13 +33,15 @@ export default function ComisionesPage() {
   const campo = { width:90, background:'rgba(var(--adm-card-rgb),.7)', border:'1.5px solid rgba(133,46,199,.3)', borderRadius:10, padding:'8px 12px', fontSize:20, fontWeight:700, color:'var(--adm-text)', outline:'none', textAlign:'center' as const };
   const fila = { display:'flex', alignItems:'center', justifyContent:'space-between', gap:10, marginBottom:14 };
 
-  const bycat: Record<string,number> = {};
-  txs.forEach((t:any) => {
-    const cat = t.categoria||'otros';
-    bycat[cat] = (bycat[cat]||0) + Number.parseFloat(t.comision_valor||0);
-  });
+  // Calculado en el servidor sobre TODAS las operaciones exitosas: la suma cuadra con el total de arriba
+  const orden = ['datafono', 'qr', 'web', 'consigna', 'envio', 'cobro', 'retiro', 'otros'];
+  const bycat: Record<string,number> = Object.fromEntries(
+    Object.entries((m.comisiones_por_tipo || {}) as Record<string, number>)
+      .filter(([, v]) => Math.round(v) !== 0)
+      .sort(([a], [b]) => orden.indexOf(a) - orden.indexOf(b)),
+  );
 
-  const catLabels: Record<string,string> = { consigna:'Consignaciones', cobro_qr:'Cobros QR', retiro:'Retiros', envio:'Envíos', datafono:'Datáfonos' };
+  const catLabels: Record<string,string> = { datafono:'Datáfonos', qr:'Cobros por QR Bre-B', web:'Página web y Smartlinks', consigna:'Recargas con tarjeta y PSE', envio:'Envíos', cobro:'Cobros', retiro:'Retiros', otros:'Otros' };
 
   return (
     <div style={{ display:'flex', flexDirection:'column', gap:16 }}>

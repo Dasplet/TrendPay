@@ -128,6 +128,17 @@ describe('Dashboard del administrador por periodo (API)', () => {
     const todo = (await get(token, 'metrics')).body.metricas;
     expect(todo).toMatchObject({ total_volumen: 180000, total_comisiones: 6100, operaciones: 4, operaciones_exitosas: 3, periodo: 'todo' });
     expect(todo.por_tipo.datafono).toEqual({ cantidad: 1, monto: 100000 });
+    // Comisión por tipo: la suma cuadra con el total
+    expect(todo.comisiones_por_tipo).toEqual({ datafono: 4000, consigna: 1500, envio: 600 });
+
+    // Un cobro por QR Bre-B (guardado como consignación) se muestra aparte; un pago fallido no suma comisión
+    const qr = await tx(u.id, 'consigna', 10000, 800, { horas: 0 });
+    await prisma.transaction.update({ where: { id: qr.id }, data: { descripcion: 'Cobro Bre-B por QR vía Kushki' } });
+    await tx(u.id, 'consigna', 10000, 800, { horas: 0 }, 'fallida');
+    const conQr = (await get(token, 'metrics')).body.metricas;
+    expect(conQr.total_comisiones).toBe(6900);
+    expect(conQr.comisiones_por_tipo).toEqual({ datafono: 4000, consigna: 1500, envio: 600, qr: 800 });
+    await prisma.transaction.deleteMany({ where: { categoria: 'consigna', createdAt: { gte: new Date(Date.now() - 3_600_000) } } });
 
     const sieteDias = (await get(token, 'metrics?periodo=7d')).body.metricas;
     expect(sieteDias).toMatchObject({ total_volumen: 160000, total_comisiones: 5500, operaciones: 3, operaciones_exitosas: 2, periodo: '7d' });

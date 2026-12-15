@@ -26,6 +26,8 @@ class ApiError extends Error {
 
 // Movimientos que entran por una venta (datáfono o página web): una tienda solo ve los suyos
 const CATEGORIAS_DATAFONO = ['datafono', 'reembolso_datafono', 'pago_web', 'reembolso_web'];
+// Cobros por QR Bre-B (se guardan como consignaciones) y cobros QR: una tienda solo ve los que hizo ella
+const CATEGORIAS_DE_LA_TIENDA = ['consigna', 'cobro_qr'];
 
 const DESFASE_COLOMBIA_HISTORIAL_MS = 5 * 60 * 60 * 1000; // Colombia es UTC-5, sin horario de verano
 
@@ -98,14 +100,14 @@ router.get('/history', authenticate, conCuenta(), async (req: Request, res: Resp
     const wallet = await prisma.wallet.findUnique({ where: { userId: req.cuenta!.titularId } });
     if (!wallet) return res.json({ ok: true, transacciones: [] });
 
-    // Los cobros con datáfono (y sus reembolsos) los ve la cuenta principal y la sede a la que pertenecen; las demás
-    // sedes de la empresa no. El resto de movimientos de la billetera compartida se ve como siempre.
+    // Los cobros con datáfono (y sus reembolsos) y los cobros por QR / consignaciones los ve la cuenta principal y la sede que los
+    // hizo; las demás sedes de la empresa no. El resto de movimientos de la billetera compartida se ve como siempre.
     // Una tienda con datáfonos pero sin llave propia de Kushki ve además las ventas "sin identificar" (ver veVentasSinIdentificar)
     const sinIdentificar = req.cuenta!.esSubcuenta && await veVentasSinIdentificar(req.cuenta!, req.user!.id)
       ? [{ categoria: { in: ['datafono', 'reembolso_datafono'] }, metadata: { path: ['terminal'], string_starts_with: 'SIN-IDENTIFICAR' } }]
       : [];
     const soloMiTienda = req.cuenta!.esSubcuenta
-      ? { OR: [{ categoria: { notIn: CATEGORIAS_DATAFONO } }, { sedeId: req.user!.id }, ...sinIdentificar] }
+      ? { OR: [{ categoria: { notIn: [...CATEGORIAS_DATAFONO, ...CATEGORIAS_DE_LA_TIENDA] } }, { sedeId: req.user!.id }, { categoria: { in: CATEGORIAS_DE_LA_TIENDA }, userId: req.user!.id }, ...sinIdentificar] }
       : {};
     // Las sedes (subcuentas) ven únicamente los movimientos de hoy y de ayer; la cuenta principal ve todo
     const soloRecientes = req.cuenta!.esSubcuenta ? { createdAt: { gte: inicioDeAyerColombia() } } : {};

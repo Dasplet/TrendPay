@@ -182,7 +182,7 @@ describe('Subcuentas empresariales', () => {
       for (const [codigo, fecha] of datos) {
         await prisma.transaction.create({
           data: {
-            walletId: wallet!.id, userId: padre.id, codigo: `HIS-${codigo}`, categoria: 'consigna', descripcion: codigo,
+            walletId: wallet!.id, userId: padre.id, codigo: `HIS-${codigo}`, categoria: 'envio', descripcion: codigo,
             montoBruto: 1000, montoNeto: 1000, saldoAntes: 0, saldoDespues: 1000, createdAt: fecha,
           },
         });

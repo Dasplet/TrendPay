@@ -41,10 +41,18 @@ router.get('/metrics', authenticate, requireAdmin, async (req: Request, res: Res
     const n = (v: unknown) => Number.parseFloat(String(v ?? '0')) || 0;
     const por_tipo: Record<string, { cantidad: number; monto: number }> = {};
     let total_volumen = 0, total_comisiones = 0, operaciones = 0, exitosas = 0;
+    // Comisiones cobradas por tipo de operación (solo las exitosas): la suma es exactamente total_comisiones
+    const comisiones_por_tipo: Record<string, number> = {};
     for (const g of porCategoria) {
       const cantidad = g._count._all, monto = n(g._sum.montoBruto);
-      total_volumen += monto; total_comisiones += n(g._sum.comisionValor);
+      total_volumen += monto;
       operaciones += cantidad; if (g.status === 'exitosa') exitosas += cantidad;
+      if (g.status === 'exitosa') {
+        const comision = n(g._sum.comisionValor);
+        total_comisiones += comision;
+        const clave = tipoDeCategoria(g.categoria);
+        comisiones_por_tipo[clave] = (comisiones_por_tipo[clave] ?? 0) + comision;
+      }
       const tipo = tipoDeCategoria(g.categoria);
       por_tipo[tipo] ??= { cantidad: 0, monto: 0 };
       por_tipo[tipo].cantidad += cantidad; por_tipo[tipo].monto += monto;
@@ -59,11 +67,21 @@ router.get('/metrics', authenticate, requireAdmin, async (req: Request, res: Res
       por_tipo.smartlink = sl;
       if (por_tipo.web) { por_tipo.web.cantidad -= sl.cantidad; por_tipo.web.monto -= sl.monto; }
     }
+    // Los cobros por QR Bre-B se guardan como consignaciones: su comisión se muestra aparte
+    const comisionQr = await prisma.transaction.aggregate({
+      where: { categoria: 'consigna', status: 'exitosa', createdAt: filtroDeFecha(rango), descripcion: { startsWith: 'Cobro Bre-B' } },
+      _sum: { comisionValor: true },
+    });
+    const qrComision = n(comisionQr._sum.comisionValor);
+    if (qrComision > 0) {
+      comisiones_por_tipo.qr = qrComision;
+      comisiones_por_tipo.consigna = (comisiones_por_tipo.consigna ?? 0) - qrComision;
+    }
     const comision_pct     = await comisionGeneralPct();
     const comision_fija    = await comisionFijaPesos();
     const comision_datafono_pct = await comisionDatafonoPct();
     res.json({ ok: true, metricas: {
-      total_usuarios: totalUsuarios, saldo_plataforma: n(saldoAgg._sum.saldo), billeteras, total_volumen, total_comisiones, retiros_pendientes: retirosPend,
+      total_usuarios: totalUsuarios, saldo_plataforma: n(saldoAgg._sum.saldo), billeteras, total_volumen, total_comisiones, comisiones_por_tipo, retiros_pendientes: retirosPend,
       comision_pct, comision_fija, comision_datafono_pct, periodo: rango.periodo, periodo_etiqueta: rango.etiqueta, operaciones, operaciones_exitosas: exitosas, por_tipo,
     } });
   } catch (e: any) { res.status(500).json({ ok: false, mensaje: e.message }); }
