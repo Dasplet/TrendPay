@@ -5,7 +5,7 @@ import { usePathname, useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { ChevronLeft, LogOut, Menu } from 'lucide-react';
 import { useQuery } from '@tanstack/react-query';
-import { datafonosApi } from '@/lib/api';
+import { datafonosApi, walletApi } from '@/lib/api';
 import { useTiempoReal, ETIQUETA_ESTADO } from '@/lib/tiempoReal';
 import { useAuthStore } from '@/store/authStore';
 import { BrandLogo, UserAvatar, firstName, userMenu } from '@/components/user/UserTheme';
@@ -46,6 +46,22 @@ export default function DashboardLayout({ children }: Readonly<{ children: React
   const [masAbierto, setMasAbierto] = useState(false);
   // Tiempo real: saldo, historial y cobros se actualizan solos cada vez que cambia algo en la cuenta
   const enVivo = useTiempoReal(hydrated && !!user && user.rol !== 'admin');
+
+  // El saldo que se muestra estaba guardado desde el inicio de sesión y no cambiaba con las ventas que iban entrando. Ahora se
+  // consulta el saldo real: con cada aviso en vivo (que vuelve a pedir todas las consultas), al volver a la app y cada 30 s.
+  const updateBalance = useAuthStore((s) => s.updateBalance);
+  const saldoReal = useQuery({
+    queryKey: ['wallet-balance', user?.id],
+    queryFn: async () => (await walletApi.balance()).data as { saldo: number },
+    enabled: hydrated && !!user && user.rol !== 'admin' && puede(user, 'verSaldo'),
+    refetchInterval: 30_000,
+    refetchOnWindowFocus: true,
+    retry: false,
+  });
+  const saldoNuevo = saldoReal.data?.saldo;
+  useEffect(() => {
+    if (typeof saldoNuevo === 'number' && Number.isFinite(saldoNuevo)) updateBalance(saldoNuevo);
+  }, [saldoNuevo, updateBalance]);
 
   // Espera a que zustand rehidrate desde localStorage antes de decidir si redirige a /login.
   // Sin esto, una recarga completa (p. ej. abrir un enlace de pago QR compartido en una pestaña nueva)
