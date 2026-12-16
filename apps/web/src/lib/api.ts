@@ -190,7 +190,7 @@ export const notificationsApi = {
 export const demoApi = {
   reiniciar:      () => api.post('/demo/reiniciar'),
   cuentas:        () => api.get('/demo/admin'),
-  crear:          (data: { cedula: string; nombre: string; correo: string; pin: string }) => api.post('/demo/admin', data),
+  crear:          (data: { cedula: string; nombre: string; pin: string }) => api.post('/demo/admin', data),
   reiniciarAdmin: (id: string) => api.post(`/demo/admin/${id}/reiniciar`),
 };
 

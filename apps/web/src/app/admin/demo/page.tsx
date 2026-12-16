@@ -14,11 +14,11 @@ export default function DemoPage() {
   const queryClient = useQueryClient();
   const { data, isLoading } = useQuery({ queryKey: ['admin-demo'], queryFn: async () => (await demoApi.cuentas()).data.cuentas as CuentaDemo[] });
   const cuentas = data ?? [];
-  const [form, setForm] = useState({ cedula: '', nombre: '', correo: '', pin: '' });
+  const [form, setForm] = useState({ cedula: '', nombre: '', pin: '' });
 
   const crear = useMutation({
     mutationFn: async () => (await demoApi.crear(form)).data,
-    onSuccess: (d) => { toast.success(d.mensaje); setForm({ cedula: '', nombre: '', correo: '', pin: '' }); queryClient.setQueryData(['admin-demo'], d.cuentas); },
+    onSuccess: (d) => { toast.success(d.mensaje); setForm({ cedula: '', nombre: '', pin: '' }); queryClient.setQueryData(['admin-demo'], d.cuentas); },
     onError: (e: any) => toast.error(e.response?.data?.mensaje || 'No se pudo crear la cuenta demo'),
   });
   const reiniciar = useMutation({
@@ -27,7 +27,7 @@ export default function DemoPage() {
     onError: (e: any) => toast.error(e.response?.data?.mensaje || 'No se pudo reiniciar la cuenta demo'),
   });
 
-  const valido = /^\d{6,18}$/.test(form.cedula) && form.nombre.trim().length >= 3 && /\S+@\S+\.\S+/.test(form.correo) && /^\d{4}$/.test(form.pin);
+  const valido = /^\d{6,18}$/.test(form.cedula) && form.nombre.trim().length >= 3 && /^\d{4}$/.test(form.pin);
   const campo = { width: '100%', background: 'rgba(var(--adm-card-rgb),.7)', border: '1.5px solid rgba(133,46,199,.3)', borderRadius: 10, padding: '9px 12px', fontSize: 14, color: 'var(--adm-text)', outline: 'none' } as const;
   const etiqueta = { display: 'block', fontSize: 12, color: 'var(--adm-muted)', marginBottom: 6 } as const;
 
@@ -36,8 +36,8 @@ export default function DemoPage() {
       <Panel>
         <PanelHeader title="Cuenta demo" icon={<PlayCircle size={16} />} />
         <div style={{ padding: '16px 20px', fontSize: 13, color: 'var(--adm-muted)', lineHeight: 1.6 }}>
-          Una empresa de ejemplo con dinero ficticio, para mostrarle la aplicación a clientes nuevos. Trae dos tiendas (Tienda Centro y Tienda Norte),
-          tres datáfonos y dos semanas de ventas de ejemplo. En ella los cobros con QR y con datáfono se pagan solos a los pocos segundos y los retiros
+          Una empresa de ejemplo con dinero ficticio, para mostrarle la aplicación a clientes nuevos. Trae una tienda (Tienda Centro),
+          dos datáfonos y dos semanas de ventas de ejemplo. En ella los cobros con QR y con datáfono se pagan solos a los pocos segundos y los retiros
           quedan enviados sin tocar ningún banco. No aparece en el Dashboard ni en ninguna otra pantalla del panel, y no puede enviarle dinero a
           cuentas reales ni recibirlo de ellas.
         </div>
@@ -53,7 +53,7 @@ export default function DemoPage() {
                   <div style={{ fontSize: 15, fontWeight: 700, color: 'var(--adm-text)' }}>{c.nombre} · saldo ficticio {fmt(c.saldo)}</div>
                   <div>Cuenta principal: cédula <strong>{c.cedula}</strong></div>
                   {c.sedes.map((s) => <div key={s.cedula}>{s.nombre}: cédula <strong>{s.cedula}</strong></div>)}
-                  <div style={{ color: 'var(--adm-muted)' }}>Todas entran con el PIN que elegiste al crearla.</div>
+                  <div style={{ color: 'var(--adm-muted)' }}>Las dos entran con el PIN que elegiste al crearla.</div>
                 </div>
                 <Btn disabled={reiniciar.isPending} onClick={() => { if (globalThis.confirm(`¿Reiniciar «${c.nombre}»? Se borra lo que se hizo en ella y vuelve el historial de ejemplo.`)) reiniciar.mutate(c.id); }}>
                   <RotateCcw size={14} /> {reiniciar.isPending && reiniciar.variables === c.id ? 'Reiniciando…' : 'Reiniciar demo'}
@@ -73,9 +73,6 @@ export default function DemoPage() {
           <label><span style={etiqueta}>Cédula / NIT para entrar</span>
             <input style={campo} inputMode="numeric" value={form.cedula} onChange={(e) => setForm({ ...form, cedula: e.target.value.replace(/\D/g, '') })} placeholder="Solo números" />
           </label>
-          <label><span style={etiqueta}>Correo</span>
-            <input style={campo} type="email" value={form.correo} onChange={(e) => setForm({ ...form, correo: e.target.value })} />
-          </label>
           <label><span style={etiqueta}>PIN de 4 dígitos</span>
             <input style={campo} type="password" inputMode="numeric" autoComplete="new-password" maxLength={4} value={form.pin} onChange={(e) => setForm({ ...form, pin: e.target.value.replace(/\D/g, '').slice(0, 4) })} />
           </label>
@@ -85,7 +82,7 @@ export default function DemoPage() {
             {crear.isPending ? 'Creando…' : 'Crear cuenta demo'}
           </Btn>
           <span style={{ fontSize: 12, color: 'var(--adm-muted)' }}>
-            Las tiendas usan la misma cédula terminada en 01 y 02{form.cedula ? ` (${form.cedula}01 y ${form.cedula}02)` : ''}, con el mismo PIN.
+            La tienda usa la misma cédula terminada en 01{form.cedula ? ` (${form.cedula}01)` : ''}, con el mismo PIN.
           </span>
         </div>
       </Panel>

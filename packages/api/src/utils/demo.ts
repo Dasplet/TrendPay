@@ -10,13 +10,12 @@ import { PREFIJO_DEMO } from './esDemo';
 import { logger } from './logger';
 
 // ══ Cuenta demo ══
-// Una empresa ficticia (con dos tiendas y tres datáfonos) para mostrarle la aplicación a clientes nuevos. Su dinero es ficticio:
+// Una empresa ficticia (con una tienda y dos datáfonos) para mostrarle la aplicación a clientes nuevos. Su dinero es ficticio:
 // los cobros con QR y con datáfono se "pagan solos" a los pocos segundos y los retiros se marcan enviados sin tocar ningún banco.
 // No aparece en las cifras ni en los listados del panel de administración. "Reiniciar" la devuelve a su historial de ejemplo.
 
 export const SEDES_DEMO = [
   { sufijo: '01', nombre: 'Tienda Centro', cajas: ['Caja 1', 'Caja 2'] },
-  { sufijo: '02', nombre: 'Tienda Norte', cajas: ['Caja 1'] },
 ] as const;
 
 export class ErrorDemo extends Error {
@@ -42,9 +41,12 @@ const DIAS_DE_HISTORIA = 14;
 const MONTOS_DATAFONO = [12_000, 18_500, 25_000, 32_900, 45_000, 49_900, 68_000, 89_900, 120_000, 154_000, 210_000];
 const MONTOS_QR = [8_000, 15_000, 22_000, 35_000, 54_000];
 
-export interface DatosNuevaDemo { cedula: string; nombre: string; correo: string; pin: string }
+export interface DatosNuevaDemo { cedula: string; nombre: string; pin: string }
 
-// Crea la empresa demo con sus tiendas (cédula de la empresa + "01" y + "02", mismo PIN), datáfonos, cuenta bancaria e historial
+// La demo no pide correo: lleva uno que no existe (dominio .invalid), así ningún aviso sale a una persona real
+const correoDemo = (cedula: string) => `demo-${cedula}@trendpay.invalid`;
+
+// Crea la empresa demo con su tienda (cédula de la empresa + "01", mismo PIN), datáfonos, cuenta bancaria e historial
 export async function crearCuentaDemo(d: DatosNuevaDemo): Promise<{ titularId: string }> {
   const cedulas = [d.cedula, ...SEDES_DEMO.map((s) => d.cedula + s.sufijo)];
   const usadas = await prisma.user.findMany({ where: { cedula: { in: cedulas } }, select: { cedula: true } });
@@ -55,7 +57,7 @@ export async function crearCuentaDemo(d: DatosNuevaDemo): Promise<{ titularId: s
   await prisma.$transaction(async (tx) => {
     await tx.user.create({
       data: {
-        id: titularId, cedula: d.cedula, nombre: d.nombre, correo: d.correo, ciudad: 'Bogotá', pinHash, rol: 'usuario',
+        id: titularId, cedula: d.cedula, nombre: d.nombre, correo: correoDemo(d.cedula), ciudad: 'Bogotá', pinHash, rol: 'usuario',
         esDemo: true, kycVerificado: true, kycNivel: 2, wallet: { create: { saldo: 0 } },
       },
     });
@@ -63,7 +65,7 @@ export async function crearCuentaDemo(d: DatosNuevaDemo): Promise<{ titularId: s
     for (const s of SEDES_DEMO) {
       const sedeId = randomUUID();
       await tx.user.create({
-        data: { id: sedeId, cedula: d.cedula + s.sufijo, nombre: s.nombre, correo: d.correo, ciudad: 'Bogotá', pinHash, rol: 'usuario', esDemo: true, kycVerificado: true, cuentaPadreId: titularId, ...PERMISOS_SEDE },
+        data: { id: sedeId, cedula: d.cedula + s.sufijo, nombre: s.nombre, correo: correoDemo(d.cedula), ciudad: 'Bogotá', pinHash, rol: 'usuario', esDemo: true, kycVerificado: true, cuentaPadreId: titularId, ...PERMISOS_SEDE },
       });
       for (const caja of s.cajas) {
         n += 1;

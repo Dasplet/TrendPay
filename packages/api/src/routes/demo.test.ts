@@ -28,21 +28,22 @@ describe('Cuenta demo: dinero ficticio, aislada de Kushki, de los bancos y de la
 
   async function crearDemo() {
     const admin = await crearUsuarioDePrueba({ rol: 'admin' });
-    const r = await request(app).post('/api/demo/admin').set(auth(admin)).send({ cedula: CEDULA, nombre: 'Café Demo', correo: 'demo@trendpay.test', pin: '1357' });
+    const r = await request(app).post('/api/demo/admin').set(auth(admin)).send({ cedula: CEDULA, nombre: 'Café Demo', pin: '1357' });
     expect(r.status).toBe(201);
     const titular = await prisma.user.findUniqueOrThrow({ where: { cedula: CEDULA } });
     const centro = await prisma.user.findUniqueOrThrow({ where: { cedula: `${CEDULA}01` } });
     return { admin, titular, centro };
   }
 
-  it('crea la empresa demo con sus tiendas, datáfonos e historial de ejemplo, y no aparece en el panel', async () => {
+  it('crea la empresa demo con su tienda, datáfonos e historial de ejemplo, y no aparece en el panel', async () => {
     const real = await crearUsuarioDePrueba({ saldo: 50_000, nombre: 'Cliente real' });
     const { admin, titular, centro } = await crearDemo();
 
     expect(titular).toMatchObject({ esDemo: true, cuentaPadreId: null, kycVerificado: true });
     expect(centro).toMatchObject({ esDemo: true, cuentaPadreId: titular.id, nombre: 'Tienda Centro' });
-    expect(await prisma.user.count({ where: { cuentaPadreId: titular.id } })).toBe(2);
-    expect(await prisma.terminalKushki.count({ where: { titularId: titular.id } })).toBe(3);
+    expect(await prisma.user.count({ where: { cuentaPadreId: titular.id } })).toBe(1);
+    expect(titular.correo).toMatch(/\.invalid$/); // no se pide correo: lleva uno que no existe
+    expect(await prisma.terminalKushki.count({ where: { titularId: titular.id } })).toBe(2);
     expect(await saldoDe(titular.id)).toBeGreaterThan(0);
     expect(await prisma.transaction.count({ where: { wallet: { userId: titular.id } } })).toBeGreaterThan(20);
     expect(await cuadra(titular.id)).toBe(true);
@@ -59,7 +60,7 @@ describe('Cuenta demo: dinero ficticio, aislada de Kushki, de los bancos y de la
     const conc = (await request(app).get('/api/admin/conciliacion').set(auth(admin))).body;
     expect(conc.saldo).toBe(50_000);
     expect((await request(app).get('/api/datafonos/admin/terminales').set(auth(admin))).status).toBe(200);
-    expect((await request(app).get('/api/demo/admin').set(auth(admin))).body.cuentas).toEqual([expect.objectContaining({ cedula: CEDULA, sedes: [expect.objectContaining({ cedula: `${CEDULA}01` }), expect.objectContaining({ cedula: `${CEDULA}02` })] })]);
+    expect((await request(app).get('/api/demo/admin').set(auth(admin))).body.cuentas).toEqual([expect.objectContaining({ cedula: CEDULA, sedes: [expect.objectContaining({ cedula: `${CEDULA}01`, nombre: 'Tienda Centro' })] })]);
     expect(http.post).not.toHaveBeenCalled();
     expect(http.get).not.toHaveBeenCalled();
   });
@@ -152,7 +153,7 @@ describe('Cuenta demo: dinero ficticio, aislada de Kushki, de los bancos y de la
 
   it('no permite crear una demo con una cédula que ya existe', async () => {
     const { admin } = await crearDemo();
-    const r = await request(app).post('/api/demo/admin').set(auth(admin)).send({ cedula: CEDULA, nombre: 'Otra demo', correo: 'otra@trendpay.test', pin: '2468' });
+    const r = await request(app).post('/api/demo/admin').set(auth(admin)).send({ cedula: CEDULA, nombre: 'Otra demo', pin: '2468' });
     expect(r.status).toBe(400);
   });
 });

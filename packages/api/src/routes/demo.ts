@@ -10,7 +10,7 @@ import { logger } from '../utils/logger';
 // ══ Cuenta demo ══
 // POST /api/demo/reiniciar                    → la empresa demo vuelve a su historial de ejemplo (la pide la propia cuenta demo)
 // GET  /api/demo/admin                        → empresas demo (administrador)
-// POST /api/demo/admin  { cedula, nombre, correo, pin } → crea una empresa demo con dos tiendas (administrador)
+// POST /api/demo/admin  { cedula, nombre, pin } → crea una empresa demo con una tienda (administrador)
 // POST /api/demo/admin/:id/reiniciar          → reinicia una empresa demo (administrador)
 const router = Router();
 
@@ -37,7 +37,6 @@ router.get('/admin', authenticate, requireAdmin, async (_req: Request, res: Resp
 const crearSchema = z.object({
   cedula: z.string().regex(/^\d{6,18}$/, 'La cédula debe tener entre 6 y 18 dígitos'),
   nombre: z.string().trim().min(3, 'Escribe el nombre de la empresa').max(120),
-  correo: z.string().email('Correo inválido'),
   pin: z.string().regex(/^\d{4}$/, 'El PIN debe tener 4 dígitos'),
 });
 
