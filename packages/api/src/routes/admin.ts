@@ -76,7 +76,7 @@ router.get('/metrics', authenticate, requireAdmin, async (req: Request, res: Res
         // Se muestran aparte en "Operaciones por tipo" (solo los que sí se hicieron)
         if (exitosa) {
           por_tipo.reembolso ??= { cantidad: 0, monto: 0 };
-          por_tipo.reembolso.cantidad += cantidad; por_tipo.reembolso.monto += monto;
+          por_tipo.reembolso.cantidad += cantidad; por_tipo.reembolso.monto -= efecto; // lo que salió del saldo (igual que en el cuadre)
         }
         continue;
       }
