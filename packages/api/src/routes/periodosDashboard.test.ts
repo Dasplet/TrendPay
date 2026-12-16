@@ -222,7 +222,9 @@ describe('Dashboard del administrador por periodo (API)', () => {
     const m = (await get(tokenPara(admin), 'metrics')).body.metricas;
     expect(m.total_volumen).toBe(150000);
     expect(m.total_comisiones).toBe(6000);
-    expect(m.por_tipo.reembolso).toEqual({ cantidad: 1, monto: 20000 }); // los reembolsos se muestran aparte
+    expect(m.reembolsos).toEqual({ cantidad: 1, monto: 20000 }); // los reembolsos se muestran aparte
+    expect(m.por_tipo.reembolso).toBeUndefined();
+    expect(m).toMatchObject({ cobros: 2, cobros_exitosos: 2 }); // solo cobros: sin reembolsos, retiros ni ajustes
     expect(m.por_tipo.datafono).toEqual({ cantidad: 1, monto: 100000 });   // y no inflan los datáfonos
     expect(m.cuadre).toEqual({ volumen: 150000, comisiones: 6000, reembolsos: 20000, retiros: 10000, ajustes_y_otros: 500, cambio_de_saldo: saldo });
     expect(m.cuadre.volumen - m.cuadre.comisiones - m.cuadre.reembolsos - m.cuadre.retiros + m.cuadre.ajustes_y_otros).toBe(m.saldo_plataforma);

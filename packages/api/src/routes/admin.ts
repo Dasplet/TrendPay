@@ -60,7 +60,7 @@ router.get('/metrics', authenticate, requireAdmin, async (req: Request, res: Res
     let total_volumen = 0, total_comisiones = 0, operaciones = 0, exitosas = 0;
     // Cuadre con el saldo: volumen − comisiones − reembolsos − retiros + ajustes y otros = cuánto cambiaron los saldos en el periodo
     // (con "todas las operaciones", el saldo en plataforma). "efecto" = saldo después − saldo antes de cada movimiento.
-    let reembolsos = 0, retiros = 0, efectoTotal = 0;
+    let reembolsos = 0, retiros = 0, efectoTotal = 0, reembolsos_cantidad = 0, cobros = 0, cobros_exitosos = 0;
     // Comisiones cobradas por tipo de operación (solo las exitosas): la suma es exactamente total_comisiones
     const comisiones_por_tipo: Record<string, number> = {};
     for (const g of porCategoria) {
@@ -72,12 +72,8 @@ router.get('/metrics', authenticate, requireAdmin, async (req: Request, res: Res
       operaciones += cantidad; if (exitosa) exitosas += cantidad;
       // Un reembolso o un retiro es dinero que SALE: no es volumen procesado
       if (g.categoria.startsWith('reembolso')) {
-        reembolsos -= efecto;
-        // Se muestran aparte en "Operaciones por tipo" (solo los que sí se hicieron)
-        if (exitosa) {
-          por_tipo.reembolso ??= { cantidad: 0, monto: 0 };
-          por_tipo.reembolso.cantidad += cantidad; por_tipo.reembolso.monto -= efecto; // lo que salió del saldo (igual que en el cuadre)
-        }
+        reembolsos -= efecto; // lo que salió del saldo
+        if (exitosa) reembolsos_cantidad += cantidad;
         continue;
       }
       if (g.categoria === 'retiro') {
@@ -86,6 +82,8 @@ router.get('/metrics', authenticate, requireAdmin, async (req: Request, res: Res
         por_tipo.retiro.cantidad += cantidad; por_tipo.retiro.monto += monto;
         continue;
       }
+      // Cobros: las operaciones que forman el volumen (sin reembolsos, retiros ni ajustes)
+      cobros += cantidad; if (exitosa) cobros_exitosos += cantidad;
       if (exitosa) {
         total_volumen += monto;
         total_comisiones += comision;
@@ -125,7 +123,7 @@ router.get('/metrics', authenticate, requireAdmin, async (req: Request, res: Res
     const comision_fija    = await comisionFijaPesos();
     const comision_datafono_pct = await comisionDatafonoPct();
     res.json({ ok: true, metricas: {
-      total_usuarios: totalUsuarios, saldo_plataforma: n(saldoAgg._sum.saldo), billeteras, total_volumen, total_comisiones, comisiones_por_tipo, cuadre, retiros_pendientes: retirosPend,
+      total_usuarios: totalUsuarios, saldo_plataforma: n(saldoAgg._sum.saldo), billeteras, total_volumen, total_comisiones, comisiones_por_tipo, cuadre, cobros, cobros_exitosos, reembolsos: { cantidad: reembolsos_cantidad, monto: reembolsos }, retiros_pendientes: retirosPend,
       comision_pct, comision_fija, comision_datafono_pct, periodo: rango.periodo, periodo_etiqueta: rango.etiqueta, operaciones, operaciones_exitosas: exitosas, por_tipo,
     } });
   } catch (e: any) { res.status(500).json({ ok: false, mensaje: e.message }); }

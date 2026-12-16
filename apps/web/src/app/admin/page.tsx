@@ -24,7 +24,6 @@ const TIPOS = [
   { clave: 'datafono', label: 'Datáfonos', color: AMBER },
   { clave: 'web', label: 'Página web', color: ACCENT },
   { clave: 'smartlink', label: 'Smartlinks', color: '#2ec4c4' },
-  { clave: 'reembolso', label: 'Reembolsos (salen)', color: '#e0606e' },
 ] as const;
 
 // Todas las consultas del dashboard se refrescan solas (tiempo real) y al volver a la pestaña
@@ -72,7 +71,11 @@ export default function AdminDashboard() {
 
   // ── KPIs ──
   const operaciones = num(m.operaciones);
-  const exitosas = num(m.operaciones_exitosas);
+  // Lo que forma el volumen: solo cobros (los reembolsos, retiros y ajustes van aparte)
+  const cobros = num(m.cobros ?? m.operaciones);
+  const cobrosExitosos = num(m.cobros_exitosos ?? m.operaciones_exitosas);
+  const reembolsosMonto = num(m.reembolsos?.monto);
+  const reembolsosCantidad = num(m.reembolsos?.cantidad);
   const volumen = num(m.total_volumen);
   const comisiones = num(m.total_comisiones);
   const comisionPct = num(m.comision_pct) || 3;
@@ -94,7 +97,6 @@ export default function AdminDashboard() {
   // ── Operaciones por tipo ──
   const porTipo = TIPOS.map((t) => ({ ...t, cantidad: num(m.por_tipo?.[t.clave]?.cantidad), monto: num(m.por_tipo?.[t.clave]?.monto) }));
   const maxTipo = Math.max(...porTipo.map((t) => t.monto), 1);
-  const reembolsosTipo = porTipo.find((t) => t.clave === 'reembolso') ?? { cantidad: 0, monto: 0 };
   const topTipo = [...porTipo].sort((a, b) => b.monto - a.monto)[0];
   // Cuadre del saldo (lo calcula el servidor): volumen − comisiones − reembolsos − retiros ± ajustes. Con "todas las operaciones"
   // da exactamente el saldo en plataforma; con otro periodo es cuánto cambió el saldo en ese periodo.
@@ -167,10 +169,12 @@ export default function AdminDashboard() {
 
       {/* KPIs */}
       <div className="adm-kpis">
-        <KpiRing title="Volumen procesado" value={fmt(volumen)} ringPct={pct(exitosas, operaciones)} ringLabel={`${Math.round(pct(exitosas, operaciones))}%`}
-          color={ACCENT_L} sub={`Cobros exitosos · ${exitosas} de ${operaciones} operaciones${reembolsosTipo.cantidad ? ` · reembolsos −${fmt(reembolsosTipo.monto)} (${reembolsosTipo.cantidad})` : ""}`} />
+        <KpiRing title="Volumen procesado" value={fmt(volumen)} ringPct={pct(cobrosExitosos, cobros)} ringLabel={`${Math.round(pct(cobrosExitosos, cobros))}%`}
+          color={ACCENT_L} sub={`${cobrosExitosos.toLocaleString('es-CO')} cobros exitosos de ${cobros.toLocaleString('es-CO')}`} />
         <KpiRing title="Comisiones cobradas" value={fmt(comisiones)} ringPct={pct(tasaEfectiva, comisionPct)} ringLabel={`${tasaEfectiva.toFixed(1)}%`}
           color={GREEN} sub={`Tasa efectiva · general ${comisionPct}% + ${fmt(num(m.comision_fija))} · datáfonos ${m.comision_datafono_pct ?? 0}%`} />
+        <KpiRing title="Reembolsos" value={fmt(reembolsosMonto)} ringPct={pct(reembolsosMonto, volumen)} ringLabel={`${pct(reembolsosMonto, volumen).toFixed(1)}%`}
+          color={RED} sub={`${reembolsosCantidad.toLocaleString('es-CO')} reembolso${reembolsosCantidad === 1 ? '' : 's'} · % de lo cobrado que se devolvió`} />
         <KpiRing title="Clientes" value={String(clientes.length)} ringPct={pct(verificados, clientes.length)} ringLabel={`${Math.round(pct(verificados, clientes.length))}%`}
           color={BLUE} sub={`${verificados} verificados${subcuentas ? ` · ${subcuentas} sede${subcuentas > 1 ? 's' : ''}` : ''}`} />
         <KpiRing title="Retiros pendientes" value={String(m.retiros_pendientes ?? pendientes.length)} ringPct={pct(m.retiros_pendientes ?? pendientes.length, retiros.length)} ringLabel={String(m.retiros_pendientes ?? pendientes.length)}
@@ -188,7 +192,7 @@ export default function AdminDashboard() {
           <div style={{ padding: '14px 20px 8px' }}>
             {porTipo.map((t) => (
               <BarRow key={t.clave} label={t.label} value={fmt(t.monto)} pct={pct(t.monto, maxTipo)} color={t.color}
-                sub={`${t.cantidad} operaciones · ${(pct(t.monto, volumen)).toFixed(t.monto > 0 && pct(t.monto, volumen) < 1 ? 1 : 0)}% ${t.clave === "reembolso" ? "de lo cobrado" : "del volumen"}`} />
+                sub={`${t.cantidad} operaciones · ${Math.round(pct(t.monto, porTipo.reduce((s, x) => s + x.monto, 0)))}% del volumen`} />
             ))}
           </div>
         </Panel>
