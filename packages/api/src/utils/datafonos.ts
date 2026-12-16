@@ -6,6 +6,7 @@ import { logger } from './logger';
 import { randomBytes } from 'node:crypto';
 import { buscarTransaccion, businessCodeDeTitular } from './kushkiOne';
 import { comisionDatafono } from './comision';
+import { esSerialDemo, ticketDemo, ESPERA_PAGO_DEMO_MS, PREFIJO_DEMO } from './esDemo';
 
 // ══════════════════════════════════════
 // COBROS CON DATÁFONO (Kushki One)
@@ -205,6 +206,8 @@ async function revertirReembolso(cobro: CobroDatafono, motivo: string): Promise<
 
 // Pregunta a Kushki por el reembolso en curso (usa el UUID de la anulación) y lo resuelve
 export async function resolverReembolso(cobro: CobroConTerminal): Promise<ResultadoCobro> {
+  // Cuenta demo: el reembolso ficticio se aplica de inmediato, sin preguntarle a Kushki
+  if (esSerialDemo(cobro.terminal.serial)) return cobro.estado === 'reembolsando' ? completarReembolso(cobro) : { estado: cobro.estado };
   if (!cobro.reembolsoClientId) return { estado: cobro.estado };
   const t = await buscarTransaccion(cobro.terminal.serial, cobro.reembolsoClientId);
   if (!t) return { estado: cobro.estado };
@@ -295,6 +298,11 @@ async function cerrarSinSaldo(cobro: CobroDatafono, estado: 'rechazado' | 'cance
 
 // Pregunta a Kushki por el cobro y lo resuelve. Lo usan el webhook (al llegar una aprobación) y la conciliación.
 export async function resolverCobro(cobro: CobroConTerminal): Promise<ResultadoCobro> {
+  // Cuenta demo: el datáfono ficticio aprueba el cobro a los pocos segundos, sin preguntarle a Kushki
+  if (esSerialDemo(cobro.terminal.serial)) {
+    if (cobro.estado !== 'pendiente' || Date.now() - cobro.createdAt.getTime() < ESPERA_PAGO_DEMO_MS) return { estado: cobro.estado };
+    return acreditarCobro(cobro, { montoAprobado: Number(cobro.monto), transactionReference: `${PREFIJO_DEMO}${cobro.id}`, ticketNumber: ticketDemo() });
+  }
   const t = await buscarTransaccion(cobro.terminal.serial, cobro.clientTransactionId);
   if (!t) return { estado: cobro.estado };
   if (t.estado === 'aprobada') return acreditarCobro(cobro, t);
@@ -393,6 +401,7 @@ export async function conciliarReembolsos(opts: { incluirExternos?: boolean } = 
       include: { terminal: true }, orderBy: { createdAt: 'desc' }, take: 50,
     });
     for (const cobro of aprobados) {
+      if (esSerialDemo(cobro.terminal.serial)) continue; // la demo no tiene nada en Kushki
       try {
         const t = await buscarTransaccion(cobro.terminal.serial, cobro.clientTransactionId);
         if (t?.estado === 'anulada') { await completarReembolso(cobro); aplicados += 1; }

@@ -32,6 +32,7 @@ import adminRouter     from './routes/admin';
 import userAuditRouter from './routes/userAudit';
 import kushkiRouter    from './routes/kushki';
 import datafonosRouter from './routes/datafonos';
+import demoRouter from './routes/demo';
 import eventosRouter from './routes/eventos';
 import { instalarAvisosDeCambios } from './utils/eventos';
 import bankAccountsRouter from './routes/bankAccounts';
@@ -127,6 +128,7 @@ app.use('/api/admin',       adminRouter);
 app.use('/api/user-audit',  userAuditRouter);
 app.use('/api/kushki',      kushkiRouter);
 app.use('/api/datafonos',   datafonosRouter);
+app.use('/api/demo',        demoRouter);
 app.use('/api/eventos',     eventosRouter);
 
 // ── Serve frontend static files ──

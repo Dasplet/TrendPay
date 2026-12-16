@@ -1,7 +1,8 @@
 import type { KushkiPayment } from '@prisma/client';
 import { prisma } from '../index';
 import { genCodigo } from './security';
-import { getTransferStatus } from './kushki';
+import { esReferenciaDemo, ticketDemo, ESPERA_PAGO_DEMO_MS } from './esDemo';
+import { getTransferStatus, type KushkiTransferStatus } from './kushki';
 import { credencialesDePago } from './comerciosKushki';
 import { logger } from './logger';
 import { calcularComision, comisionDescontada } from './comision';
@@ -25,7 +26,10 @@ export interface ResultadoPago {
 // nunca acreditan dos veces.
 export async function resolverPagoPse(pago: KushkiPayment): Promise<ResultadoPago> {
   // Un pago Bre-B de un cliente se consulta con las llaves de SU Branch; el resto, con las de TrendPay
-  const status = await getTransferStatus(pago.reference, await credencialesDePago(pago));
+  // Un pago de la cuenta demo nunca se le pregunta a Kushki: se da por pagado a los pocos segundos (y uno cancelado sigue cancelado)
+  const status: KushkiTransferStatus = esReferenciaDemo(pago.reference)
+    ? (pago.estado === 'pendiente' && Date.now() - pago.createdAt.getTime() >= ESPERA_PAGO_DEMO_MS ? { estado: 'aprobada', ticketNumber: ticketDemo() } : { estado: 'pendiente' })
+    : await getTransferStatus(pago.reference, await credencialesDePago(pago));
 
   // Un QR Bre-B cancelado (o vencido) queda "rechazado" aquí, pero el banco todavía puede dejar pagarlo: se vuelve a mirar en Kushki
   // y, si resulta aprobado, se acredita (el dinero ya llegó a Kushki; si no se acreditara se perdería).

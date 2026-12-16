@@ -4,6 +4,7 @@ import { prisma } from '../index';
 import { authenticate } from '../middleware/auth';
 import { walletLimiter } from '../middleware/rateLimiter';
 import { conCuenta } from '../utils/cuentas';
+import { noEnDemo } from '../utils/esDemo';
 import { logger } from '../utils/logger';
 
 // ══════════════════════════════════════
@@ -56,7 +57,7 @@ router.get('/', authenticate, conCuenta('recargar'), async (req: Request, res: R
 });
 
 // ══ POST /api/llaves-breb ══
-router.post('/', authenticate, walletLimiter, conCuenta('recargar'), async (req: Request, res: Response) => {
+router.post('/', authenticate, walletLimiter, conCuenta('recargar'), noEnDemo, async (req: Request, res: Response) => {
   if (req.cuenta!.titularId !== req.user!.id) return res.status(403).json({ ok: false, mensaje: 'Solo la cuenta principal puede administrar las llaves Bre-B' });
   const parse = crearSchema.safeParse(req.body);
   if (!parse.success) return res.status(400).json({ ok: false, mensaje: 'Indica el tipo de llave y su valor' });
@@ -92,7 +93,7 @@ router.post('/', authenticate, walletLimiter, conCuenta('recargar'), async (req:
 });
 
 // ══ DELETE /api/llaves-breb/:id ══
-router.delete('/:id', authenticate, walletLimiter, conCuenta('recargar'), async (req: Request, res: Response) => {
+router.delete('/:id', authenticate, walletLimiter, conCuenta('recargar'), noEnDemo, async (req: Request, res: Response) => {
   if (req.cuenta!.titularId !== req.user!.id) return res.status(403).json({ ok: false, mensaje: 'Solo la cuenta principal puede administrar las llaves Bre-B' });
   try {
     const borrada = await prisma.llaveBreb.deleteMany({ where: { id: req.params.id, userId: req.cuenta!.titularId } });

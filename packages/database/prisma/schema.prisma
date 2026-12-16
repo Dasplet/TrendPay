@@ -42,6 +42,8 @@ model User {
   // saldo en cero, se borran sus datos personales. eliminadoAt marca la cuenta ya anonimizada (no sale en ningún listado).
   eliminacionProgramadaAt DateTime? @map("eliminacion_programada_at")
   eliminadoAt     DateTime? @map("eliminado_at")
+  // Cuenta de demostración: su dinero es ficticio. Nada de lo que hace llega a Kushki ni a un banco, y no cuenta en las cifras de TrendPay
+  esDemo          Boolean   @default(false) @map("es_demo")
   createdAt       DateTime  @default(now()) @map("created_at")
   updatedAt       DateTime  @updatedAt @map("updated_at")
 

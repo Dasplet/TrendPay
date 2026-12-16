@@ -17,6 +17,7 @@ export interface Cuenta {
   esSubcuenta: boolean;
   permisos: Permisos;
   eliminacionProgramadaAt: Date | null; // la cuenta se está eliminando: solo puede ver su saldo y retirarlo
+  esDemo: boolean;     // cuenta de demostración: dinero ficticio, nada sale a Kushki ni a un banco
 }
 
 // Todas las sedes (cuentas hijo) tienen el mismo formato: no ven el saldo, solo recargan/cobran y no envían ni retiran.
@@ -41,6 +42,7 @@ interface UsuarioConPermisos {
   permisoEnviar: boolean;
   permisoRetirar: boolean;
   eliminacionProgramadaAt?: Date | null;
+  esDemo?: boolean;
 }
 
 export function cuentaDe(user: UsuarioConPermisos): Cuenta {
@@ -55,6 +57,7 @@ export function cuentaDe(user: UsuarioConPermisos): Cuenta {
       retirar: user.permisoRetirar,
     },
     eliminacionProgramadaAt: user.eliminacionProgramadaAt ?? null,
+    esDemo: user.esDemo === true,
   };
 }
 
@@ -121,6 +124,7 @@ export function datosBilletera(user: UsuarioConBilletera) {
     walletId: wallet?.id,
     permisos: cuenta.permisos,
     eliminacionProgramadaAt: cuenta.eliminacionProgramadaAt,
+    esDemo: cuenta.esDemo,
     cuentaPadre: user.cuentaPadre ? { id: user.cuentaPadre.id, nombre: user.cuentaPadre.nombre } : null,
   };
 }

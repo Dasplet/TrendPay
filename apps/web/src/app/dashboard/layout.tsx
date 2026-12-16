@@ -14,6 +14,7 @@ import { CodigoOperacion } from '@/components/user/CodigoOperacion';
 import { NotificacionesUsuario } from '@/components/user/NotificacionesUsuario';
 import { ThemeToggle } from '@/components/ThemeToggle';
 import { MenuUsuario } from '@/components/user/MenuUsuario';
+import { AvisoDemo } from '@/components/user/AvisoDemo';
 
 // Título y subtítulo de la barra superior según la pantalla (se toma la ruta más específica que coincida)
 // Accesos fijos de la barra inferior en el celular; el resto de opciones van en "Más"
@@ -195,6 +196,7 @@ export default function DashboardLayout({ children }: Readonly<{ children: React
             Hasta entonces solo puedes retirar tu saldo. Retíralo antes de esa fecha.
           </div>
         )}
+        <AvisoDemo />
         {children}
       </div>
       <CodigoOperacion />

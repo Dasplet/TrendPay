@@ -21,6 +21,10 @@ import { solicitarEliminacion, cancelarEliminacion, ErrorEliminacion } from '../
 
 const router = Router();
 
+// Las cuentas demo (dinero ficticio) no cuentan en ninguna cifra ni listado del panel: solo se ven en "Cuenta demo"
+const SIN_DEMO = { esDemo: false } as const;
+const SIN_DEMO_TX = { wallet: { user: SIN_DEMO } } as const;
+
 // ══ GET /api/admin/metrics ══
 // ?periodo=hoy|ayer|7d|15d|1m|3m|6m|12m|todo (por defecto todo): volumen, comisiones y operaciones se calculan dentro del periodo;
 // el saldo, las billeteras y los retiros pendientes son el estado de ahora y no cambian con el filtro.
@@ -32,17 +36,17 @@ router.get('/conciliacion', authenticate, requireAdmin, async (_req: Request, re
       SELECT t.categoria, t.status, COUNT(*) AS cantidad, SUM(t.monto_bruto) AS bruto, SUM(t.comision_valor) AS comision,
              SUM(t.monto_neto) AS neto, SUM(t.saldo_despues - t.saldo_antes) AS efecto
       FROM transactions t JOIN wallets w ON w.id = t.wallet_id JOIN users u ON u.id = w.user_id
-      WHERE u.eliminado_at IS NULL
+      WHERE u.eliminado_at IS NULL AND u.es_demo = false
       GROUP BY t.categoria, t.status ORDER BY t.categoria, t.status`;
     const n = (v: unknown) => Number.parseFloat(String(v ?? '0')) || 0;
-    const saldo = await prisma.wallet.aggregate({ where: { user: { eliminadoAt: null } }, _sum: { saldo: true } });
+    const saldo = await prisma.wallet.aggregate({ where: { user: { eliminadoAt: null, esDemo: false } }, _sum: { saldo: true } });
     const desglose = filas.map((f) => ({ categoria: f.categoria, estado: f.status, cantidad: Number(f.cantidad), bruto: n(f.bruto), comision: n(f.comision), neto: n(f.neto), efecto: n(f.efecto) }));
     // Comisiones de los cobros exitosos por categoría y porcentaje: cuánto fue el porcentaje y cuánto la parte fija
     const porTasa = await prisma.$queryRaw<{ categoria: string; pct: unknown; cantidad: bigint; bruto: unknown; comision: unknown; con_fija: bigint }[]>`
       SELECT t.categoria, t.comision_pct AS pct, COUNT(*) AS cantidad, SUM(t.monto_bruto) AS bruto, SUM(t.comision_valor) AS comision,
              COUNT(*) FILTER (WHERE t.comision_valor - ROUND(t.monto_bruto * t.comision_pct / 100) >= 400) AS con_fija
-      FROM transactions t
-      WHERE t.status = 'exitosa' AND t.categoria IN ('consigna', 'datafono', 'pago_web')
+      FROM transactions t JOIN wallets w ON w.id = t.wallet_id JOIN users u ON u.id = w.user_id
+      WHERE t.status = 'exitosa' AND t.categoria IN ('consigna', 'datafono', 'pago_web') AND u.es_demo = false
       GROUP BY t.categoria, t.comision_pct ORDER BY t.categoria, t.comision_pct`;
     const comisiones = porTasa.map((f) => ({ categoria: f.categoria, pct: n(f.pct), cantidad: Number(f.cantidad), conFija: Number(f.con_fija), bruto: n(f.bruto), comision: n(f.comision) }));
     res.json({ ok: true, saldo: n(saldo._sum.saldo), efectoTotal: desglose.reduce((a, f) => a + f.efecto, 0), desglose, comisiones });
@@ -53,15 +57,15 @@ router.get('/metrics', authenticate, requireAdmin, async (req: Request, res: Res
   try {
     const rango = rangoDelPeriodo(periodoDe(req.query.periodo));
     const [totalUsuarios, porCategoria, retirosPend, saldoAgg, billeteras] = await Promise.all([
-      prisma.user.count({ where: { eliminadoAt: null } }),
+      prisma.user.count({ where: { eliminadoAt: null, esDemo: false } }),
       prisma.transaction.groupBy({
-        by: ['categoria', 'status'], where: { createdAt: filtroDeFecha(rango) },
+        by: ['categoria', 'status'], where: { createdAt: filtroDeFecha(rango), ...SIN_DEMO_TX },
         _count: { _all: true }, _sum: { montoBruto: true, comisionValor: true, saldoAntes: true, saldoDespues: true },
       }),
-      prisma.withdrawal.count({ where: { status: 'pendiente' } }).catch(() => 0),
+      prisma.withdrawal.count({ where: { status: 'pendiente', user: SIN_DEMO } }).catch(() => 0),
       // Saldo real de todas las billeteras (no depende de cuántos usuarios cargue la pantalla)
-      prisma.wallet.aggregate({ where: { user: { eliminadoAt: null } }, _sum: { saldo: true } }),
-      prisma.wallet.count({ where: { user: { eliminadoAt: null } } }),
+      prisma.wallet.aggregate({ where: { user: { eliminadoAt: null, esDemo: false } }, _sum: { saldo: true } }),
+      prisma.wallet.count({ where: { user: { eliminadoAt: null, esDemo: false } } }),
     ]);
     const n = (v: unknown) => Number.parseFloat(String(v ?? '0')) || 0;
     const por_tipo: Record<string, { cantidad: number; monto: number }> = {};
@@ -109,7 +113,7 @@ router.get('/metrics', authenticate, requireAdmin, async (req: Request, res: Res
     };
     // Los pagos por Smartlink se guardan como pagos de la página web: se sacan de "web" para mostrarlos aparte
     const smartlinks = await prisma.transaction.aggregate({
-      where: { categoria: 'pago_web', status: 'exitosa', createdAt: filtroDeFecha(rango), metadata: { path: ['terminal'], string_starts_with: 'LINK-' } },
+      where: { categoria: 'pago_web', status: 'exitosa', createdAt: filtroDeFecha(rango), ...SIN_DEMO_TX, metadata: { path: ['terminal'], string_starts_with: 'LINK-' } },
       _count: { _all: true }, _sum: { montoBruto: true },
     });
     if (smartlinks._count._all > 0) {
@@ -119,7 +123,7 @@ router.get('/metrics', authenticate, requireAdmin, async (req: Request, res: Res
     }
     // Los cobros por QR Bre-B se guardan como consignaciones: su comisión se muestra aparte
     const comisionQr = await prisma.transaction.aggregate({
-      where: { categoria: 'consigna', status: 'exitosa', createdAt: filtroDeFecha(rango), descripcion: { startsWith: 'Cobro Bre-B' } },
+      where: { categoria: 'consigna', status: 'exitosa', createdAt: filtroDeFecha(rango), ...SIN_DEMO_TX, descripcion: { startsWith: 'Cobro Bre-B' } },
       _sum: { comisionValor: true },
     });
     const qrComision = n(comisionQr._sum.comisionValor);
@@ -129,8 +133,8 @@ router.get('/metrics', authenticate, requireAdmin, async (req: Request, res: Res
     }
     // Retiros a bancos: lo ya enviado en el periodo, y lo que está esperando (ahora, sin importar el periodo)
     const [retirosHechos, retirosEnEspera] = await Promise.all([
-      prisma.withdrawal.aggregate({ where: { status: 'procesado', createdAt: filtroDeFecha(rango) }, _count: { _all: true }, _sum: { monto: true } }),
-      prisma.withdrawal.aggregate({ where: { status: { in: ['pendiente', 'en_proceso'] } }, _count: { _all: true }, _sum: { monto: true } }),
+      prisma.withdrawal.aggregate({ where: { status: 'procesado', createdAt: filtroDeFecha(rango), user: SIN_DEMO }, _count: { _all: true }, _sum: { monto: true } }),
+      prisma.withdrawal.aggregate({ where: { status: { in: ['pendiente', 'en_proceso'] }, user: SIN_DEMO }, _count: { _all: true }, _sum: { monto: true } }),
     ]);
     const retiros_resumen = {
       hechos: { cantidad: retirosHechos._count._all, monto: n(retirosHechos._sum.monto) },
@@ -156,7 +160,7 @@ router.get('/users', authenticate, requireAdmin, async (req: Request, res: Respo
       orderBy: { createdAt: 'desc' },
       include: { wallet: true, cuentaPadre: { select: { nombre: true, wallet: true } } },
       // Las cuentas eliminadas ya no existen para el sistema: no salen en ningún listado
-      where: { eliminadoAt: null, ...(q ? { OR: [
+      where: { eliminadoAt: null, esDemo: false, ...(q ? { OR: [
         { nombre: { contains: q, mode: 'insensitive' } },
         { cedula: { contains: q } },
         { correo: { contains: q, mode: 'insensitive' } },
@@ -348,9 +352,9 @@ router.get('/alertas', authenticate, requireAdmin, async (_req: Request, res: Re
     const ahora = new Date();
     const hace = (min: number) => new Date(ahora.getTime() - min * 60_000);
     const [retiros, bloqueadas, pagos, cobrosRevision, reembolsos, eliminaciones, negativas] = await Promise.all([
-      prisma.withdrawal.findMany({ where: { status: { in: ['pendiente', 'en_proceso'] } }, include: { user: { select: { nombre: true, cedula: true } } }, orderBy: { createdAt: 'asc' }, take: 100 }),
+      prisma.withdrawal.findMany({ where: { status: { in: ['pendiente', 'en_proceso'] }, user: SIN_DEMO }, include: { user: { select: { nombre: true, cedula: true } } }, orderBy: { createdAt: 'asc' }, take: 100 }),
       prisma.user.findMany({ where: { eliminadoAt: null, bloqueadoHasta: { gt: ahora } }, select: { nombre: true, cedula: true, bloqueadoHasta: true, updatedAt: true }, take: 100 }),
-      prisma.kushkiPayment.findMany({ where: { estado: 'pendiente', createdAt: { lte: hace(30) } }, orderBy: { createdAt: 'asc' }, take: 100 }),
+      prisma.kushkiPayment.findMany({ where: { estado: 'pendiente', createdAt: { lte: hace(30) }, user: SIN_DEMO }, orderBy: { createdAt: 'asc' }, take: 100 }),
       prisma.cobroDatafono.findMany({ where: { estado: 'revision' }, include: { terminal: { select: { alias: true } } }, take: 100 }),
       prisma.cobroDatafono.findMany({ where: { estado: 'reembolsando', updatedAt: { lte: hace(30) } }, include: { terminal: { select: { alias: true } } }, take: 100 }),
       prisma.user.findMany({ where: { eliminadoAt: null, eliminacionProgramadaAt: { lte: ahora } }, select: { id: true, nombre: true, cedula: true, eliminacionProgramadaAt: true }, take: 100 }),
@@ -431,7 +435,7 @@ router.get('/transactions', authenticate, requireAdmin, async (req: Request, res
     const limit = Number.parseInt(req.query.limit as string) || 300;
     const rango = rangoDelPeriodo(periodoDe(req.query.periodo));
     const txs = await prisma.transaction.findMany({
-      where: { createdAt: filtroDeFecha(rango) },
+      where: { createdAt: filtroDeFecha(rango), ...SIN_DEMO_TX },
       take: limit, orderBy: { createdAt: 'desc' },
       include: { user: { select: { nombre: true, cedula: true } } },
     });
@@ -450,7 +454,7 @@ router.get('/dashboard-chart', authenticate, requireAdmin, async (req: Request, 
     const periodo = req.query.periodo === undefined && meses ? (meses >= 12 ? '12m' : meses >= 6 ? '6m' : meses >= 3 ? '3m' : '1m') : periodoDe(req.query.periodo);
     const rango = rangoDelPeriodo(periodo);
     const txs = await prisma.transaction.findMany({
-      where: { categoria: { not: 'ajuste' }, createdAt: filtroDeFecha(rango) },
+      where: { categoria: { not: 'ajuste' }, createdAt: filtroDeFecha(rango), ...SIN_DEMO_TX },
       select: { montoBruto: true, comisionValor: true, createdAt: true },
     });
     const { granularidad, datos } = construirSerie(rango, txs.map((t) => ({ createdAt: t.createdAt, volumen: Number.parseFloat(t.montoBruto.toString()), comisiones: Number.parseFloat(t.comisionValor.toString()) })));
@@ -557,13 +561,13 @@ router.get('/kushki/pagos', authenticate, requireAdmin, async (req: Request, res
     const fecha = filtroDeFecha(rangoDelPeriodo(periodoDe(req.query.periodo)));
     const [pagos, totales, porMetodo] = await Promise.all([
       prisma.kushkiPayment.findMany({
-        where: { createdAt: fecha, ...(estado ? { estado } : {}) },
+        where: { createdAt: fecha, user: SIN_DEMO, ...(estado ? { estado } : {}) },
         orderBy: { createdAt: 'desc' },
         take: 100,
         include: { user: { select: { nombre: true, cedula: true } } },
       }),
-      prisma.kushkiPayment.groupBy({ by: ['estado'], where: { createdAt: fecha }, _count: { _all: true }, _sum: { monto: true } }),
-      prisma.kushkiPayment.groupBy({ by: ['metodo', 'estado'], where: { createdAt: fecha }, _count: { _all: true }, _sum: { monto: true } }),
+      prisma.kushkiPayment.groupBy({ by: ['estado'], where: { createdAt: fecha, user: SIN_DEMO }, _count: { _all: true }, _sum: { monto: true } }),
+      prisma.kushkiPayment.groupBy({ by: ['metodo', 'estado'], where: { createdAt: fecha, user: SIN_DEMO }, _count: { _all: true }, _sum: { monto: true } }),
     ]);
 
     res.json({
@@ -572,7 +576,7 @@ router.get('/kushki/pagos', authenticate, requireAdmin, async (req: Request, res
       // Por medio de pago (tarjeta, PSE, QR Bre-B) y estado, sobre todo el periodo (la lista de pagos se corta en 100)
       porMetodo: porMetodo.map((t) => ({ metodo: t.metodo, estado: t.estado, cantidad: t._count._all, monto: Number(t._sum.monto ?? 0) })),
       // Lo cobrado por canal en todas las empresas (datáfonos Kushki One, página web, Smartlinks y QR Bre-B), igual que "Mis ventas"
-      canales: (await resumenDeCobros({}, fecha, {})).porCanal,
+      canales: (await resumenDeCobros({ terminal: { titular: SIN_DEMO } }, fecha, { user: SIN_DEMO })).porCanal,
       pagos: pagos.map((p) => ({
         id: p.id,
         metodo: p.metodo,

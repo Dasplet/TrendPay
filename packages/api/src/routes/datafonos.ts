@@ -13,6 +13,7 @@ import {
   comisionDatafonoPct, comisionDatafonoDeEmpresa, comisionesPropias, guardarComisionDatafonoEmpresa, guardarComisionDatafonoPct, webhookDatafonoUrl, tokenWebhookValido, datafonosListosParaEmpresa, urlPublicaApi,
   terminalOcupado, procesarEvento, resolverCobro, resolverReembolso, netoDelCobro, type CobroConTerminal,
 } from '../utils/datafonos';
+import { esSerialDemo } from '../utils/esDemo';
 import { registrarWebhook } from '../utils/kushkiWebhookLog';
 import { firmaKushkiValida } from '../utils/kushkiWebhook';
 import { terminalDelAviso, webhookSecretDeTitular, procesarAvisoTerminal, claveDelAviso, resumenParaRegistro, serialesDelAviso } from '../utils/ventasTerminal';
@@ -63,7 +64,7 @@ router.get('/terminales', authenticate, conCuenta('recargar'), async (req: Reque
     where: { titularId: cuenta.titularId, activo: true, ...(cuenta.esSubcuenta ? { OR: [{ sedeId: req.user!.id }, { sedeId: null }] } : {}) },
     orderBy: { alias: 'asc' },
   });
-  const disponible = (await datafonosListosParaEmpresa(cuenta.titularId)).listo;
+  const disponible = cuenta.esDemo || (await datafonosListosParaEmpresa(cuenta.titularId)).listo; // la demo tiene datáfonos ficticios
   const ocupados = await Promise.all(terminales.map((t) => terminalOcupado(t.id)));
   res.json({
     ok: true,
@@ -156,7 +157,7 @@ router.post('/cobros', authenticate, walletLimiter, conCuenta('recargar'), async
 
   // La empresa dueña del datáfono necesita su Business-Code de Kushki One y la dirección pública del API
   const webhookUrl = await webhookDatafonoUrl();
-  if (!webhookUrl || !(await datafonosListosParaEmpresa(cuenta.titularId)).listo) {
+  if (!cuenta.esDemo && (!webhookUrl || !(await datafonosListosParaEmpresa(cuenta.titularId)).listo)) {
     return res.status(503).json({ ok: false, mensaje: 'El cobro con datáfono todavía no está habilitado para esta empresa' });
   }
   if (await terminalOcupado(terminal.id)) return res.status(409).json({ ok: false, mensaje: 'Ese datáfono tiene un cobro en curso. Espera a que termine' });
@@ -165,6 +166,9 @@ router.post('/cobros', authenticate, walletLimiter, conCuenta('recargar'), async
     data: { terminalId: terminal.id, userId: req.user!.id, clientTransactionId: randomUUID(), monto, comisionPct: await comisionDatafonoDeEmpresa(terminal.titularId), comisionFija: await comisionFijaPesos() },
     include: { terminal: true },
   });
+
+  // Cuenta demo: no hay aparato. El cobro se aprueba solo a los pocos segundos, cuando la pantalla pregunta por él (resolverCobro)
+  if (cuenta.esDemo) return res.status(201).json({ ok: true, cobro: mapCobro(cobro) });
 
   try {
     await enviarCobroAsync(terminal.serial, { monto, clientTransactionId: cobro.clientTransactionId, eventsWebhookUrl: webhookUrl, referencia: cobro.id });
@@ -223,11 +227,11 @@ router.post('/cobros/:id/reembolsar', authenticate, walletLimiter, conCuenta('re
   if (!cobro) return res.status(404).json({ ok: false, mensaje: 'Cobro no encontrado' });
 
   const webhookUrl = await webhookDatafonoUrl();
-  if (!webhookUrl || !(await datafonosListosParaEmpresa(cuenta.titularId)).listo) return res.status(503).json({ ok: false, mensaje: 'El cobro con datáfono todavía no está habilitado para esta empresa' });
+  if (!cuenta.esDemo && (!webhookUrl || !(await datafonosListosParaEmpresa(cuenta.titularId)).listo)) return res.status(503).json({ ok: false, mensaje: 'El cobro con datáfono todavía no está habilitado para esta empresa' });
   if (cobro.estado !== 'aprobado') return res.status(409).json({ ok: false, mensaje: cobro.estado === 'reembolsando' ? 'Este cobro ya tiene un reembolso en curso' : cobro.estado === 'reembolsado' ? 'Este cobro ya fue reembolsado' : 'Solo se pueden reembolsar cobros aprobados' });
   if (!cobro.transactionReference) return res.status(409).json({ ok: false, mensaje: 'Este cobro no tiene la referencia de Kushki necesaria para reembolsarlo' });
   // Kushki pide esperar al menos 1 minuto después del cobro antes de anularlo (se cuenta desde que se inició el cobro)
-  if (Date.now() - cobro.createdAt.getTime() < 90_000) return res.status(409).json({ ok: false, mensaje: 'Espera un minuto después del cobro para reembolsarlo' });
+  if (!cuenta.esDemo && Date.now() - cobro.createdAt.getTime() < 90_000) return res.status(409).json({ ok: false, mensaje: 'Espera un minuto después del cobro para reembolsarlo' });
 
   const neto = netoDelCobro(cobro);
   const wallet = await prisma.wallet.findUnique({ where: { userId: cuenta.titularId } });
@@ -238,6 +242,12 @@ router.post('/cobros/:id/reembolsar', authenticate, walletLimiter, conCuenta('re
   const reembolsoClientId = randomUUID();
   const reclamo = await prisma.cobroDatafono.updateMany({ where: { id: cobro.id, estado: 'aprobado' }, data: { estado: 'reembolsando', reembolsoClientId, reembolsadoPor: req.user!.id, detalle: null } });
   if (reclamo.count === 0) return res.status(409).json({ ok: false, mensaje: 'Este cobro ya tiene un reembolso en curso' });
+
+  // Cuenta demo: el reembolso ficticio se aplica de inmediato
+  if (cuenta.esDemo) {
+    const r = await resolverReembolso({ ...cobro, estado: 'reembolsando', reembolsoClientId });
+    return res.status(202).json({ ok: true, mensaje: 'Reembolso aplicado (demostración)', cobro: mapCobro({ ...cobro, estado: r.estado }) });
+  }
 
   try {
     await enviarReembolsoAsync(cobro.terminal.serial, { monto: Number(cobro.monto), transactionReference: cobro.transactionReference, clientTransactionId: reembolsoClientId, eventsWebhookUrl: webhookUrl });
@@ -259,7 +269,7 @@ router.get('/cobros/:id', authenticate, conCuenta('recargar'), async (req: Reque
   if (!cobro) return res.status(404).json({ ok: false, mensaje: 'Cobro no encontrado' });
 
   const enReembolso = cobro.estado === 'reembolsando';
-  if ((cobro.estado === 'pendiente' || enReembolso) && Date.now() - (enReembolso ? cobro.updatedAt : cobro.createdAt).getTime() > 20_000) {
+  if ((cobro.estado === 'pendiente' || enReembolso) && (esSerialDemo(cobro.terminal.serial) || Date.now() - (enReembolso ? cobro.updatedAt : cobro.createdAt).getTime() > 20_000)) {
     try {
       await (enReembolso ? resolverReembolso(cobro) : resolverCobro(cobro));
       cobro = (await prisma.cobroDatafono.findFirst({ where: donde, include: { terminal: true } })) ?? cobro;
@@ -484,6 +494,7 @@ async function validarSede(titularId: string, sedeId: string | null | undefined)
 // GET /api/datafonos/admin/terminales
 router.get('/admin/terminales', authenticate, requireAdmin, async (_req: Request, res: Response) => {
   const terminales = await prisma.terminalKushki.findMany({
+    where: { titular: { esDemo: false } }, // los datáfonos ficticios de la cuenta demo no se administran aquí
     include: { titular: { select: { nombre: true } }, sede: { select: { nombre: true } }, _count: { select: { cobros: true } } },
     orderBy: [{ titularId: 'asc' }, { alias: 'asc' }],
   });
@@ -816,12 +827,13 @@ router.post('/admin/recalcular-comision', authenticate, requireAdmin, async (req
 router.get('/admin/resumen', authenticate, requireAdmin, async (req: Request, res: Response) => {
   const periodo = periodoDe(req);
   const desde = inicioDePeriodo(periodo);
-  res.json({ ok: true, periodo, desde, ...(await resumenDeCobros({}, desde)) });
+  res.json({ ok: true, periodo, desde, ...(await resumenDeCobros({ terminal: { titular: { esDemo: false } } }, desde)) });
 });
 
 // GET /api/datafonos/admin/cobros  → últimos cobros de todos los datáfonos
 router.get('/admin/cobros', authenticate, requireAdmin, async (_req: Request, res: Response) => {
   const cobros = await prisma.cobroDatafono.findMany({
+    where: { terminal: { titular: { esDemo: false } } },
     include: { terminal: { include: { titular: { select: { nombre: true } } } }, user: { select: { nombre: true } } },
     orderBy: { createdAt: 'desc' },
     take: 50,

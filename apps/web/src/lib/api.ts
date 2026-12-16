@@ -187,6 +187,13 @@ export const notificationsApi = {
   clear:   () => api.delete('/users/notifications'),
 };
 
+export const demoApi = {
+  reiniciar:      () => api.post('/demo/reiniciar'),
+  cuentas:        () => api.get('/demo/admin'),
+  crear:          (data: { cedula: string; nombre: string; correo: string; pin: string }) => api.post('/demo/admin', data),
+  reiniciarAdmin: (id: string) => api.post(`/demo/admin/${id}/reiniciar`),
+};
+
 export const adminApi = {
   metrics:      (periodo?: string) => api.get('/admin/metrics', { params: { periodo } }),
   users:        (params?: any) => api.get('/admin/users', { params }),

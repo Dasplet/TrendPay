@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import toast from 'react-hot-toast';
+import QRCode from 'qrcode';
 import { QrCode } from 'lucide-react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useAuthStore } from '@/store/authStore';
@@ -13,6 +14,7 @@ const tituloConIcono = { display: 'flex', alignItems: 'center', gap: 8 } as cons
 export default function CobrarQrPage() {
   const queryClient = useQueryClient();
   const refreshUser = useAuthStore((s) => s.refreshUser);
+  const esDemo = useAuthStore((s) => !!s.user?.esDemo);
   // ── QR Bre-B (cualquier banco): lo genera Kushki con el Branch de la empresa ──
   // Solo se ofrece si Kushki confirma que Bre-B está activo en ese Branch.
   const metodosQ = useQuery({
@@ -110,7 +112,11 @@ export default function CobrarQrPage() {
   }, [verificando, refreshUser, queryClient]);
 
   const brebMutation = useMutation({
-    mutationFn: async () => (await kushkiApi.iniciarBreB(Number(brebMonto))).data as { qr: string; token: string; expiraEnSegundos: number; comision: number; neto: number },
+    mutationFn: async () => {
+      const data = (await kushkiApi.iniciarBreB(Number(brebMonto))).data as { qr: string | null; qrTexto?: string; token: string; expiraEnSegundos: number; comision: number; neto: number };
+      // Cuenta demo: el servidor no pide un QR a Kushki; se dibuja uno de ejemplo aquí
+      return { ...data, qr: data.qr ?? await QRCode.toDataURL(data.qrTexto ?? 'TrendPay demo', { margin: 1, width: 320 }) };
+    },
     onSuccess: (data) => {
       setAhora(Date.now());
       setBreb({ qr: data.qr, token: data.token, monto: Number(brebMonto), venceEn: Date.now() + data.expiraEnSegundos * 1000, comision: data.comision, neto: data.neto });
@@ -161,6 +167,7 @@ export default function CobrarQrPage() {
           <>
             <img src={breb.qr} alt="Código QR de Bre-B" className="tp-cobro-qr" />
             <p className="tp-cobro-monto">${breb.monto.toLocaleString('es-CO')} <span>COP</span></p>
+            {esDemo && <p style={{ fontSize: 13, opacity: .8, textAlign: 'center', margin: '0 0 8px' }}>Cuenta demo: este QR es de ejemplo y el pago ficticio llega solo en unos segundos.</p>}
             <ThemeButton tone="secondary" disabled={cancelarBreb.isPending} onClick={() => cancelarBreb.mutate()}>
               {cancelarBreb.isPending ? 'Cancelando...' : 'Cancelar este QR'}
             </ThemeButton>

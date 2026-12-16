@@ -228,6 +228,8 @@ router.post('/enviar', transferenciasInternas, authenticate, walletLimiter, conC
     const receptorTitularId = receptor.cuentaPadreId ?? receptor.id;
     if (receptorTitularId === req.cuenta!.titularId) throw new ApiError(400, 'No puedes enviarte dinero a ti mismo');
     if (receptor.bloqueado) throw new ApiError(400, 'El destinatario tiene la cuenta bloqueada');
+    // El dinero ficticio de la demo nunca se mezcla con el real: la demo solo envía a cuentas demo, y nadie real le envía a ella
+    if (receptor.esDemo !== req.cuenta!.esDemo) throw new ApiError(400, req.cuenta!.esDemo ? 'Desde la cuenta demo solo se puede enviar a otras cuentas demo' : 'No se puede enviar dinero a una cuenta demo');
 
     const comisionPct = await comisionGeneralPct();
     const comisionValor = calcularComision(monto, comisionPct, await comisionFijaPesos());
@@ -412,6 +414,7 @@ router.post('/qr/:token/pagar', transferenciasInternas, authenticate, walletLimi
         if (qr.expiresAt < new Date()) throw new ApiError(400, 'Este QR ya expiró');
       }
       if (qr.wallet.userId === req.cuenta!.titularId) throw new ApiError(400, 'No puedes pagar tu propio QR');
+      if (qr.wallet.user.esDemo !== req.cuenta!.esDemo) throw new ApiError(400, req.cuenta!.esDemo ? 'Desde la cuenta demo solo se pueden pagar QR de otras cuentas demo' : 'Este QR es de una cuenta demo: no se puede pagar con dinero real');
 
       const monto = qr.monto ? Number.parseFloat(qr.monto.toString()) : parse.data.monto;
       if (!monto || monto <= 0) throw new ApiError(400, 'Este QR requiere que indiques un monto');

@@ -13,6 +13,8 @@ import { firmaKushkiValidaConAlguno, sanitizarWebhook, TICKET_PRUEBA_WEBHOOK } f
 import { logger } from '../utils/logger';
 import { comisionGeneralPct, comisionBrebPct, comisionFijaPesos, calcularComision, comisionDescontada } from '../utils/comision';
 import { conCuenta, miembrosDe, saldoVisible } from '../utils/cuentas';
+import { noEnDemo, esReferenciaDemo, PREFIJO_DEMO } from '../utils/esDemo';
+import { randomUUID } from 'node:crypto';
 
 const router = Router();
 
@@ -153,7 +155,7 @@ const consignarSchema = z.object({
   monto: z.number().int().positive().min(1000),
 });
 
-router.post('/consignar/tarjeta', authenticate, walletLimiter, conCuenta('recargar'), async (req: Request, res: Response) => {
+router.post('/consignar/tarjeta', authenticate, walletLimiter, conCuenta('recargar'), noEnDemo, async (req: Request, res: Response) => {
   const parse = consignarSchema.safeParse(req.body);
   if (!parse.success) return res.status(400).json({ ok: false, mensaje: 'Datos de pago inválidos' });
 
@@ -248,7 +250,7 @@ const pseIniciarSchema = z.object({
   telefono: z.string().optional(),
 });
 
-router.post('/consignar/pse/iniciar', authenticate, walletLimiter, conCuenta('recargar'), async (req: Request, res: Response) => {
+router.post('/consignar/pse/iniciar', authenticate, walletLimiter, conCuenta('recargar'), noEnDemo, async (req: Request, res: Response) => {
   const parse = pseIniciarSchema.safeParse(req.body);
   if (!parse.success) return res.status(400).json({ ok: false, mensaje: 'Datos de pago inválidos' });
 
@@ -324,7 +326,7 @@ router.get('/metodos', authenticate, conCuenta(), async (req: Request, res: Resp
   const global = credencialesGlobales();
   res.json({
     ok: true,
-    breb: comercio ? await brebHabilitado(comercio.cred) : false,
+    breb: req.cuenta!.esDemo ? true : comercio ? await brebHabilitado(comercio.cred) : false, // la cuenta demo simula el cobro por QR
     comisionBreb: { pct: await comisionBrebPct(), fija: await comisionFijaPesos() }, // se descuenta de cada cobro por QR
     publicMerchantId: global.publicId,
     pruebas: global.baseUrl.replace(/\/+$/, '') !== AMBIENTES_KUSHKI.produccion.replace(/\/+$/, ''),
@@ -350,6 +352,15 @@ router.post('/consignar/breb/iniciar', authenticate, walletLimiter, conCuenta('r
   try {
     const wallet = await prisma.wallet.findUnique({ where: { userId: req.cuenta!.titularId } });
     if (!wallet) return res.status(404).json({ ok: false, mensaje: 'Billetera no encontrada' });
+
+    // Cuenta demo: no se llama a Kushki. El QR es solo una imagen de ejemplo y el pago ficticio "llega" a los pocos segundos
+    // (lo resuelve resolverPagoPse cuando la pantalla pregunta por él)
+    if (req.cuenta!.esDemo) {
+      const token = `${PREFIJO_DEMO}${randomUUID()}`;
+      await prisma.kushkiPayment.create({ data: { userId: req.user!.id, reference: token, metodo: 'breb', monto, comisionPct, comisionFija, estado: 'pendiente' } });
+      const comision = comisionDescontada(monto, comisionPct, comisionFija);
+      return res.json({ ok: true, demo: true, qr: null, qrTexto: `TrendPay · cuenta demo · cobro de ${monto} COP · dinero ficticio`, token, expiraEnSegundos: 600, comision, neto: monto - comision });
+    }
 
     // El QR se genera con el Branch del cliente (cuenta padre), nunca con el comercio de TrendPay
     const comercio = await comercioDeTitular(req.cuenta!.titularId);
@@ -389,6 +400,10 @@ router.post('/consignar/breb/cancelar', authenticate, walletLimiter, conCuenta('
     const pago = await prisma.kushkiPayment.findUnique({ where: { reference: parse.data.token } });
     if (pago?.userId !== req.user!.id || pago.metodo !== 'breb') return res.status(404).json({ ok: false, mensaje: 'Pago no encontrado' });
     if (pago.estado !== 'pendiente') return res.json({ ok: true, estado: pago.estado });
+    if (esReferenciaDemo(pago.reference)) {
+      await prisma.kushkiPayment.updateMany({ where: { id: pago.id, estado: 'pendiente' }, data: { estado: 'rechazado' } });
+      return res.json({ ok: true, estado: 'cancelado' });
+    }
 
     const cancelado = await cancelarPagoBreB(pago.reference, await credencialesDePago(pago));
     if (!cancelado) {

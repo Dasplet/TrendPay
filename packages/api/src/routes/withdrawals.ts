@@ -14,6 +14,7 @@ import { pinValido } from './auth';
 import { rangoHistorial, PERIODOS_HISTORIAL, type PeriodoHistorial } from './wallet';
 import { destinoDeDispersion, credencialesDePago, esDirecto } from '../utils/comerciosKushki';
 import { completarRetiro, revertirRetiro, EstadoRetiro } from '../utils/retiros';
+import { retiroDemo, ErrorDemo } from '../utils/demo';
 
 const router = Router();
 
@@ -53,6 +54,14 @@ router.post('/', authenticate, walletLimiter, conCuenta('retirar'), exigir2fa, a
   const { bancoNombre, tipoCuenta, numeroCuenta, cedulaTitular, nombreTitular, monto } = parse.data;
 
   try {
+    // Cuenta demo: el retiro queda enviado de inmediato y no sale dinero ni se llama a ningún banco
+    if (req.cuenta!.esDemo) {
+      const minimoDemo = await getConfigNumber('monto_minimo_retiro', 5000);
+      if (monto < minimoDemo) return res.status(400).json({ ok: false, mensaje: `El monto mínimo de retiro es ${minimoDemo.toLocaleString('es-CO')} COP` });
+      const saldoDemo = await retiroDemo({ titularId: req.cuenta!.titularId, userId: req.user!.id, bancoNombre, tipoCuenta, nombreTitular, numeroCuenta, cedulaTitular, monto });
+      return res.status(201).json({ ok: true, estado: 'procesado', mensaje: 'Retiro enviado (cuenta demo: no sale dinero real)', saldo: saldoVisible(req.cuenta, saldoDemo) });
+    }
+
     // Retiro directo: si el cliente tiene Branch con la dispersión encendida, el retiro sale solo por Kushki, sin aprobación de un admin.
     // Como nadie lo revisa antes de salir, exige el PIN de quien lo pide (además del código por correo si tiene verificación en dos pasos).
     const destino = await destinoDeDispersion(req.user!.id);
@@ -157,6 +166,7 @@ router.post('/', authenticate, walletLimiter, conCuenta('retirar'), exigir2fa, a
     res.status(201).json({ ok: true, estado: r.estado, mensaje: mensajes[r.estado], saldo: await saldoActual() });
   } catch (err: any) {
     if (err instanceof ApiError) return res.status(err.status).json({ ok: false, mensaje: err.message });
+    if (err instanceof ErrorDemo) return res.status(err.status).json({ ok: false, mensaje: err.message });
     logger.error('Error creando retiro', { err: err.message, userId: req.user?.id });
     res.status(500).json({ ok: false, mensaje: 'Error creando el retiro' });
   }
@@ -197,7 +207,7 @@ router.get('/me', authenticate, conCuenta(), async (req: Request, res: Response)
 router.get('/pending', authenticate, requireAdmin, async (_req: Request, res: Response) => {
   try {
     const withdrawals = await prisma.withdrawal.findMany({
-      where: { status: 'pendiente' },
+      where: { status: 'pendiente', user: { esDemo: false } }, // los retiros de la cuenta demo no salen a ningún banco
       orderBy: { createdAt: 'asc' },
       include: { user: { select: { nombre: true, cedula: true } } },
     });
@@ -216,6 +226,7 @@ router.get('/', authenticate, requireAdmin, async (req: Request, res: Response) 
   try {
     const limit = Number.parseInt(req.query.limit as string) || 200;
     const withdrawals = await prisma.withdrawal.findMany({
+      where: { user: { esDemo: false } },
       orderBy: { createdAt: 'desc' },
       take: limit,
       include: { user: { select: { nombre: true, cedula: true } } },
