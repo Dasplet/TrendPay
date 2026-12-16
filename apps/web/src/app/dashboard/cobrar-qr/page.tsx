@@ -8,6 +8,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useAuthStore } from '@/store/authStore';
 import { kushkiApi } from '@/lib/api';
 import { ThemeButton, UserModal } from '@/components/user/UserTheme';
+import { useNoRecargar } from '@/lib/noRecargar';
 
 const tituloConIcono = { display: 'flex', alignItems: 'center', gap: 8 } as const;
 
@@ -94,6 +95,8 @@ export default function CobrarQrPage() {
 
   // Después de cancelar o de que venza el QR, se sigue verificando 90 s si el banco alcanzó a cobrarlo (el servidor lo vigila 2 h más)
   const [verificando, setVerificando] = useState<{ token: string; monto: number; hasta: number } | null>(null);
+  // Con un QR en pantalla (o verificándose) la app no se recarga sola al publicar una versión nueva: el QR desaparecería
+  useNoRecargar(!!breb || !!verificando);
   useEffect(() => {
     if (!verificando) return;
     const consulta = setInterval(async () => {
