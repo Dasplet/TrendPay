@@ -37,7 +37,15 @@ router.get('/conciliacion', authenticate, requireAdmin, async (_req: Request, re
     const n = (v: unknown) => Number.parseFloat(String(v ?? '0')) || 0;
     const saldo = await prisma.wallet.aggregate({ where: { user: { eliminadoAt: null } }, _sum: { saldo: true } });
     const desglose = filas.map((f) => ({ categoria: f.categoria, estado: f.status, cantidad: Number(f.cantidad), bruto: n(f.bruto), comision: n(f.comision), neto: n(f.neto), efecto: n(f.efecto) }));
-    res.json({ ok: true, saldo: n(saldo._sum.saldo), efectoTotal: desglose.reduce((a, f) => a + f.efecto, 0), desglose });
+    // Comisiones de los cobros exitosos por categoría y porcentaje: cuánto fue el porcentaje y cuánto la parte fija
+    const porTasa = await prisma.$queryRaw<{ categoria: string; pct: unknown; cantidad: bigint; bruto: unknown; comision: unknown; con_fija: bigint }[]>`
+      SELECT t.categoria, t.comision_pct AS pct, COUNT(*) AS cantidad, SUM(t.monto_bruto) AS bruto, SUM(t.comision_valor) AS comision,
+             COUNT(*) FILTER (WHERE t.comision_valor - ROUND(t.monto_bruto * t.comision_pct / 100) >= 400) AS con_fija
+      FROM transactions t
+      WHERE t.status = 'exitosa' AND t.categoria IN ('consigna', 'datafono', 'pago_web')
+      GROUP BY t.categoria, t.comision_pct ORDER BY t.categoria, t.comision_pct`;
+    const comisiones = porTasa.map((f) => ({ categoria: f.categoria, pct: n(f.pct), cantidad: Number(f.cantidad), conFija: Number(f.con_fija), bruto: n(f.bruto), comision: n(f.comision) }));
+    res.json({ ok: true, saldo: n(saldo._sum.saldo), efectoTotal: desglose.reduce((a, f) => a + f.efecto, 0), desglose, comisiones });
   } catch (e: any) { res.status(500).json({ ok: false, mensaje: e.message }); }
 });
 
@@ -119,11 +127,20 @@ router.get('/metrics', authenticate, requireAdmin, async (req: Request, res: Res
       comisiones_por_tipo.qr = qrComision;
       comisiones_por_tipo.consigna = (comisiones_por_tipo.consigna ?? 0) - qrComision;
     }
+    // Retiros a bancos: lo ya enviado en el periodo, y lo que está esperando (ahora, sin importar el periodo)
+    const [retirosHechos, retirosEnEspera] = await Promise.all([
+      prisma.withdrawal.aggregate({ where: { status: 'procesado', createdAt: filtroDeFecha(rango) }, _count: { _all: true }, _sum: { monto: true } }),
+      prisma.withdrawal.aggregate({ where: { status: { in: ['pendiente', 'en_proceso'] } }, _count: { _all: true }, _sum: { monto: true } }),
+    ]);
+    const retiros_resumen = {
+      hechos: { cantidad: retirosHechos._count._all, monto: n(retirosHechos._sum.monto) },
+      pendientes: { cantidad: retirosEnEspera._count._all, monto: n(retirosEnEspera._sum.monto) },
+    };
     const comision_pct     = await comisionGeneralPct();
     const comision_fija    = await comisionFijaPesos();
     const comision_datafono_pct = await comisionDatafonoPct();
     res.json({ ok: true, metricas: {
-      total_usuarios: totalUsuarios, saldo_plataforma: n(saldoAgg._sum.saldo), billeteras, total_volumen, total_comisiones, comisiones_por_tipo, cuadre, cobros, cobros_exitosos, reembolsos: { cantidad: reembolsos_cantidad, monto: reembolsos }, retiros_pendientes: retirosPend,
+      total_usuarios: totalUsuarios, saldo_plataforma: n(saldoAgg._sum.saldo), billeteras, total_volumen, total_comisiones, comisiones_por_tipo, cuadre, cobros, cobros_exitosos, reembolsos: { cantidad: reembolsos_cantidad, monto: reembolsos }, retiros_resumen, retiros_pendientes: retirosPend,
       comision_pct, comision_fija, comision_datafono_pct, periodo: rango.periodo, periodo_etiqueta: rango.etiqueta, operaciones, operaciones_exitosas: exitosas, por_tipo,
     } });
   } catch (e: any) { res.status(500).json({ ok: false, mensaje: e.message }); }

@@ -67,6 +67,9 @@ export default function AdminDashboard() {
   const users: any[] = usersData?.usuarios || [];
   const pendientes: any[] = pendData?.retiros || [];
   const retiros: any[] = retirosData?.retiros || [];
+  // Retiros a bancos: lo enviado en el periodo y lo que está esperando ahora (lo calcula el servidor)
+  const retirosHechos = { cantidad: num(m.retiros_resumen?.hechos?.cantidad), monto: num(m.retiros_resumen?.hechos?.monto) };
+  const retirosPend = { cantidad: num(m.retiros_resumen?.pendientes?.cantidad ?? m.retiros_pendientes ?? pendientes.length), monto: num(m.retiros_resumen?.pendientes?.monto) };
   const totalesKushki: Array<{ estado: string; cantidad: number; monto: number }> = kushkiData?.totales || [];
 
   // ── KPIs ──
@@ -176,8 +179,12 @@ export default function AdminDashboard() {
           color={RED} sub={`${reembolsosCantidad.toLocaleString('es-CO')} reembolso${reembolsosCantidad === 1 ? '' : 's'} · % de lo cobrado que se devolvió`} />
         <KpiRing title="Clientes" value={String(clientes.length)} ringPct={pct(verificados, clientes.length)} ringLabel={`${Math.round(pct(verificados, clientes.length))}%`}
           color={BLUE} sub={`${verificados} verificados${subcuentas ? ` · ${subcuentas} sede${subcuentas > 1 ? 's' : ''}` : ''}`} />
-        <KpiRing title="Retiros pendientes" value={String(m.retiros_pendientes ?? pendientes.length)} ringPct={pct(m.retiros_pendientes ?? pendientes.length, retiros.length)} ringLabel={String(m.retiros_pendientes ?? pendientes.length)}
-          color={AMBER} sub={(m.retiros_pendientes ?? pendientes.length) ? 'Esperan aprobación' : 'Al día'} subColor={(m.retiros_pendientes ?? pendientes.length) ? AMBER : GREEN} />
+        <KpiRing title="Retiros" value={fmt(retirosHechos.monto)} ringPct={pct(retirosHechos.cantidad, retirosHechos.cantidad + retirosPend.cantidad)} ringLabel={`${retirosHechos.cantidad}`}
+          color={AMBER}
+          sub={retirosPend.cantidad
+            ? `${retirosHechos.cantidad} enviado${retirosHechos.cantidad === 1 ? '' : 's'} · ${retirosPend.cantidad} pendiente${retirosPend.cantidad === 1 ? '' : 's'} por ${fmt(retirosPend.monto)}`
+            : `${retirosHechos.cantidad} enviado${retirosHechos.cantidad === 1 ? '' : 's'} · sin retiros pendientes`}
+          subColor={retirosPend.cantidad ? AMBER : GREEN} />
         <KpiRing title="Pagos Kushki" value={fmt(kOk.monto)} ringPct={pct(kOk.cantidad, resueltosK)} ringLabel={`${Math.round(pct(kOk.cantidad, resueltosK))}%`}
           color={ACCENT} sub={`Aprobación · ${totalKushki} pagos`} />
         <KpiRing title="Saldo en plataforma" value={fmt(totalSaldo)} ringPct={pct(totalSaldo, netoCobrado)} ringLabel={`${Math.round(clamp(pct(totalSaldo, netoCobrado)))}%`}
