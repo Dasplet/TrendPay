@@ -47,8 +47,8 @@ router.get('/metrics', authenticate, requireAdmin, async (req: Request, res: Res
     const [totalUsuarios, porCategoria, retirosPend, saldoAgg, billeteras] = await Promise.all([
       prisma.user.count({ where: { eliminadoAt: null } }),
       prisma.transaction.groupBy({
-        by: ['categoria', 'status'], where: { categoria: { not: 'ajuste' }, createdAt: filtroDeFecha(rango) },
-        _count: { _all: true }, _sum: { montoBruto: true, comisionValor: true },
+        by: ['categoria', 'status'], where: { createdAt: filtroDeFecha(rango) },
+        _count: { _all: true }, _sum: { montoBruto: true, comisionValor: true, saldoAntes: true, saldoDespues: true },
       }),
       prisma.withdrawal.count({ where: { status: 'pendiente' } }).catch(() => 0),
       // Saldo real de todas las billeteras (no depende de cuántos usuarios cargue la pantalla)
@@ -58,25 +58,44 @@ router.get('/metrics', authenticate, requireAdmin, async (req: Request, res: Res
     const n = (v: unknown) => Number.parseFloat(String(v ?? '0')) || 0;
     const por_tipo: Record<string, { cantidad: number; monto: number }> = {};
     let total_volumen = 0, total_comisiones = 0, operaciones = 0, exitosas = 0;
+    // Cuadre con el saldo: volumen − comisiones − reembolsos − retiros + ajustes y otros = cuánto cambiaron los saldos en el periodo
+    // (con "todas las operaciones", el saldo en plataforma). "efecto" = saldo después − saldo antes de cada movimiento.
+    let reembolsos = 0, retiros = 0, efectoTotal = 0;
     // Comisiones cobradas por tipo de operación (solo las exitosas): la suma es exactamente total_comisiones
     const comisiones_por_tipo: Record<string, number> = {};
     for (const g of porCategoria) {
-      const cantidad = g._count._all, monto = n(g._sum.montoBruto);
-      total_volumen += monto;
-      operaciones += cantidad; if (g.status === 'exitosa') exitosas += cantidad;
-      if (g.status === 'exitosa') {
-        const comision = n(g._sum.comisionValor);
+      const cantidad = g._count._all, monto = n(g._sum.montoBruto), comision = n(g._sum.comisionValor);
+      const efecto = n(g._sum.saldoDespues) - n(g._sum.saldoAntes);
+      efectoTotal += efecto;
+      if (g.categoria === 'ajuste') continue; // los ajustes no son operaciones: solo entran en el cuadre
+      const exitosa = g.status === 'exitosa';
+      operaciones += cantidad; if (exitosa) exitosas += cantidad;
+      // Un reembolso o un retiro es dinero que SALE: no es volumen procesado
+      if (g.categoria.startsWith('reembolso')) { reembolsos -= efecto; continue; }
+      if (g.categoria === 'retiro') {
+        retiros -= efecto;
+        por_tipo.retiro ??= { cantidad: 0, monto: 0 };
+        por_tipo.retiro.cantidad += cantidad; por_tipo.retiro.monto += monto;
+        continue;
+      }
+      if (exitosa) {
+        total_volumen += monto;
         total_comisiones += comision;
         const clave = tipoDeCategoria(g.categoria);
         comisiones_por_tipo[clave] = (comisiones_por_tipo[clave] ?? 0) + comision;
       }
       const tipo = tipoDeCategoria(g.categoria);
       por_tipo[tipo] ??= { cantidad: 0, monto: 0 };
-      por_tipo[tipo].cantidad += cantidad; por_tipo[tipo].monto += monto;
+      por_tipo[tipo].cantidad += cantidad; if (exitosa) por_tipo[tipo].monto += monto;
     }
+    const cuadre = {
+      volumen: total_volumen, comisiones: total_comisiones, reembolsos, retiros,
+      ajustes_y_otros: efectoTotal - (total_volumen - total_comisiones - reembolsos - retiros),
+      cambio_de_saldo: efectoTotal,
+    };
     // Los pagos por Smartlink se guardan como pagos de la página web: se sacan de "web" para mostrarlos aparte
     const smartlinks = await prisma.transaction.aggregate({
-      where: { categoria: { in: ['pago_web', 'reembolso_web'] }, createdAt: filtroDeFecha(rango), metadata: { path: ['terminal'], string_starts_with: 'LINK-' } },
+      where: { categoria: 'pago_web', status: 'exitosa', createdAt: filtroDeFecha(rango), metadata: { path: ['terminal'], string_starts_with: 'LINK-' } },
       _count: { _all: true }, _sum: { montoBruto: true },
     });
     if (smartlinks._count._all > 0) {
@@ -98,7 +117,7 @@ router.get('/metrics', authenticate, requireAdmin, async (req: Request, res: Res
     const comision_fija    = await comisionFijaPesos();
     const comision_datafono_pct = await comisionDatafonoPct();
     res.json({ ok: true, metricas: {
-      total_usuarios: totalUsuarios, saldo_plataforma: n(saldoAgg._sum.saldo), billeteras, total_volumen, total_comisiones, comisiones_por_tipo, retiros_pendientes: retirosPend,
+      total_usuarios: totalUsuarios, saldo_plataforma: n(saldoAgg._sum.saldo), billeteras, total_volumen, total_comisiones, comisiones_por_tipo, cuadre, retiros_pendientes: retirosPend,
       comision_pct, comision_fija, comision_datafono_pct, periodo: rango.periodo, periodo_etiqueta: rango.etiqueta, operaciones, operaciones_exitosas: exitosas, por_tipo,
     } });
   } catch (e: any) { res.status(500).json({ ok: false, mensaje: e.message }); }

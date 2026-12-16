@@ -126,7 +126,7 @@ describe('Dashboard del administrador por periodo (API)', () => {
     await tx(u.id, 'ajuste', 999999, 0, { horas: 0 });               // los ajustes nunca cuentan
 
     const todo = (await get(token, 'metrics')).body.metricas;
-    expect(todo).toMatchObject({ total_volumen: 180000, total_comisiones: 6100, operaciones: 4, operaciones_exitosas: 3, periodo: 'todo' });
+    expect(todo).toMatchObject({ total_volumen: 170000, total_comisiones: 6100, operaciones: 4, operaciones_exitosas: 3, periodo: 'todo' });
     expect(todo.por_tipo.datafono).toEqual({ cantidad: 1, monto: 100000 });
     // Comisión por tipo: la suma cuadra con el total
     expect(todo.comisiones_por_tipo).toEqual({ datafono: 4000, consigna: 1500, envio: 600 });
@@ -141,13 +141,13 @@ describe('Dashboard del administrador por periodo (API)', () => {
     await prisma.transaction.deleteMany({ where: { categoria: 'consigna', createdAt: { gte: new Date(Date.now() - 3_600_000) } } });
 
     const sieteDias = (await get(token, 'metrics?periodo=7d')).body.metricas;
-    expect(sieteDias).toMatchObject({ total_volumen: 160000, total_comisiones: 5500, operaciones: 3, operaciones_exitosas: 2, periodo: '7d' });
+    expect(sieteDias).toMatchObject({ total_volumen: 150000, total_comisiones: 5500, operaciones: 3, operaciones_exitosas: 2, periodo: '7d' });
     expect(sieteDias.por_tipo.envio).toBeUndefined();
 
     const mes = (await get(token, 'metrics?periodo=1m')).body.metricas;
-    expect(mes.total_volumen).toBe(160000);
+    expect(mes.total_volumen).toBe(150000); // el retiro fallido no es volumen
     const tresMeses = (await get(token, 'metrics?periodo=3m')).body.metricas;
-    expect(tresMeses.total_volumen).toBe(180000);
+    expect(tresMeses.total_volumen).toBe(170000);
 
     // lo que no depende del periodo
     expect(sieteDias.saldo_plataforma).toBe(todo.saldo_plataforma);
@@ -195,6 +195,35 @@ describe('Dashboard del administrador por periodo (API)', () => {
     expect(pagos.pagos).toHaveLength(1);
     expect(pagos.totales).toEqual([{ estado: 'completado', cantidad: 1, monto: 30000 }]);
     expect((await get(token, 'kushki/pagos')).body.pagos).toHaveLength(2);
+  });
+
+  it('el volumen solo suma cobros, y volumen − comisiones − reembolsos − retiros + ajustes cuadra con el saldo', async () => {
+    const admin = await crearUsuarioDePrueba({ rol: 'admin' });
+    const u = await crearUsuarioDePrueba({ saldo: 0 });
+    const wallet = await prisma.wallet.findUniqueOrThrow({ where: { userId: u.id } });
+    let saldo = 0;
+    // Cada movimiento deja su saldo antes y después, como en la vida real
+    const mov = async (categoria: string, bruto: number, comision: number, efecto: number, status = 'exitosa') => {
+      const antes = saldo; if (status !== 'fallida') saldo += efecto;
+      n += 1;
+      await prisma.transaction.create({ data: {
+        walletId: wallet.id, userId: u.id, codigo: `TX-CUA-${n}-${Math.random().toString(36).slice(2, 8)}`, categoria, descripcion: 'p', montoBruto: bruto,
+        comisionPct: 0, comisionValor: comision, montoNeto: efecto, saldoAntes: antes, saldoDespues: saldo, status,
+      } });
+    };
+    await mov('datafono', 100000, 4000, 96000);          // venta
+    await mov('consigna', 50000, 2000, 48000);           // cobro por QR
+    await mov('reembolso_datafono', 20000, 0, -20000);   // reembolso: sale dinero
+    await mov('retiro', 10000, 0, -10000, 'pendiente');  // retiro: el saldo ya se descontó
+    await mov('retiro', 5000, 0, 0, 'fallida');          // retiro fallido: no movió nada
+    await mov('ajuste', 500, 0, 500);                    // ajuste manual
+    await prisma.wallet.update({ where: { id: wallet.id }, data: { saldo } });
+
+    const m = (await get(tokenPara(admin), 'metrics')).body.metricas;
+    expect(m.total_volumen).toBe(150000);
+    expect(m.total_comisiones).toBe(6000);
+    expect(m.cuadre).toEqual({ volumen: 150000, comisiones: 6000, reembolsos: 20000, retiros: 10000, ajustes_y_otros: 500, cambio_de_saldo: saldo });
+    expect(m.cuadre.volumen - m.cuadre.comisiones - m.cuadre.reembolsos - m.cuadre.retiros + m.cuadre.ajustes_y_otros).toBe(m.saldo_plataforma);
   });
 
   it('un periodo desconocido no rompe nada: muestra todas las operaciones', async () => {

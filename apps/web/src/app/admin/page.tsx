@@ -94,7 +94,17 @@ export default function AdminDashboard() {
   const porTipo = TIPOS.map((t) => ({ ...t, cantidad: num(m.por_tipo?.[t.clave]?.cantidad), monto: num(m.por_tipo?.[t.clave]?.monto) }));
   const maxTipo = Math.max(...porTipo.map((t) => t.monto), 1);
   const topTipo = [...porTipo].sort((a, b) => b.monto - a.monto)[0];
-  const consignado = porTipo.find((t) => t.clave === 'consigna')?.monto ?? 0;
+  // Cuadre del saldo (lo calcula el servidor): volumen − comisiones − reembolsos − retiros ± ajustes. Con "todas las operaciones"
+  // da exactamente el saldo en plataforma; con otro periodo es cuánto cambió el saldo en ese periodo.
+  const cuadre = m.cuadre as { volumen: number; comisiones: number; reembolsos: number; retiros: number; ajustes_y_otros: number; cambio_de_saldo: number } | undefined;
+  const netoCobrado = cuadre ? cuadre.volumen - cuadre.comisiones : 0;
+  const billeterasTxt = `${numBilleteras} billetera${numBilleteras === 1 ? '' : 's'}`;
+  const ajustesTxt = cuadre && Math.round(cuadre.ajustes_y_otros) !== 0 ? ` ${cuadre.ajustes_y_otros > 0 ? '+' : '−'} ajustes ${fmt(Math.abs(cuadre.ajustes_y_otros))}` : '';
+  const subSaldo = !cuadre
+    ? billeterasTxt
+    : period === 'todo'
+      ? `= volumen − comisiones − reembolsos ${fmt(cuadre.reembolsos)} − retiros ${fmt(cuadre.retiros)}${ajustesTxt} · ${billeterasTxt}`
+      : `Cambio en el periodo: ${cuadre.cambio_de_saldo >= 0 ? '+' : '−'}${fmt(Math.abs(cuadre.cambio_de_saldo))} (reembolsos ${fmt(cuadre.reembolsos)} · retiros ${fmt(cuadre.retiros)})`;
 
   // ── Serie de la gráfica (la agrupa el servidor por hora, día, semana o mes según el periodo) ──
   const serie: { name: string; vol: number; com: number }[] = (chartData?.datos || []).map((d: any) => ({ name: d.etiqueta, vol: d.volumen, com: d.comisiones }));
@@ -156,7 +166,7 @@ export default function AdminDashboard() {
       {/* KPIs */}
       <div className="adm-kpis">
         <KpiRing title="Volumen procesado" value={fmt(volumen)} ringPct={pct(exitosas, operaciones)} ringLabel={`${Math.round(pct(exitosas, operaciones))}%`}
-          color={ACCENT_L} sub={`${exitosas} de ${operaciones} operaciones exitosas`} />
+          color={ACCENT_L} sub={`Cobros exitosos · ${exitosas} de ${operaciones} operaciones`} />
         <KpiRing title="Comisiones cobradas" value={fmt(comisiones)} ringPct={pct(tasaEfectiva, comisionPct)} ringLabel={`${tasaEfectiva.toFixed(1)}%`}
           color={GREEN} sub={`Tasa efectiva · general ${comisionPct}% + ${fmt(num(m.comision_fija))} · datáfonos ${m.comision_datafono_pct ?? 0}%`} />
         <KpiRing title="Clientes" value={String(clientes.length)} ringPct={pct(verificados, clientes.length)} ringLabel={`${Math.round(pct(verificados, clientes.length))}%`}
@@ -165,8 +175,8 @@ export default function AdminDashboard() {
           color={AMBER} sub={(m.retiros_pendientes ?? pendientes.length) ? 'Esperan aprobación' : 'Al día'} subColor={(m.retiros_pendientes ?? pendientes.length) ? AMBER : GREEN} />
         <KpiRing title="Pagos Kushki" value={fmt(kOk.monto)} ringPct={pct(kOk.cantidad, resueltosK)} ringLabel={`${Math.round(pct(kOk.cantidad, resueltosK))}%`}
           color={ACCENT} sub={`Aprobación · ${totalKushki} pagos`} />
-        <KpiRing title="Saldo en plataforma" value={fmt(totalSaldo)} ringPct={pct(totalSaldo, consignado)} ringLabel={`${Math.round(clamp(pct(totalSaldo, consignado)))}%`}
-          color={BLUE} sub={`${numBilleteras} billetera${numBilleteras === 1 ? '' : 's'} · del dinero consignado`} />
+        <KpiRing title="Saldo en plataforma" value={fmt(totalSaldo)} ringPct={pct(totalSaldo, netoCobrado)} ringLabel={`${Math.round(clamp(pct(totalSaldo, netoCobrado)))}%`}
+          color={BLUE} sub={subSaldo} />
       </div>
 
       {/* Operaciones, gráfica y canales */}
