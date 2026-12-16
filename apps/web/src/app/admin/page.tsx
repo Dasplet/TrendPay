@@ -70,7 +70,6 @@ export default function AdminDashboard() {
   const totalesKushki: Array<{ estado: string; cantidad: number; monto: number }> = kushkiData?.totales || [];
 
   // ── KPIs ──
-  const operaciones = num(m.operaciones);
   // Lo que forma el volumen: solo cobros (los reembolsos, retiros y ajustes van aparte)
   const cobros = num(m.cobros ?? m.operaciones);
   const cobrosExitosos = num(m.cobros_exitosos ?? m.operaciones_exitosas);
@@ -153,7 +152,7 @@ export default function AdminDashboard() {
   if (alertas.length === 0) alertas.push({ nivel: 'ok', titulo: 'Todo al día', detalle: 'No hay retiros pendientes, pagos por confirmar ni cuentas bloqueadas.' });
 
   const nuevos7d = users.filter((u) => u.createdAt && Date.now() - new Date(u.createdAt).getTime() < 7 * 86_400_000).length;
-  const ticket = operaciones ? volumen / operaciones : 0;
+  const ticket = cobrosExitosos ? volumen / cobrosExitosos : 0; // promedio por cobro
 
   const grid = (min: number) => ({ display: 'grid', gridTemplateColumns: `repeat(auto-fit, minmax(${min}px, 1fr))`, gap: 14 } as const);
 
@@ -188,7 +187,7 @@ export default function AdminDashboard() {
       {/* Operaciones, gráfica y canales */}
       <div style={grid(320)}>
         <Panel>
-          <PanelTitle title="Operaciones por tipo" sub={`Volumen de ${operaciones} transacciones · ${periodoLabel}`} />
+          <PanelTitle title="Operaciones por tipo" sub={`${porTipo.reduce((s, t) => s + t.cantidad, 0).toLocaleString("es-CO")} operaciones · ${periodoLabel}`} />
           <div style={{ padding: '14px 20px 8px' }}>
             {porTipo.map((t) => (
               <BarRow key={t.clave} label={t.label} value={fmt(t.monto)} pct={pct(t.monto, maxTipo)} color={t.color}
