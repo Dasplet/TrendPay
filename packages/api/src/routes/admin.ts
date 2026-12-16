@@ -71,7 +71,15 @@ router.get('/metrics', authenticate, requireAdmin, async (req: Request, res: Res
       const exitosa = g.status === 'exitosa';
       operaciones += cantidad; if (exitosa) exitosas += cantidad;
       // Un reembolso o un retiro es dinero que SALE: no es volumen procesado
-      if (g.categoria.startsWith('reembolso')) { reembolsos -= efecto; continue; }
+      if (g.categoria.startsWith('reembolso')) {
+        reembolsos -= efecto;
+        // Se muestran aparte en "Operaciones por tipo" (solo los que sí se hicieron)
+        if (exitosa) {
+          por_tipo.reembolso ??= { cantidad: 0, monto: 0 };
+          por_tipo.reembolso.cantidad += cantidad; por_tipo.reembolso.monto += monto;
+        }
+        continue;
+      }
       if (g.categoria === 'retiro') {
         retiros -= efecto;
         por_tipo.retiro ??= { cantidad: 0, monto: 0 };
