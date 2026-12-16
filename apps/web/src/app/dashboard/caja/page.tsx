@@ -116,10 +116,10 @@ export default function CajaPage() {
             <label className="tp-form-field">
               <span>Valor de la venta</span>
               <input
-                value={monto}
-                onChange={(e) => setMonto(e.target.value.replaceAll(/\D/g, ''))}
+                value={monto ? Number(monto).toLocaleString('es-CO') : ''}
+                onChange={(e) => setMonto(e.target.value.replaceAll(/\D/g, '').slice(0, 10).replace(/^0+/, ''))}
                 onKeyDown={(e) => { if (e.key === 'Enter' && montoValido && !anotar.isPending) anotar.mutate(); }}
-                placeholder="Ej. 35400" inputMode="numeric" autoFocus
+                placeholder="Ej. 35.400" inputMode="numeric" autoFocus
               />
             </label>
             {monto && <p style={{ fontSize: 18, fontWeight: 600, margin: 0 }}>{pesos(Number(monto))}</p>}

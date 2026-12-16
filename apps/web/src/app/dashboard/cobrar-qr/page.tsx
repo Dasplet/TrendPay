@@ -157,7 +157,7 @@ export default function CobrarQrPage() {
             {verificando && <p style={{ fontSize: 13, opacity: 0.8 }}>Verificando si el banco alcanzó a cobrar ese QR… si llega un pago, se acredita solo.</p>}
             <label className="tp-form-field">
               <span>Monto a cobrar (mínimo $1.000)</span>
-              <input value={brebMonto} onChange={(e) => setBrebMonto(e.target.value.replaceAll(/\D/g, ''))} placeholder="Ej. 50000" inputMode="numeric" />
+              <input value={brebMonto ? Number(brebMonto).toLocaleString('es-CO') : ''} onChange={(e) => setBrebMonto(e.target.value.replaceAll(/\D/g, '').slice(0, 10).replace(/^0+/, ''))} placeholder="Ej. 50.000" inputMode="numeric" />
             </label>
             <ThemeButton disabled={Number(brebMonto) < 1000 || brebMutation.isPending} onClick={() => { setBreb(null); brebMutation.mutate(); }}>
               <QrCode size={18} /> {brebMutation.isPending ? 'Generando QR...' : brebVencido ? 'Generar nuevo QR' : 'Generar QR Bre-B'}
