@@ -1,6 +1,6 @@
 import request from 'supertest';
 import app, { prisma } from '../index';
-import { limpiarBaseDeDatos, crearUsuarioDePrueba, tokenPara } from '../tests/testUtils';
+import { limpiarBaseDeDatos, crearUsuarioDePrueba, crearSubcuentaDePrueba, tokenPara } from '../tests/testUtils';
 
 const nuevoUsuario = {
   cedula: '9988776655',
@@ -331,6 +331,47 @@ describe('Admin API', () => {
       expect(res.body.pendientesDeMigrar).toEqual({ cuentasBancarias: 0, retiros: 0, enlaces: 0 });
       expect(res.body.alertas.length).toBeGreaterThan(0);
       expect(JSON.stringify(res.body)).not.toContain(process.env.JWT_SECRET as string);
+    });
+  });
+
+  describe('Dashboard por comercio (?comercio=)', () => {
+    it('muestra solo la empresa elegida y sus sedes; sin filtro, toda la plataforma', async () => {
+      const admin = await crearUsuarioDePrueba({ rol: 'admin' });
+      const empresa = await crearUsuarioDePrueba({ saldo: 150_000, nombre: 'Empresa Uno' });
+      const sede = await crearSubcuentaDePrueba(empresa.id);
+      const otra = await crearUsuarioDePrueba({ saldo: 40_000, nombre: 'Empresa Dos' });
+      const mov = (walletId: string, userId: string, codigo: string, monto: number) => prisma.transaction.create({
+        data: { walletId, userId, codigo, categoria: 'consigna', descripcion: 'Cobro', montoBruto: monto, montoNeto: monto, saldoAntes: 0, saldoDespues: monto },
+      });
+      await mov(empresa.wallet!.id, empresa.id, 'COM-T1', 100_000);
+      await mov(empresa.wallet!.id, sede.id, 'COM-T2', 50_000); // venta de la sede: va a la billetera de la empresa
+      await mov(otra.wallet!.id, otra.id, 'COM-T3', 40_000);
+      await prisma.kushkiPayment.create({ data: { userId: sede.id, metodo: 'breb', estado: 'completado', monto: 50_000, reference: 'ref-comercio-1' } });
+      await prisma.kushkiPayment.create({ data: { userId: otra.id, metodo: 'breb', estado: 'completado', monto: 40_000, reference: 'ref-comercio-2' } });
+      const auth = { Authorization: `Bearer ${tokenPara(admin)}` };
+
+      const general = (await request(app).get('/api/admin/metrics').set(auth)).body.metricas;
+      expect(general.total_volumen).toBe(190_000);
+      expect(general.saldo_plataforma).toBe(190_000);
+
+      const uno = (await request(app).get(`/api/admin/metrics?comercio=${empresa.id}`).set(auth)).body.metricas;
+      expect(uno.total_volumen).toBe(150_000);
+      expect(uno.cobros_exitosos).toBe(2);
+      expect(uno.saldo_plataforma).toBe(150_000);
+      expect(uno.billeteras).toBe(1);
+
+      const tx = (await request(app).get(`/api/admin/transactions?comercio=${empresa.id}`).set(auth)).body.transacciones;
+      expect(tx.map((t: any) => t.codigo).sort()).toEqual(['COM-T1', 'COM-T2']);
+
+      const grafica = (await request(app).get(`/api/admin/dashboard-chart?periodo=hoy&comercio=${otra.id}`).set(auth)).body.datos;
+      expect(grafica.reduce((s: number, d: any) => s + d.volumen, 0)).toBe(40_000);
+
+      const kp = (await request(app).get(`/api/admin/kushki/pagos?comercio=${empresa.id}`).set(auth)).body;
+      expect(kp.pagos).toHaveLength(1);
+      expect(kp.totales).toEqual([{ estado: 'completado', cantidad: 1, monto: 50_000 }]);
+
+      const usuarios = (await request(app).get('/api/admin/users').set(auth)).body.usuarios;
+      expect(usuarios.find((u: any) => u.id === sede.id).cuentaPadreId).toBe(empresa.id);
     });
   });
 });

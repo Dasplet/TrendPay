@@ -195,10 +195,10 @@ export const demoApi = {
 };
 
 export const adminApi = {
-  metrics:      (periodo?: string) => api.get('/admin/metrics', { params: { periodo } }),
+  metrics:      (periodo?: string, comercio?: string) => api.get('/admin/metrics', { params: { periodo, comercio: comercio || undefined } }),
   users:        (params?: any) => api.get('/admin/users', { params }),
   transactions: (params?: any) => api.get('/admin/transactions', { params }),
-  chart:        (periodo: string) => api.get('/admin/dashboard-chart', { params: { periodo } }),
+  chart:        (periodo: string, comercio?: string) => api.get('/admin/dashboard-chart', { params: { periodo, comercio: comercio || undefined } }),
   createUser:   (data: any) => api.post('/admin/users', data),
   updateUser:   (id: string, data: any) => api.put(`/admin/users/${id}`, data),
   deleteUser:   (id: string) => api.delete(`/admin/users/${id}`),

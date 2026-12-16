@@ -28,6 +28,7 @@ const TIPOS = [
 
 // Todas las consultas del dashboard se refrescan solas (tiempo real) y al volver a la pestaña
 const VIVO = { refetchInterval: 15_000, refetchOnWindowFocus: true } as const;
+const selector = { width: 210, background: 'var(--adm-panel)', border: '1px solid rgba(133,46,199,.3)', borderRadius: 10, padding: '7px 12px', fontSize: 12, color: 'var(--adm-text)', cursor: 'pointer' } as const;
 const num = (v: any) => Number.parseFloat(v) || 0;
 const pct = (a: number, b: number) => (b > 0 ? (a / b) * 100 : 0);
 
@@ -53,20 +54,27 @@ function diasDesde(fecha: string) {
 
 export default function AdminDashboard() {
   const [period, setPeriod] = useState('todo');
+  // '' = panel general (toda la plataforma); si no, el id de la cuenta principal del comercio (ella y sus sedes)
+  const [comercio, setComercio] = useState('');
   const periodoLabel = PERIODOS.find((p) => p.clave === period)?.label ?? '';
-  const { data: metricsData } = useQuery({ queryKey: ['admin-metrics', period], queryFn: () => adminApi.metrics(period), select: (d) => d.data, ...VIVO });
-  const { data: txData } = useQuery({ queryKey: ['admin-tx', period], queryFn: () => adminApi.transactions({ limit: 7, periodo: period }), select: (d) => d.data, ...VIVO });
+  const filtro = comercio || undefined;
+  const { data: metricsData } = useQuery({ queryKey: ['admin-metrics', period, comercio], queryFn: () => adminApi.metrics(period, comercio), select: (d) => d.data, ...VIVO });
+  const { data: txData } = useQuery({ queryKey: ['admin-tx', period, comercio], queryFn: () => adminApi.transactions({ limit: 7, periodo: period, comercio: filtro }), select: (d) => d.data, ...VIVO });
   const { data: usersData } = useQuery({ queryKey: ['admin-users'], queryFn: () => adminApi.users({ limit: 200 }), select: (d) => d.data, ...VIVO });
-  const { data: chartData } = useQuery({ queryKey: ['admin-chart', period], queryFn: () => adminApi.chart(period), select: (d) => d.data, ...VIVO });
+  const { data: chartData } = useQuery({ queryKey: ['admin-chart', period, comercio], queryFn: () => adminApi.chart(period, comercio), select: (d) => d.data, ...VIVO });
   const { data: pendData } = useQuery({ queryKey: ['admin-pending'], queryFn: () => adminApi.pending(), select: (d) => d.data, ...VIVO });
-  const { data: retirosData } = useQuery({ queryKey: ['admin-retiros-all'], queryFn: () => adminApi.withdrawalsAll(), select: (d) => d.data, ...VIVO });
-  const { data: kushkiData } = useQuery({ queryKey: ['admin-kushki-pagos', '', period], queryFn: () => adminApi.kushkiPagos({ periodo: period }), select: (d) => d.data, ...VIVO });
+  const { data: kushkiData } = useQuery({ queryKey: ['admin-kushki-pagos', '', period, comercio], queryFn: () => adminApi.kushkiPagos({ periodo: period, comercio: filtro }), select: (d) => d.data, ...VIVO });
 
   const m = metricsData?.metricas || {};
   const txs: any[] = txData?.transacciones || [];
-  const users: any[] = usersData?.usuarios || [];
-  const pendientes: any[] = pendData?.retiros || [];
-  const retiros: any[] = retirosData?.retiros || [];
+  const todos: any[] = usersData?.usuarios || [];
+  // Comercios = cuentas principales de clientes (las sedes van dentro de su empresa)
+  const comercios = todos.filter((u) => u.rol !== 'admin' && !u.cuentaPadreId).sort((a, b) => String(a.nombre).localeCompare(String(b.nombre), 'es'));
+  const nombreComercio = comercios.find((c) => c.id === comercio)?.nombre;
+  const users = comercio ? todos.filter((u) => u.id === comercio || u.cuentaPadreId === comercio) : todos;
+  const cedulas = new Set(users.map((u) => u.cedula));
+  const pendientes: any[] = (pendData?.retiros || []).filter((r: any) => !comercio || cedulas.has(r.usuario_cedula));
+  const ambito = nombreComercio ?? 'Todas las empresas';
   // Retiros a bancos: lo enviado en el periodo y lo que está esperando ahora (lo calcula el servidor)
   const retirosHechos = { cantidad: num(m.retiros_resumen?.hechos?.cantidad), monto: num(m.retiros_resumen?.hechos?.monto) };
   const retirosPend = { cantidad: num(m.retiros_resumen?.pendientes?.cantidad ?? m.retiros_pendientes ?? pendientes.length), monto: num(m.retiros_resumen?.pendientes?.monto) };
@@ -162,11 +170,18 @@ export default function AdminDashboard() {
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10 }}>
-        <div style={{ fontSize: 12, color: 'var(--adm-muted)' }}>Resumen operativo · {periodoLabel} · se actualiza solo cada 15 segundos</div>
-        <select value={period} onChange={(e) => setPeriod(e.target.value)} aria-label="Periodo a mostrar"
-          style={{ width: 210, background: 'var(--adm-panel)', border: '1px solid rgba(133,46,199,.3)', borderRadius: 10, padding: '7px 12px', fontSize: 12, color: 'var(--adm-text)', cursor: 'pointer' }}>
-          {PERIODOS.map((p) => <option key={p.clave} value={p.clave}>{p.label}</option>)}
-        </select>
+        <div style={{ fontSize: 12, color: 'var(--adm-muted)' }}>
+          {nombreComercio ? <><b style={{ color: 'var(--adm-text)' }}>{nombreComercio}</b> y sus sedes</> : 'Panel general · toda la plataforma'} · {periodoLabel} · se actualiza solo cada 15 segundos
+        </div>
+        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+          <select value={comercio} onChange={(e) => setComercio(e.target.value)} aria-label="Comercio a mostrar" style={selector}>
+            <option value="">Panel general (todos)</option>
+            {comercios.map((c) => <option key={c.id} value={c.id}>{c.nombre}</option>)}
+          </select>
+          <select value={period} onChange={(e) => setPeriod(e.target.value)} aria-label="Periodo a mostrar" style={selector}>
+            {PERIODOS.map((p) => <option key={p.clave} value={p.clave}>{p.label}</option>)}
+          </select>
+        </div>
       </div>
 
       {/* KPIs */}
@@ -227,7 +242,7 @@ export default function AdminDashboard() {
 
       <div style={grid(320)}>
         <Panel>
-          <PanelTitle title="Cobros por canal" sub={`Todas las empresas · ${periodoLabel}`} action={<LinkPill href="/admin/datafonos">Ver ventas →</LinkPill>} />
+          <PanelTitle title="Cobros por canal" sub={`${ambito} · ${periodoLabel}`} action={<LinkPill href="/admin/datafonos">Ver ventas →</LinkPill>} />
           <div style={{ padding: '14px 20px 8px' }}>
             {canales.map((c) => (
               <BarRow key={c.metodo} label={c.label} value={fmt(c.monto)} pct={pct(c.monto, maxCanal)} color={c.color}
@@ -255,7 +270,7 @@ export default function AdminDashboard() {
 
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(340px, 1fr))', gap: 14 }}>
         <Panel style={{ gridColumn: 'span 2', minWidth: 0 }}>
-          <PanelTitle title="Transacciones recientes" sub={`Los últimos movimientos de la plataforma · ${periodoLabel}`} action={<LinkPill href="/admin/transacciones">Ver todas →</LinkPill>} />
+          <PanelTitle title="Transacciones recientes" sub={`Los últimos movimientos ${nombreComercio ? `de ${nombreComercio}` : "de la plataforma"} · ${periodoLabel}`} action={<LinkPill href="/admin/transacciones">Ver todas →</LinkPill>} />
           <div style={{ paddingTop: 8 }}>
             <Table headers={['Referencia', 'Descripción', 'Usuario', 'Monto', 'Estado', 'Fecha']}>
               {txs.length === 0 ? (
