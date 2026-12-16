@@ -171,7 +171,7 @@ router.post('/cobros', authenticate, walletLimiter, conCuenta('recargar'), async
   if (cuenta.esDemo) return res.status(201).json({ ok: true, cobro: mapCobro(cobro) });
 
   try {
-    await enviarCobroAsync(terminal.serial, { monto, clientTransactionId: cobro.clientTransactionId, eventsWebhookUrl: webhookUrl, referencia: cobro.id });
+    await enviarCobroAsync(terminal.serial, { monto, clientTransactionId: cobro.clientTransactionId, eventsWebhookUrl: webhookUrl!, referencia: cobro.id }) // la demo ya respondió arriba: aquí siempre hay dirección;
   } catch (err: any) {
     const motivo = err instanceof KushkiError ? descripcionDeError(err) : 'No se pudo enviar el cobro';
     await prisma.cobroDatafono.update({ where: { id: cobro.id }, data: { estado: 'error', detalle: motivo.slice(0, 200) } });
@@ -250,7 +250,7 @@ router.post('/cobros/:id/reembolsar', authenticate, walletLimiter, conCuenta('re
   }
 
   try {
-    await enviarReembolsoAsync(cobro.terminal.serial, { monto: Number(cobro.monto), transactionReference: cobro.transactionReference, clientTransactionId: reembolsoClientId, eventsWebhookUrl: webhookUrl });
+    await enviarReembolsoAsync(cobro.terminal.serial, { monto: Number(cobro.monto), transactionReference: cobro.transactionReference, clientTransactionId: reembolsoClientId, eventsWebhookUrl: webhookUrl! }); // la demo ya respondió arriba
   } catch (err: any) {
     const motivo = err instanceof KushkiError ? descripcionDeError(err) : 'No se pudo enviar el reembolso';
     await prisma.cobroDatafono.updateMany({ where: { id: cobro.id, estado: 'reembolsando' }, data: { estado: 'aprobado', reembolsoClientId: null, detalle: motivo.slice(0, 200) } });
