@@ -93,6 +93,81 @@ export default function ComisionesPage() {
           </div>
         </Panel>
       </div>
+
+      <TarifasKushki />
     </div>
+  );
+}
+
+// ── Tarifas de Kushki: lo que Kushki le cobra a TrendPay por operación (% + fijo). Con ellas el dashboard calcula la rentabilidad. ──
+const CANALES: { clave: 'datafono' | 'breb' | 'tarjeta' | 'pse' | 'payout'; label: string; ayuda: string }[] = [
+  { clave: 'datafono', label: 'Datáfono (tarjeta presente)', ayuda: 'Ventas con los datáfonos Kushki ONE' },
+  { clave: 'breb', label: 'Transfer In · Bre-B', ayuda: 'Cobros por QR Bre-B' },
+  { clave: 'tarjeta', label: 'Tarjeta en línea', ayuda: 'Página web, Smartlinks y recargas con tarjeta' },
+  { clave: 'pse', label: 'Transfer In · PSE', ayuda: 'Recargas por PSE' },
+  { clave: 'payout', label: 'PayOut (retiros)', ayuda: 'Cada retiro enviado por Kushki' },
+];
+
+function TarifasKushki() {
+  const queryClient = useQueryClient();
+  const { data } = useQuery({ queryKey: ['admin-tarifas-kushki'], queryFn: () => adminApi.tarifasKushki(), select: (d) => d.data.tarifas });
+  const [escrito, setEscrito] = useState<Record<string, { pct: string; fija: string }> | null>(null);
+  const [iva, setIva] = useState<string | null>(null);
+  const desdeServidor = (): Record<string, { pct: string; fija: string }> => Object.fromEntries(CANALES.map((c) => [c.clave, data?.[c.clave] ? { pct: String(data[c.clave].pct), fija: String(data[c.clave].fija) } : { pct: '', fija: '' }]));
+  const valores = escrito ?? desdeServidor();
+  const ivaTxt = iva ?? String(data?.ivaPct ?? 0);
+  const num = (v: string) => Number.parseFloat(v.replace(',', '.'));
+  // Una fila vacía = sin tarifa (su costo no se calcula). Si se escribe algo, deben estar los dos números.
+  const filaValida = (f: { pct: string; fija: string }) => (f.pct.trim() === '' && f.fija.trim() === '') || (num(f.pct) >= 0 && num(f.pct) <= 20 && num(f.fija || '0') >= 0 && num(f.fija || '0') <= 100000 && f.pct.trim() !== '');
+  const todoValido = CANALES.every((c) => filaValida(valores[c.clave])) && num(ivaTxt) >= 0 && num(ivaTxt) <= 30;
+  const guardar = useMutation({
+    mutationFn: () => adminApi.guardarTarifasKushki({
+      ...Object.fromEntries(CANALES.map((c) => { const f = valores[c.clave]; return [c.clave, f.pct.trim() === '' ? null : { pct: num(f.pct), fija: Math.round(num(f.fija || '0')) }]; })),
+      ivaPct: num(ivaTxt),
+    }),
+    onSuccess: () => {
+      toast.success('Tarifas de Kushki guardadas');
+      setEscrito(null); setIva(null);
+      queryClient.invalidateQueries({ queryKey: ['admin-tarifas-kushki'] });
+      queryClient.invalidateQueries({ queryKey: ['admin-rentabilidad'] });
+    },
+    onError: (e: any) => toast.error(e.response?.data?.mensaje || 'No se pudieron guardar las tarifas'),
+  });
+  const campo = { width: 80, background: 'rgba(var(--adm-card-rgb),.7)', border: '1.5px solid rgba(133,46,199,.3)', borderRadius: 10, padding: '7px 10px', fontSize: 14, fontWeight: 700, color: 'var(--adm-text)', outline: 'none', textAlign: 'center' as const };
+  const cambiar = (clave: string, campoDe: 'pct' | 'fija', v: string) => setEscrito({ ...valores, [clave]: { ...valores[clave], [campoDe]: v } });
+  return (
+    <Panel>
+      <PanelHeader title="Tarifas de Kushki" icon={<Settings2 size={16} />} />
+      <div style={{ padding: 20 }}>
+        <div style={{ fontSize: 13, color: 'var(--adm-muted)', marginBottom: 16 }}>
+          Lo que <strong>Kushki le cobra a TrendPay</strong> por cada operación: un porcentaje del valor más un fijo en pesos. Con estas cifras el
+          dashboard calcula la rentabilidad (comisión de TrendPay − lo que cobra Kushki). Deja la fila vacía si aún no conoces la tarifa.
+        </div>
+        {CANALES.map((c) => (
+          <div key={c.clave} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10, flexWrap: 'wrap', padding: '10px 0', borderBottom: '1px solid rgba(var(--adm-fg-rgb),.05)' }}>
+            <div>
+              <div style={{ fontSize: 13, fontWeight: 600 }}>{c.label}</div>
+              <div style={{ fontSize: 11, color: 'var(--adm-muted)' }}>{c.ayuda}</div>
+            </div>
+            <span style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 13 }}>
+              <input aria-label={`${c.label}: porcentaje`} inputMode="decimal" placeholder="—" value={valores[c.clave].pct} onChange={(e) => cambiar(c.clave, 'pct', e.target.value)} style={campo} /> <b>%</b>
+              <b style={{ marginLeft: 6 }}>+ $</b>
+              <input aria-label={`${c.label}: valor fijo`} inputMode="numeric" placeholder="—" value={valores[c.clave].fija} onChange={(e) => cambiar(c.clave, 'fija', e.target.value.replace(/\D/g, ''))} style={{ ...campo, width: 90 }} />
+            </span>
+          </div>
+        ))}
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10, padding: '12px 0 18px' }}>
+          <div>
+            <div style={{ fontSize: 13, fontWeight: 600 }}>IVA sobre la tarifa de Kushki</div>
+            <div style={{ fontSize: 11, color: 'var(--adm-muted)' }}>0 si las tarifas ya incluyen el IVA</div>
+          </div>
+          <span style={{ fontSize: 13 }}><input aria-label="IVA sobre la tarifa de Kushki" inputMode="decimal" value={ivaTxt} onChange={(e) => setIva(e.target.value)} style={campo} /> <b>%</b></span>
+        </div>
+        {!todoValido && <div style={{ fontSize: 12, color: '#C0392B', marginBottom: 10 }}>Cada porcentaje va entre 0 y 20, el fijo entre $0 y $100.000 y el IVA entre 0 y 30.</div>}
+        <Btn variant="primary" style={{ width: '100%', justifyContent: 'center' }} disabled={!todoValido || (escrito === null && iva === null) || guardar.isPending} onClick={() => guardar.mutate()}>
+          <Check size={14} /> {guardar.isPending ? 'Guardando…' : 'Guardar tarifas de Kushki'}
+        </Btn>
+      </div>
+    </Panel>
   );
 }

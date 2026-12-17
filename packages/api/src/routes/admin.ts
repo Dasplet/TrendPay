@@ -19,6 +19,8 @@ import { periodoDe, rangoDelPeriodo, filtroDeFecha, construirSerie, tipoDeCatego
 import { contarDatos, limpiarDatos, limpiezaPermitida, FRASE_LIMPIEZA } from '../utils/limpiarDatos';
 import { solicitarEliminacion, cancelarEliminacion, ErrorEliminacion } from '../utils/eliminarCuentas';
 import { filtroDeBusqueda, ticketDe } from '../utils/buscarTransacciones';
+import { tarifasKushki, guardarTarifasKushki, costoKushki, type CanalKushki, type TarifasKushki } from '../utils/tarifasKushki';
+import type { Prisma } from '@prisma/client';
 
 const router = Router();
 
@@ -162,6 +164,70 @@ router.get('/metrics', authenticate, requireAdmin, async (req: Request, res: Res
       comision_pct, comision_fija, comision_datafono_pct, periodo: rango.periodo, periodo_etiqueta: rango.etiqueta, operaciones, operaciones_exitosas: exitosas, por_tipo,
     } });
   } catch (e: any) { res.status(500).json({ ok: false, mensaje: e.message }); }
+});
+
+// ══ GET /api/admin/rentabilidad ══
+// ?periodo=…&comercio=…: por canal, cuánto se cobró, la comisión de TrendPay, lo que cobra Kushki (según sus tarifas) y lo que queda.
+// Los retiros enviados por Kushki solo cuestan (TrendPay no les cobra comisión); los que se pagaron a mano no le cuestan nada a Kushki.
+router.get('/rentabilidad', authenticate, requireAdmin, async (req: Request, res: Response) => {
+  try {
+    const rango = rangoDelPeriodo(periodoDe(req.query.periodo));
+    const ids = await cuentasDelComercio(req);
+    const TX = movimientosDe(ids);
+    const fecha = filtroDeFecha(rango);
+    const tarifas = await tarifasKushki();
+    const n = (v: unknown) => Number.parseFloat(String(v ?? '0')) || 0;
+    const sumar = (where: Prisma.TransactionWhereInput) => prisma.transaction.aggregate({
+      where: { status: 'exitosa', createdAt: fecha, ...TX, ...where }, _count: { _all: true }, _sum: { montoBruto: true, comisionValor: true },
+    });
+    const [qr, pse, recargaTarjeta, datafono, web, retiros] = await Promise.all([
+      sumar({ categoria: 'consigna', descripcion: { startsWith: 'Cobro Bre-B' } }),
+      sumar({ categoria: 'consigna', descripcion: { startsWith: 'Consignación PSE' } }),
+      sumar({ categoria: 'consigna', descripcion: { startsWith: 'Consignación con tarjeta' } }),
+      sumar({ categoria: 'datafono' }),
+      sumar({ categoria: 'pago_web' }),
+      prisma.withdrawal.aggregate({ where: { status: 'procesado', payoutTicket: { not: null }, createdAt: fecha, user: usuariosDe(ids) }, _count: { _all: true }, _sum: { monto: true } }),
+    ]);
+    const filaDe = (canal: string, etiqueta: string, tarifaDe: CanalKushki, operaciones: number, valor: number, comision: number) => {
+      const tarifa = tarifas[tarifaDe];
+      const costo = costoKushki(tarifa, operaciones, valor, tarifas.ivaPct);
+      return { canal, etiqueta, tarifa, operaciones, valor, comision, costo, utilidad: costo === null ? null : comision - costo };
+    };
+    const agg = (a: typeof qr) => [a._count._all, n(a._sum.montoBruto), n(a._sum.comisionValor)] as const;
+    const filas = [
+      filaDe('datafono', 'Datáfonos', 'datafono', ...agg(datafono)),
+      filaDe('qr', 'Cobros por QR Bre-B', 'breb', ...agg(qr)),
+      filaDe('web', 'Página web y Smartlinks', 'tarjeta', ...agg(web)),
+      filaDe('pse', 'Recargas por PSE', 'pse', ...agg(pse)),
+      filaDe('tarjeta', 'Recargas con tarjeta', 'tarjeta', ...agg(recargaTarjeta)),
+      filaDe('retiros', 'Retiros enviados por Kushki', 'payout', retiros._count._all, n(retiros._sum.monto), 0),
+    ].filter((f) => f.operaciones > 0);
+    const cobros = filas.filter((f) => f.canal !== 'retiros');
+    const sinTarifa = filas.filter((f) => f.costo === null);
+    const costo = filas.reduce((s, f) => s + (f.costo ?? 0), 0);
+    const comision = cobros.reduce((s, f) => s + f.comision, 0);
+    res.json({
+      ok: true, periodo: rango.periodo, ivaPct: tarifas.ivaPct, filas,
+      totales: { valor: cobros.reduce((s, f) => s + f.valor, 0), operaciones: cobros.reduce((s, f) => s + f.operaciones, 0), comision, costo, utilidad: comision - costo },
+      // Canales con movimientos cuya tarifa de Kushki no está configurada: su costo no está en el total
+      sinTarifa: sinTarifa.map((f) => f.etiqueta),
+    });
+  } catch (e: any) { res.status(500).json({ ok: false, mensaje: e.message }); }
+});
+
+// ══ GET/PUT /api/admin/tarifas-kushki ══ (lo que Kushki le cobra a TrendPay; % + fijo por canal, y el IVA si aplica)
+router.get('/tarifas-kushki', authenticate, requireAdmin, async (_req: Request, res: Response) => {
+  res.json({ ok: true, tarifas: await tarifasKushki() });
+});
+
+router.put('/tarifas-kushki', authenticate, requireAdmin, async (req: Request, res: Response) => {
+  const tarifa = z.object({ pct: z.number().min(0).max(20), fija: z.number().min(0).max(100_000) }).nullable();
+  const parse = z.object({ breb: tarifa, pse: tarifa, datafono: tarifa, tarjeta: tarifa, payout: tarifa, ivaPct: z.number().min(0).max(30) }).safeParse(req.body);
+  if (!parse.success) return res.status(400).json({ ok: false, mensaje: 'Cada tarifa va entre 0% y 20% y el fijo entre $0 y $100.000; el IVA entre 0% y 30%' });
+  const antes = await tarifasKushki();
+  await guardarTarifasKushki(parse.data as TarifasKushki);
+  await prisma.auditLog.create({ data: { userId: req.user!.id, accion: 'TARIFAS_KUSHKI_MODIFICADAS', tabla: 'configs', registroId: 'tarifas_kushki', ip: req.ip, datos: { antes, despues: parse.data } } }).catch(() => {});
+  res.json({ ok: true, tarifas: await tarifasKushki() });
 });
 
 // ══ GET /api/admin/users ══

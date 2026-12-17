@@ -64,6 +64,7 @@ export default function AdminDashboard() {
   const { data: chartData } = useQuery({ queryKey: ['admin-chart', period, comercio], queryFn: () => adminApi.chart(period, comercio), select: (d) => d.data, ...VIVO });
   const { data: pendData } = useQuery({ queryKey: ['admin-pending'], queryFn: () => adminApi.pending(), select: (d) => d.data, ...VIVO });
   const { data: kushkiData } = useQuery({ queryKey: ['admin-kushki-pagos', '', period, comercio], queryFn: () => adminApi.kushkiPagos({ periodo: period, comercio: filtro }), select: (d) => d.data, ...VIVO });
+  const { data: rentData } = useQuery({ queryKey: ['admin-rentabilidad', period, comercio], queryFn: () => adminApi.rentabilidad(period, comercio), select: (d) => d.data, ...VIVO });
 
   const m = metricsData?.metricas || {};
   const txs: any[] = txData?.transacciones || [];
@@ -206,6 +207,8 @@ export default function AdminDashboard() {
           color={BLUE} sub={subSaldo} />
       </div>
 
+      <Rentabilidad datos={rentData} ambito={ambito} periodoLabel={periodoLabel} />
+
       {/* Operaciones, gráfica y canales */}
       <div style={grid(320)}>
         <Panel>
@@ -308,5 +311,60 @@ export default function AdminDashboard() {
         { label: 'Usuarios nuevos · 7 días', value: String(nuevos7d), color: GREEN },
       ]} />
     </div>
+  );
+}
+
+// ── Rentabilidad: lo cobrado, la comisión de TrendPay, lo que cobra Kushki (según sus tarifas, en Admin → Comisiones) y lo que queda ──
+type FilaRent = { canal: string; etiqueta: string; tarifa: { pct: number; fija: number } | null; operaciones: number; valor: number; comision: number; costo: number | null; utilidad: number | null };
+type DatosRent = { filas: FilaRent[]; totales: { valor: number; operaciones: number; comision: number; costo: number; utilidad: number }; sinTarifa: string[]; ivaPct: number };
+
+function Rentabilidad({ datos, ambito, periodoLabel }: Readonly<{ datos?: DatosRent; ambito: string; periodoLabel: string }>) {
+  const t = datos?.totales;
+  const filas = datos?.filas ?? [];
+  const pctTxt = (v: number) => `${v.toLocaleString('es-CO', { maximumFractionDigits: 2 })}%`;
+  const tarifaTxt = (f: FilaRent) => (f.tarifa ? `${pctTxt(f.tarifa.pct)} + ${fmt(f.tarifa.fija)}` : 'Sin tarifa');
+  const margen = t && t.valor > 0 ? (t.utilidad / t.valor) * 100 : 0;
+  const color = (v: number | null) => (v === null ? 'var(--adm-muted)' : v >= 0 ? GREEN : RED);
+  return (
+    <Panel>
+      <PanelTitle title="Rentabilidad" sub={`${ambito} · ${periodoLabel} · comisión de TrendPay menos lo que cobra Kushki${datos?.ivaPct ? ` (con IVA ${datos.ivaPct}%)` : ''}`}
+        action={<LinkPill href="/admin/comisiones">Tarifas de Kushki →</LinkPill>} />
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(170px, 1fr))', gap: 12, padding: '14px 20px 6px' }}>
+        {[
+          { l: 'Valor total cobrado', v: fmt(t?.valor ?? 0), s: `${(t?.operaciones ?? 0).toLocaleString('es-CO')} cobros`, c: 'var(--adm-text)' },
+          { l: 'Comisión de TrendPay', v: fmt(t?.comision ?? 0), s: 'Lo que pagan los clientes', c: ACCENT_L },
+          { l: 'Lo que cobra Kushki', v: fmt(t?.costo ?? 0), s: datos?.sinTarifa.length ? 'Faltan tarifas (abajo)' : 'Según sus tarifas', c: AMBER },
+          { l: 'Rentabilidad', v: fmt(t?.utilidad ?? 0), s: `${pctTxt(Math.round(margen * 100) / 100)} del valor cobrado`, c: color(t?.utilidad ?? 0) },
+        ].map((k) => (
+          <div key={k.l} style={{ background: 'rgba(var(--adm-card-rgb),.5)', border: '1px solid rgba(133,46,199,.15)', borderRadius: 12, padding: '12px 14px' }}>
+            <div style={{ fontSize: 11, fontWeight: 600, color: 'var(--adm-muted)', textTransform: 'uppercase', letterSpacing: '.4px' }}>{k.l}</div>
+            <div style={{ fontSize: 22, fontWeight: 900, color: k.c, margin: '4px 0 2px' }}>{k.v}</div>
+            <div style={{ fontSize: 11, color: 'var(--adm-muted)' }}>{k.s}</div>
+          </div>
+        ))}
+      </div>
+      <div style={{ paddingTop: 6 }}>
+        <Table headers={['Canal', 'Operaciones', 'Valor', 'Comisión TrendPay', 'Tarifa Kushki', 'Cobra Kushki', 'Rentabilidad']}>
+          {filas.length === 0 ? (
+            <Tr><Td style={{ textAlign: 'center', padding: 24, color: 'rgba(var(--adm-fg-rgb),.3)' }} colSpan={7 as any}>Sin operaciones en este periodo</Td></Tr>
+          ) : filas.map((f) => (
+            <Tr key={f.canal}>
+              <Td style={{ fontSize: 12, fontWeight: 600 }}>{f.etiqueta}</Td>
+              <Td style={{ fontSize: 12 }}>{f.operaciones.toLocaleString('es-CO')}</Td>
+              <Td style={{ fontSize: 12 }}>{fmt(f.valor)}</Td>
+              <Td style={{ fontSize: 12, color: ACCENT_L, fontWeight: 600 }}>{fmt(f.comision)}</Td>
+              <Td style={{ fontSize: 11, color: 'var(--adm-muted)', whiteSpace: 'nowrap' }}>{tarifaTxt(f)}</Td>
+              <Td style={{ fontSize: 12, color: AMBER, fontWeight: 600 }}>{f.costo === null ? '—' : fmt(f.costo)}</Td>
+              <Td style={{ fontSize: 12, fontWeight: 700, color: color(f.utilidad) }}>{f.utilidad === null ? 'Falta tarifa' : fmt(f.utilidad)}</Td>
+            </Tr>
+          ))}
+        </Table>
+      </div>
+      {!!datos?.sinTarifa.length && (
+        <p style={{ margin: 0, padding: '10px 20px 14px', fontSize: 12, color: AMBER }}>
+          Falta la tarifa de Kushki para: {datos.sinTarifa.join(', ')}. Su costo no está en el total; agrégala en Admin → Comisiones.
+        </p>
+      )}
+    </Panel>
   );
 }

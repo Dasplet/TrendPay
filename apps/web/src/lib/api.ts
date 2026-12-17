@@ -239,6 +239,9 @@ export const adminApi = {
   kushkiLimpiarWebhooks: () => api.delete('/admin/kushki/webhooks'),
   comision:       () => api.get('/admin/comision'),
   guardarComision: (cambios: { comisionPct?: number; comisionBrebPct?: number; comisionFija?: number }) => api.put('/admin/comision', cambios),
+  rentabilidad: (periodo: string, comercio?: string) => api.get('/admin/rentabilidad', { params: { periodo, comercio: comercio || undefined } }),
+  tarifasKushki: () => api.get('/admin/tarifas-kushki'),
+  guardarTarifasKushki: (tarifas: unknown) => api.put('/admin/tarifas-kushki', tarifas),
   limpiezaEstado: () => api.get('/admin/limpieza'),
   limpiarDatos:   (frase: string, incluirVinculaciones = false) => api.post('/admin/limpieza', { frase, incluirVinculaciones }),
 };

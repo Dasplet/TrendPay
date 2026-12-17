@@ -398,4 +398,37 @@ describe('Admin API', () => {
       expect(conTicket.ticket).toBe('118461483158832567');
     });
   });
+
+  describe('Rentabilidad (comisión de TrendPay − lo que cobra Kushki)', () => {
+    it('calcula el costo de Kushki por canal con sus tarifas y avisa los canales sin tarifa', async () => {
+      const admin = await crearUsuarioDePrueba({ rol: 'admin' });
+      const empresa = await crearUsuarioDePrueba({ saldo: 500_000 });
+      const mov = (codigo: string, categoria: string, descripcion: string, monto: number, comision: number) => prisma.transaction.create({
+        data: { walletId: empresa.wallet!.id, userId: empresa.id, codigo, categoria, descripcion, montoBruto: monto, comisionValor: comision, montoNeto: monto - comision, saldoAntes: 0, saldoDespues: monto - comision },
+      });
+      await mov('DEP-REN1', 'consigna', 'Cobro Bre-B por QR vía Kushki', 100_000, 4_000);
+      await mov('DTF-REN2', 'datafono', 'Cobro con datáfono', 50_000, 1_750);
+      await prisma.withdrawal.create({ data: { userId: empresa.id, bancoNombre: 'Bancolombia', tipoCuenta: 'ahorros', nombreTitular: 'X', numeroCuenta: 'c', cedulaTitular: 'd', monto: 200_000, montoNeto: 200_000, status: 'procesado', payoutTicket: 'tk-ren' } });
+      await prisma.withdrawal.create({ data: { userId: empresa.id, bancoNombre: 'Bancolombia', tipoCuenta: 'ahorros', nombreTitular: 'X', numeroCuenta: 'c', cedulaTitular: 'd', monto: 90_000, montoNeto: 90_000, status: 'procesado' } }); // a mano: no le cuesta a Kushki
+      const auth = { Authorization: `Bearer ${tokenPara(admin)}` };
+
+      // Tarifas por defecto (propuesta de Kushki): Bre-B 0,5% + $500 · PayOut 0,2% + $2.500 · datáfono sin tarifa
+      let r = (await request(app).get('/api/admin/rentabilidad').set(auth)).body;
+      const fila = (canal: string) => r.filas.find((f: any) => f.canal === canal);
+      expect(fila('qr')).toMatchObject({ operaciones: 1, valor: 100_000, comision: 4_000, costo: 1_000, utilidad: 3_000 });
+      expect(fila('datafono')).toMatchObject({ comision: 1_750, costo: null, utilidad: null });
+      expect(fila('retiros')).toMatchObject({ operaciones: 1, valor: 200_000, comision: 0, costo: 2_900, utilidad: -2_900 });
+      expect(r.totales).toMatchObject({ valor: 150_000, comision: 5_750, costo: 3_900, utilidad: 1_850 });
+      expect(r.sinTarifa).toEqual(['Datáfonos']);
+
+      // Con tarifa de datáfono (2% + $0) e IVA 19%
+      const put = await request(app).put('/api/admin/tarifas-kushki').set(auth).send({ breb: { pct: 0.5, fija: 500 }, pse: { pct: 0.5, fija: 500 }, datafono: { pct: 2, fija: 0 }, tarjeta: null, payout: { pct: 0.2, fija: 2500 }, ivaPct: 19 });
+      expect(put.status).toBe(200);
+      r = (await request(app).get('/api/admin/rentabilidad').set(auth)).body;
+      expect(fila('datafono').costo).toBe(1_190);  // 1.000 + IVA
+      expect(fila('qr').costo).toBe(1_190);        // 1.000 + IVA
+      expect(r.sinTarifa).toEqual([]);
+      expect((await request(app).put('/api/admin/tarifas-kushki').set(auth).send({ breb: { pct: 50, fija: 0 } })).status).toBe(400);
+    });
+  });
 });
