@@ -3,9 +3,9 @@ import type { Prisma } from '@prisma/client';
 // Lo que se escribe en el buscador como valor: "209.900", "209900", "$ 209.900" o "209.900,50" → 209900 (o 209900.5).
 // Si no parece un valor en pesos, null.
 export function montoDeBusqueda(texto: string): number | null {
-  const limpio = texto.replaceAll(/[\s$]/g, '').replace(/^COP/i, '');
+  const limpio = texto.replace(/[\s$]/g, '').replace(/^COP/i, '');
   if (!/^\d[\d.]*(,\d{1,2})?$/.test(limpio)) return null;
-  const n = Number(limpio.replaceAll('.', '').replace(',', '.'));
+  const n = Number(limpio.replace(/\./g, '').replace(',', '.'));
   return Number.isFinite(n) && n > 0 ? n : null;
 }
 
