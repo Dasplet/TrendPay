@@ -18,6 +18,7 @@ import { resumenDeCobros } from './datafonos';
 import { periodoDe, rangoDelPeriodo, filtroDeFecha, construirSerie, tipoDeCategoria } from '../utils/periodos';
 import { contarDatos, limpiarDatos, limpiezaPermitida, FRASE_LIMPIEZA } from '../utils/limpiarDatos';
 import { solicitarEliminacion, cancelarEliminacion, ErrorEliminacion } from '../utils/eliminarCuentas';
+import { filtroDeBusqueda, ticketDe } from '../utils/buscarTransacciones';
 
 const router = Router();
 
@@ -447,15 +448,16 @@ router.get('/transactions', authenticate, requireAdmin, async (req: Request, res
   try {
     const limit = Number.parseInt(req.query.limit as string) || 300;
     const rango = rangoDelPeriodo(periodoDe(req.query.periodo));
+    // ?q=: número (código o ticket de Kushki), descripción, usuario o valor exacto (209.900). Busca en todo, no solo en lo cargado
     const TX = movimientosDe(await cuentasDelComercio(req));
     const txs = await prisma.transaction.findMany({
-      where: { createdAt: filtroDeFecha(rango), ...TX },
+      where: { createdAt: filtroDeFecha(rango), ...TX, ...filtroDeBusqueda(typeof req.query.q === 'string' ? req.query.q : '') },
       take: limit, orderBy: { createdAt: 'desc' },
       include: { user: { select: { nombre: true, cedula: true } } },
     });
     res.json({
       ok: true,
-      transacciones: txs.map(t => { const monto_neto = Number.parseFloat(t.montoNeto.toString()); const monto_bruto = Number.parseFloat(t.montoBruto.toString()); const comision_valor = Number.parseFloat(t.comisionValor.toString()); return { id: t.id, comision_pct: Number.parseFloat(t.comisionPct.toString()), codigo: t.codigo, categoria: t.categoria, descripcion: t.descripcion, monto_neto, monto_bruto, comision_valor, status: t.status, created_at: t.createdAt, usuario_nombre: t.user.nombre, usuario_cedula: t.user.cedula }; }),
+      transacciones: txs.map(t => { const monto_neto = Number.parseFloat(t.montoNeto.toString()); const monto_bruto = Number.parseFloat(t.montoBruto.toString()); const comision_valor = Number.parseFloat(t.comisionValor.toString()); return { id: t.id, comision_pct: Number.parseFloat(t.comisionPct.toString()), codigo: t.codigo, categoria: t.categoria, descripcion: t.descripcion, monto_neto, monto_bruto, comision_valor, status: t.status, created_at: t.createdAt, usuario_nombre: t.user.nombre, usuario_cedula: t.user.cedula, ticket: ticketDe(t.metadata) }; }),
     });
   } catch (e: any) { res.status(500).json({ ok: false, mensaje: e.message }); }
 });

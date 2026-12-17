@@ -374,4 +374,28 @@ describe('Admin API', () => {
       expect(usuarios.find((u: any) => u.id === sede.id).cuentaPadreId).toBe(empresa.id);
     });
   });
+
+  describe('Buscador de transacciones (?q=)', () => {
+    it('encuentra por código, por ticket de Kushki y por valor exacto escrito con o sin puntos', async () => {
+      const admin = await crearUsuarioDePrueba({ rol: 'admin' });
+      const empresa = await crearUsuarioDePrueba({ saldo: 500_000 });
+      const mov = (codigo: string, monto: number, metadata?: object) => prisma.transaction.create({
+        data: { walletId: empresa.wallet!.id, userId: empresa.id, codigo, categoria: 'datafono', descripcion: 'Cobro con datáfono', montoBruto: monto, comisionValor: 0, montoNeto: monto, saldoAntes: 0, saldoDespues: monto, ...(metadata ? { metadata } : {}) },
+      });
+      await mov('DTF-BUS001', 209_900, { ticketNumber: '118461483158832567' });
+      await mov('DTF-BUS002', 209_900);
+      await mov('DTF-BUS003', 2_099_000);
+      await mov('DTF-BUS004', 15_000);
+      const auth = { Authorization: `Bearer ${tokenPara(admin)}` };
+      const buscar = async (q: string) => ((await request(app).get('/api/admin/transactions').query({ q }).set(auth)).body.transacciones as any[]).map((t) => t.codigo).sort();
+
+      expect(await buscar('209.900')).toEqual(['DTF-BUS001', 'DTF-BUS002']);
+      expect(await buscar('209900')).toEqual(['DTF-BUS001', 'DTF-BUS002']);
+      expect(await buscar('$ 209.900')).toEqual(['DTF-BUS001', 'DTF-BUS002']);
+      expect(await buscar('bus004')).toEqual(['DTF-BUS004']);
+      expect(await buscar('118461483158832567')).toEqual(['DTF-BUS001']);
+      const conTicket = (await request(app).get('/api/admin/transactions').query({ q: 'DTF-BUS001' }).set(auth)).body.transacciones[0];
+      expect(conTicket.ticket).toBe('118461483158832567');
+    });
+  });
 });

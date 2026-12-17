@@ -9,6 +9,7 @@ import { Panel, PanelHeader, StatusBadge, Table, Td, Tr, Btn, fmtDate } from '@/
 import { downloadCsv } from '@/lib/exportCsv';
 import { useAuthStore } from '@/store/authStore';
 import { montoVisible } from '@/lib/comision';
+import { coincideBusqueda, AYUDA_BUSQUEDA } from '@/lib/buscarTransacciones';
 
 // Mismas pestañas de filtro que las transacciones del panel de administración. `clave` es lo que debe contener el tipo del movimiento.
 const FILTROS = [
@@ -54,8 +55,7 @@ export default function HistorialPage() {
 
   const txs = useMemo(() => todos.filter((tx) => {
     if (clave && !tipoDe(tx).includes(clave)) return false;
-    const texto = `${tx.descripcion || ''} ${tx.codigo || ''}`.toLowerCase();
-    return !busqueda || texto.includes(busqueda.toLowerCase());
+    return coincideBusqueda(tx, busqueda);
   }), [todos, clave, busqueda]);
 
   // "Recibido" suma lo que pagaron los clientes (antes de comisión)
@@ -84,8 +84,9 @@ export default function HistorialPage() {
               <input
                 value={busqueda}
                 onChange={(e) => setBusqueda(e.target.value)}
-                placeholder="Buscar..."
-                style={{ background: 'rgba(var(--adm-card-rgb),.6)', border: '1px solid rgba(133,46,199,.2)', borderRadius: 8, padding: '6px 12px', fontSize: 12, color: 'var(--adm-text)', outline: 'none', width: 180 }}
+                placeholder={AYUDA_BUSQUEDA}
+                aria-label="Buscar movimientos"
+                style={{ background: 'rgba(var(--adm-card-rgb),.6)', border: '1px solid rgba(133,46,199,.2)', borderRadius: 8, padding: '6px 12px', fontSize: 12, color: 'var(--adm-text)', outline: 'none', width: 240, maxWidth: '100%' }}
               />
               <Btn variant="ghost" onClick={exportarCsv} disabled={txs.length === 0}><Download size={13} /> CSV</Btn>
             </>
@@ -138,7 +139,7 @@ export default function HistorialPage() {
               const { entra, monto } = montoVisible(tx);
               return (
                 <Tr key={tx.id}>
-                  <Td style={{ fontFamily: 'monospace', fontSize: 11, color: 'rgba(var(--adm-fg-rgb),.4)' }}>{(tx.codigo || '—').slice(0, 16)}</Td>
+                  <Td style={{ fontFamily: 'monospace', fontSize: 11, color: 'rgba(var(--adm-fg-rgb),.4)' }}>{(tx.codigo || '—').slice(0, 16)}{tx.ticket && <div style={{ fontSize: 10 }}>Ticket {tx.ticket}</div>}</Td>
                   <Td style={{ fontSize: 12, maxWidth: 320, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{tx.descripcion || 'Movimiento TrendPay'}</Td>
                   <Td><StatusBadge status={tx.estado || 'exitosa'} /></Td>
                   <Td style={{ fontWeight: 700, whiteSpace: 'nowrap', color: entra ? '#6CC998' : '#C0392B' }}>

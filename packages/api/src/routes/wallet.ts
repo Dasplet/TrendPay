@@ -11,6 +11,7 @@ import { comisionGeneralPct, comisionFijaPesos, calcularComision } from '../util
 import { conCuenta, saldoVisible } from '../utils/cuentas';
 import { veVentasSinIdentificar } from '../utils/kushkiOne';
 import { transferenciasInternas } from '../utils/transferenciasInternas';
+import { ticketDe } from '../utils/buscarTransacciones';
 
 const router = Router();
 
@@ -65,7 +66,7 @@ function mapTransaction(t: any) {
   const montoBruto = Number.parseFloat(t.montoBruto.toString());
   // Un cobro con QR Bre-B se guarda como "consigna", pero para quien lo ve es un cobro con QR (pestaña "Cobro QR")
   const tipo = t.categoria === 'consigna' && String(t.descripcion ?? '').startsWith('Cobro Bre-B') ? 'cobro_qr_breb' : t.categoria;
-  return { id: t.id, codigo: t.codigo, categoria: t.categoria, tipo, sedeId: t.sedeId ?? null, descripcion: t.descripcion, montoNeto, monto_neto: montoNeto, montoBruto, monto_bruto: montoBruto, status: t.status, estado: t.status, createdAt: t.createdAt, created_at: t.createdAt };
+  return { id: t.id, codigo: t.codigo, categoria: t.categoria, tipo, sedeId: t.sedeId ?? null, ticket: ticketDe(t.metadata), descripcion: t.descripcion, montoNeto, monto_neto: montoNeto, montoBruto, monto_bruto: montoBruto, status: t.status, estado: t.status, createdAt: t.createdAt, created_at: t.createdAt };
 }
 
 // ══ GET /api/wallet/comision ══

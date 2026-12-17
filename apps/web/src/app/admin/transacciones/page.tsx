@@ -1,26 +1,30 @@
 'use client';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { adminApi } from '@/lib/api';
 import { Panel, PanelHeader, Table, Tr, Td, StatusBadge, Btn, fmt, fmtDate } from '@/components/admin/ui';
 import { ArrowLeftRight, Download, FileSpreadsheet } from 'lucide-react';
 import { downloadCsv } from '@/lib/exportCsv';
+import { AYUDA_BUSQUEDA } from '@/lib/buscarTransacciones';
 
 const FILTERS = ['Todas','Consigna','Cobro QR','Retiro','Envío'];
 
 export default function TransaccionesPage() {
   const [filter, setFilter] = useState('Todas');
   const [search, setSearch] = useState('');
+  // La búsqueda la hace el servidor sobre TODAS las transacciones (por número, ticket de Kushki, usuario o valor exacto);
+  // se espera a que se deje de escribir
+  const [q, setQ] = useState('');
+  useEffect(() => { const t = setTimeout(() => setQ(search.trim()), 350); return () => clearTimeout(t); }, [search]);
 
   const { data, isLoading } = useQuery({
-    queryKey: ['admin-transactions'],
-    queryFn: () => adminApi.transactions({ limit: 300 }),
+    queryKey: ['admin-transactions', q],
+    queryFn: () => adminApi.transactions({ limit: 300, q: q || undefined }),
     select: d => d.data,
   });
 
   let txs: any[] = data?.transacciones || [];
   if (filter !== 'Todas') txs = txs.filter((t:any) => t.categoria?.toLowerCase().includes(filter.toLowerCase().replace(' ','_')));
-  if (search) txs = txs.filter((t:any) => t.descripcion?.toLowerCase().includes(search.toLowerCase()) || t.usuario_nombre?.toLowerCase().includes(search.toLowerCase()) || t.codigo?.toLowerCase().includes(search.toLowerCase()));
 
   function exportarCsv() {
     downloadCsv('transacciones', ['Referencia', 'Descripción', 'Usuario', 'Monto', 'Comisión', 'Estado', 'Fecha'],
@@ -35,7 +39,7 @@ export default function TransaccionesPage() {
   } else {
     rows = txs.map((t:any) => (
       <Tr key={t.id}>
-        <Td style={{ fontFamily:'monospace', fontSize:11, color:'rgba(var(--adm-fg-rgb),.4)' }}>{(t.codigo||'—').slice(0,16)}</Td>
+        <Td style={{ fontFamily:'monospace', fontSize:11, color:'rgba(var(--adm-fg-rgb),.4)' }}>{(t.codigo||'—').slice(0,16)}{t.ticket && <div style={{ fontSize:10 }}>Ticket {t.ticket}</div>}</Td>
         <Td style={{ fontSize:12, maxWidth:220, overflow:'hidden', textOverflow:'ellipsis', whiteSpace:'nowrap' }}>{t.descripcion}</Td>
         <Td style={{ fontSize:12, color:'rgba(var(--adm-fg-rgb),.7)' }}>{t.usuario_nombre||'—'}</Td>
         <Td style={{ fontWeight:700, color: Number.parseFloat(t.monto_neto)>0?'#6CC998':'#C0392B' }}>
@@ -53,8 +57,8 @@ export default function TransaccionesPage() {
       <PanelHeader title={`${txs.length} transacciones`} icon={<ArrowLeftRight size={16} />}
         actions={
           <>
-            <input value={search} onChange={e => setSearch(e.target.value)} placeholder="Buscar..."
-              style={{ background:'rgba(var(--adm-card-rgb),.6)', border:'1px solid rgba(133,46,199,.2)', borderRadius:8, padding:'6px 12px', fontSize:12, color:'var(--adm-text)', outline:'none', width:180 }} />
+            <input value={search} onChange={e => setSearch(e.target.value)} placeholder={AYUDA_BUSQUEDA} aria-label="Buscar transacciones"
+              style={{ background:'rgba(var(--adm-card-rgb),.6)', border:'1px solid rgba(133,46,199,.2)', borderRadius:8, padding:'6px 12px', fontSize:12, color:'var(--adm-text)', outline:'none', width:240, maxWidth:'100%' }} />
             <Btn variant="ghost" onClick={exportarCsv}><Download size={13} /> CSV</Btn>
             <Btn variant="ghost" onClick={exportarCsv}><FileSpreadsheet size={13} /> Excel</Btn>
           </>

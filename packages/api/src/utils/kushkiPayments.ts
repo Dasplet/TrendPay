@@ -83,6 +83,8 @@ export async function resolverPagoPse(pago: KushkiPayment): Promise<ResultadoPag
         saldoAntes: saldoDespues - neto,
         saldoDespues,
         status: 'exitosa',
+        // El ticket de Kushki del pago: con él se encuentra el movimiento en el buscador
+        metadata: { ticketNumber: status.ticketNumber ?? null, referencia: pago.reference },
       },
     });
 
