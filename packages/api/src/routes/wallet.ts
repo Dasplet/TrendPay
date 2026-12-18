@@ -120,7 +120,17 @@ router.get('/history', authenticate, conCuenta(), async (req: Request, res: Resp
       skip: offset,
     });
 
-    res.json({ ok: true, transacciones: transactions.map(mapTransaction) });
+    // La tienda de cada movimiento (la que hizo el cobro QR, la del datáfono o la que pagó por la página web), para verla en la lista
+    // y en el CSV. Las ventas de datáfono cuyo aparato no se sabe quedan "Sin identificar".
+    const ids = [...new Set(transactions.map((t) => t.sedeId ?? t.userId))];
+    const sedes = await prisma.user.findMany({ where: { id: { in: ids }, cuentaPadreId: { not: null } }, select: { id: true, nombre: true } });
+    const nombreDe = new Map(sedes.map((s) => [s.id, s.nombre]));
+    const tiendaDe = (t: (typeof transactions)[number]) => {
+      const terminal = (t.metadata as { terminal?: unknown } | null)?.terminal;
+      if (typeof terminal === 'string' && terminal.startsWith('SIN-IDENTIFICAR')) return 'Sin identificar';
+      return nombreDe.get(t.sedeId ?? t.userId) ?? null; // null = la cuenta principal
+    };
+    res.json({ ok: true, transacciones: transactions.map((t) => ({ ...mapTransaction(t), tienda: tiendaDe(t) })) });
   } catch (err: any) {
     logger.error('Error consultando historial', { err: err.message, userId: req.user?.id });
     res.status(500).json({ ok: false, mensaje: 'Error consultando historial' });

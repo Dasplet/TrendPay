@@ -83,4 +83,25 @@ describe('Historial por periodo', () => {
     const hoy = (await pedir('hoy')).body.transacciones[0];
     expect(hoy).toMatchObject({ categoria: 'consigna', tipo: 'cobro_qr_breb' });
   });
+
+  it('el historial dice la tienda de cada movimiento: QR de cada tienda y datáfono "Sin identificar"', async () => {
+    const e = await crearUsuarioDePrueba({ saldo: 0, nombre: 'Cool Company' });
+    const sanJuan = await prisma.user.update({ where: { id: (await crearSubcuentaDePrueba(e.id, { permisoRecargar: true })).id }, data: { nombre: 'Cool Company San Juan' } });
+    const pioneros = await prisma.user.update({ where: { id: (await crearSubcuentaDePrueba(e.id, { permisoRecargar: true })).id }, data: { nombre: 'Cool Company Pioneros' } });
+    const mov = (codigo: string, userId: string, sedeId: string | null, descripcion: string, categoria: string, metadata?: object) => prisma.transaction.create({
+      data: { walletId: e.wallet!.id, userId, sedeId, codigo, categoria, descripcion, montoBruto: 10000, montoNeto: 10000, saldoAntes: 0, saldoDespues: 10000, ...(metadata ? { metadata } : {}) },
+    });
+    await mov('DEP-T1', pioneros.id, pioneros.id, 'Cobro Bre-B por QR vía Kushki', 'consigna');
+    await mov('DEP-T2', sanJuan.id, sanJuan.id, 'Cobro Bre-B por QR vía Kushki', 'consigna');
+    await mov('DTF-T3', sanJuan.id, sanJuan.id, 'Cobro con datáfono · Datáfono sin identificar · Cool Company San Juan', 'datafono', { terminal: 'SIN-IDENTIFICAR-abc' });
+    await mov('DEP-T4', e.id, null, 'Consignación PSE vía Kushki', 'consigna');
+
+    const r = await request(app).get('/api/wallet/history').query({ periodo: 'hoy' }).set('Authorization', `Bearer ${tokenPara(e)}`);
+    expect(r.status).toBe(200);
+    const tienda = (codigo: string) => r.body.transacciones.find((t: any) => t.codigo === codigo).tienda;
+    expect(tienda('DEP-T1')).toBe('Cool Company Pioneros');
+    expect(tienda('DEP-T2')).toBe('Cool Company San Juan');
+    expect(tienda('DTF-T3')).toBe('Sin identificar');
+    expect(tienda('DEP-T4')).toBeNull();
+  });
 });

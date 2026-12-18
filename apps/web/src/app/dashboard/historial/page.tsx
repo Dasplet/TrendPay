@@ -33,6 +33,12 @@ const PERIODOS = [
   { clave: 'todo', etiqueta: 'Todo' },
 ] as const;
 
+// Descripción con la tienda que hizo el movimiento (p. ej. "Cobro Bre-B por QR vía Kushki · Cool Company Pioneros"), si no la dice ya
+function concepto(tx: any): string {
+  const d = tx.descripcion || 'Movimiento TrendPay';
+  return tx.tienda && tx.tienda !== 'Sin identificar' && !d.includes(tx.tienda) ? `${d} · ${tx.tienda}` : d;
+}
+
 export default function HistorialPage() {
   const [filtro, setFiltro] = useState<string>('Todas');
   const [busqueda, setBusqueda] = useState('');
@@ -64,8 +70,8 @@ export default function HistorialPage() {
   const retirado = txs.filter((t) => Number(t.monto_neto) < 0 && tipoDe(t).includes('retiro')).reduce((s, t) => s + Math.abs(Number(t.monto_neto || 0)), 0);
 
   function exportarCsv() {
-    downloadCsv('historial', ['Referencia', 'Descripción', 'Monto', 'Estado', 'Fecha'],
-      txs.map((t) => { const m = montoVisible(t); return [t.codigo || '', t.descripcion || '', m.entra ? m.monto : -m.monto, t.estado || '', fmtDate(t.created_at)]; }));
+    downloadCsv('historial', ['Referencia', 'Ticket Kushki', 'Descripción', 'Tienda', 'Monto', 'Estado', 'Fecha'],
+      txs.map((t) => { const m = montoVisible(t); return [t.codigo || '', t.ticket || '', concepto(t), t.tienda || 'Cuenta principal', m.entra ? m.monto : -m.monto, t.estado || '', fmtDate(t.created_at)]; }));
   }
 
   return (
@@ -140,7 +146,7 @@ export default function HistorialPage() {
               return (
                 <Tr key={tx.id}>
                   <Td style={{ fontFamily: 'monospace', fontSize: 11, color: 'rgba(var(--adm-fg-rgb),.4)' }}>{(tx.codigo || '—').slice(0, 16)}{tx.ticket && <div style={{ fontSize: 10 }}>Ticket {tx.ticket}</div>}</Td>
-                  <Td style={{ fontSize: 12, maxWidth: 320, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{tx.descripcion || 'Movimiento TrendPay'}</Td>
+                  <Td style={{ fontSize: 12, maxWidth: 320, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{concepto(tx)}</Td>
                   <Td><StatusBadge status={tx.estado || 'exitosa'} /></Td>
                   <Td style={{ fontWeight: 700, whiteSpace: 'nowrap', color: entra ? '#6CC998' : '#C0392B' }}>
                     {entra ? '+' : '-'}{fmtCOP(monto)}
@@ -157,7 +163,7 @@ export default function HistorialPage() {
               return (
                 <div key={tx.id} className="tp-hist-card">
                   <div className="tp-hist-card-top">
-                    <span className="tp-hist-card-desc">{tx.descripcion || 'Movimiento TrendPay'}</span>
+                    <span className="tp-hist-card-desc">{concepto(tx)}</span>
                     <strong style={{ color: entra ? '#6CC998' : '#C0392B' }}>{entra ? '+' : '-'}{fmtCOP(monto)}</strong>
                   </div>
                   <div className="tp-hist-card-bottom">
