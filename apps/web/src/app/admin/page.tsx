@@ -190,7 +190,7 @@ export default function AdminDashboard() {
         <KpiRing title="Volumen procesado" value={fmt(volumen)} ringPct={pct(cobrosExitosos, cobros)} ringLabel={`${Math.round(pct(cobrosExitosos, cobros))}%`}
           color={ACCENT_L} sub={`${cobrosExitosos.toLocaleString('es-CO')} cobros exitosos de ${cobros.toLocaleString('es-CO')}`} />
         <KpiRing title="Comisiones cobradas" value={fmt(comisiones)} ringPct={pct(tasaEfectiva, comisionPct)} ringLabel={`${tasaEfectiva.toFixed(1)}%`}
-          color={GREEN} sub={`Tasa efectiva · general ${comisionPct}% + ${fmt(num(m.comision_fija))} · datáfonos ${m.comision_datafono_pct ?? 0}%`} />
+          color={GREEN} sub={`Tasa efectiva · general ${comisionPct}% + ${fmt(num(m.comision_fija))} · datáfonos ${m.comision_datafono_pct ?? 0}% + ${fmt(num(m.comision_fija))}`} />
         <KpiRing title="Reembolsos" value={fmt(reembolsosMonto)} ringPct={pct(reembolsosMonto, volumen)} ringLabel={`${pct(reembolsosMonto, volumen).toFixed(1)}%`}
           color={RED} sub={`${reembolsosCantidad.toLocaleString('es-CO')} reembolso${reembolsosCantidad === 1 ? '' : 's'} · % de lo cobrado que se devolvió`} />
         <KpiRing title="Clientes" value={String(clientes.length)} ringPct={pct(verificados, clientes.length)} ringLabel={`${Math.round(pct(verificados, clientes.length))}%`}
