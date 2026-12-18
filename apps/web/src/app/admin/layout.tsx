@@ -6,7 +6,7 @@ import Link from 'next/link';
 import {
   LayoutDashboard, Users, ArrowLeftRight,
   Landmark, Percent, AlertTriangle, FileText,
-  Settings, ClipboardList, UserCheck, LogOut, Search, CreditCard, FolderCheck, Smartphone, Menu, X, PlayCircle
+  Settings, ClipboardList, UserCheck, LogOut, Search, CreditCard, FolderCheck, Smartphone, Menu, X, PlayCircle, Receipt
 } from 'lucide-react';
 import { NotificationBell } from '@/components/admin/NotificationBell';
 import { useTiempoReal, ETIQUETA_ESTADO } from '@/lib/tiempoReal';
@@ -22,6 +22,7 @@ const NAV = [
   { section: 'OPERACIONES', items: [
     { href: '/admin/retiros',       icon: Landmark,        label: 'Retiros'            },
     { href: '/admin/comisiones',    icon: Percent,         label: 'Comisiones'         },
+    { href: '/admin/facturacion',   icon: Receipt,         label: 'Facturación'        },
     { href: '/admin/pagos-kushki',  icon: CreditCard,      label: 'Pagos Kushki'       },
     { href: '/admin/datafonos',     icon: Smartphone,      label: 'Datáfonos'          },
     { href: '/admin/vinculaciones', icon: FolderCheck,     label: 'Vinculaciones'      },

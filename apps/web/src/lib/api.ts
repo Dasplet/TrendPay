@@ -120,6 +120,7 @@ export const walletApi = {
   balance:    () => api.get('/wallet/balance'),
   saldoMensual: (meses = 6) => api.get('/wallet/saldo-mensual', { params: { meses } }),
   comision:   () => api.get('/wallet/comision'),
+  comisionesDelMes: (mes: string) => api.get('/wallet/comisiones', { params: { mes } }),
   history:    (params?: any) => api.get('/wallet/history', { params }),
 };
 
@@ -241,6 +242,7 @@ export const adminApi = {
   guardarComision: (cambios: { comisionPct?: number; comisionBrebPct?: number; comisionFija?: number }) => api.put('/admin/comision', cambios),
   rentabilidad: (periodo: string, comercio?: string) => api.get('/admin/rentabilidad', { params: { periodo, comercio: comercio || undefined } }),
   tarifasKushki: () => api.get('/admin/tarifas-kushki'),
+  facturacion: (mes: string) => api.get('/admin/facturacion', { params: { mes } }),
   guardarTarifasKushki: (tarifas: unknown) => api.put('/admin/tarifas-kushki', tarifas),
   limpiezaEstado: () => api.get('/admin/limpieza'),
   limpiarDatos:   (frase: string, incluirVinculaciones = false) => api.post('/admin/limpieza', { frase, incluirVinculaciones }),

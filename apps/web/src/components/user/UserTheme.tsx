@@ -377,6 +377,7 @@ export const userMenu: { section: string; items: { href: string; label: string; 
     { href: '/dashboard/ventas', label: 'Mis ventas', icon: <BarChart3 size={15} />, permiso: 'recargar' },
     { href: '/dashboard/retirar-banco', label: 'Retirar a banco', icon: <Building2 size={15} />, permiso: 'retirar' },
     { href: '/dashboard/retiros', label: 'Mis retiros', icon: <Banknote size={15} />, permiso: 'retirar', soloPrincipal: true },
+    { href: '/dashboard/comisiones', label: 'Comisiones del mes', icon: <BarChart3 size={15} />, soloPrincipal: true },
   ]},
   { section: 'Cuenta', items: [
     { href: '/dashboard/perfil', label: 'Mi perfil', icon: <UserIcon /> },

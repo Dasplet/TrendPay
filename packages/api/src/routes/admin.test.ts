@@ -431,4 +431,34 @@ describe('Admin API', () => {
       expect((await request(app).put('/api/admin/tarifas-kushki').set(auth).send({ breb: { pct: 50, fija: 0 } })).status).toBe(400);
     });
   });
+
+  describe('Comisiones del mes (base de la factura)', () => {
+    it('suma por empresa y por concepto solo las del mes en hora de Colombia; la cuenta principal ve la suya y la tienda no', async () => {
+      const admin = await crearUsuarioDePrueba({ rol: 'admin' });
+      const empresa = await crearUsuarioDePrueba({ saldo: 0, nombre: 'Empresa Factura' });
+      const tienda = await crearSubcuentaDePrueba(empresa.id);
+      const otra = await crearUsuarioDePrueba({ saldo: 0, nombre: 'Otra Factura' });
+      let n = 0;
+      const mov = (w: { id: string }, userId: string, categoria: string, descripcion: string, monto: number, comision: number, fecha: string, metadata?: object) => prisma.transaction.create({
+        data: { walletId: w.id, userId, codigo: `FAC-${++n}`, categoria, descripcion, montoBruto: monto, comisionValor: comision, montoNeto: monto - comision, saldoAntes: 0, saldoDespues: 0, createdAt: new Date(fecha), ...(metadata ? { metadata } : {}) },
+      });
+      await mov(empresa.wallet!, tienda.id, 'datafono', 'Cobro con datáfono', 100_000, 3_950, '2026-11-01T05:00:00Z'); // 1-nov 00:00 Colombia: entra
+      await mov(empresa.wallet!, tienda.id, 'consigna', 'Cobro Bre-B por QR vía Kushki', 50_000, 2_200, '2026-11-15T15:00:00Z');
+      await mov(empresa.wallet!, empresa.id, 'pago_web', 'Pago por Smartlink · Smartlink', 20_000, 1_150, '2026-11-20T15:00:00Z', { terminal: 'LINK-abc' });
+      await mov(empresa.wallet!, empresa.id, 'datafono', 'Cobro con datáfono', 80_000, 3_250, '2026-11-01T04:59:00Z'); // 31-oct en Colombia: no entra
+      await mov(empresa.wallet!, empresa.id, 'retiro', 'Retiro', 10_000, 0, '2026-11-10T15:00:00Z'); // sin comisión: no entra
+      await mov(otra.wallet!, otra.id, 'datafono', 'Cobro con datáfono', 10_000, 800, '2026-11-10T15:00:00Z');
+
+      const r = (await request(app).get('/api/admin/facturacion').query({ mes: '2026-11' }).set('Authorization', `Bearer ${tokenPara(admin)}`)).body;
+      expect(r.total).toEqual({ operaciones: 4, valor: 180_000, comision: 8_100 });
+      const e = r.empresas.find((x: any) => x.titularId === empresa.id);
+      expect(e).toMatchObject({ operaciones: 3, valor: 170_000, comision: 7_300 });
+      expect(e.porCanal.map((f: any) => [f.canal, f.comision])).toEqual([['datafono', 3_950], ['qr', 2_200], ['smartlink', 1_150]]);
+      expect((await request(app).get('/api/admin/facturacion').query({ mes: '11-2026' }).set('Authorization', `Bearer ${tokenPara(admin)}`)).status).toBe(400);
+
+      const propia = (await request(app).get('/api/wallet/comisiones').query({ mes: '2026-11' }).set('Authorization', `Bearer ${tokenPara(empresa)}`)).body;
+      expect(propia.empresa).toMatchObject({ titularId: empresa.id, comision: 7_300 });
+      expect((await request(app).get('/api/wallet/comisiones').query({ mes: '2026-11' }).set('Authorization', `Bearer ${tokenPara(tienda as any)}`)).status).toBe(403);
+    });
+  });
 });

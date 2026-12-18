@@ -12,6 +12,7 @@ import { conCuenta, saldoVisible } from '../utils/cuentas';
 import { veVentasSinIdentificar } from '../utils/kushkiOne';
 import { transferenciasInternas } from '../utils/transferenciasInternas';
 import { ticketDe } from '../utils/buscarTransacciones';
+import { comisionesDelMes, mesActual } from '../utils/facturacion';
 
 const router = Router();
 
@@ -71,6 +72,23 @@ function mapTransaction(t: any) {
 
 // ══ GET /api/wallet/comision ══
 // La comisión general vigente, para que las pantallas de consignar y enviar muestren la cifra real
+// ══ GET /api/wallet/comisiones?mes=AAAA-MM ══
+// La cuenta principal ve las comisiones que TrendPay le cobró en el mes (con sus tiendas), por canal: lo que se le factura.
+// Las tiendas no: es un documento de la empresa.
+router.get('/comisiones', authenticate, conCuenta(), async (req: Request, res: Response) => {
+  if (req.cuenta!.esSubcuenta) return res.status(403).json({ ok: false, mensaje: 'Solo la cuenta principal ve las comisiones de la empresa' });
+  try {
+    const mes = typeof req.query.mes === 'string' && req.query.mes ? req.query.mes : mesActual();
+    const r = await comisionesDelMes(mes, req.cuenta!.titularId);
+    if (!r) return res.status(400).json({ ok: false, mensaje: 'El mes debe tener el formato AAAA-MM' });
+    const empresa = r.empresas[0];
+    res.json({ ok: true, mes: r.mes, desde: r.desde, hasta: r.hasta, empresa: empresa ?? null });
+  } catch (err: any) {
+    logger.error('Error consultando comisiones del mes', { err: err.message });
+    res.status(500).json({ ok: false, mensaje: 'Error consultando las comisiones' });
+  }
+});
+
 router.get('/comision', authenticate, conCuenta(), async (_req: Request, res: Response) => {
   res.json({ ok: true, comisionPct: await comisionGeneralPct(), comisionFija: await comisionFijaPesos() });
 });

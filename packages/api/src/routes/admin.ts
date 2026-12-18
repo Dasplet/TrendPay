@@ -19,6 +19,7 @@ import { periodoDe, rangoDelPeriodo, filtroDeFecha, construirSerie, tipoDeCatego
 import { contarDatos, limpiarDatos, limpiezaPermitida, FRASE_LIMPIEZA } from '../utils/limpiarDatos';
 import { solicitarEliminacion, cancelarEliminacion, ErrorEliminacion } from '../utils/eliminarCuentas';
 import { filtroDeBusqueda, ticketDe } from '../utils/buscarTransacciones';
+import { comisionesDelMes, mesActual } from '../utils/facturacion';
 import { tarifasKushki, guardarTarifasKushki, costoKushki, type CanalKushki, type TarifasKushki } from '../utils/tarifasKushki';
 import type { Prisma } from '@prisma/client';
 
@@ -228,6 +229,17 @@ router.put('/tarifas-kushki', authenticate, requireAdmin, async (req: Request, r
   await guardarTarifasKushki(parse.data as TarifasKushki);
   await prisma.auditLog.create({ data: { userId: req.user!.id, accion: 'TARIFAS_KUSHKI_MODIFICADAS', tabla: 'configs', registroId: 'tarifas_kushki', ip: req.ip, datos: { antes, despues: parse.data } } }).catch(() => {});
   res.json({ ok: true, tarifas: await tarifasKushki() });
+});
+
+// ══ GET /api/admin/facturacion?mes=AAAA-MM ══
+// Comisiones del mes por empresa (con sus tiendas), por canal: la base para la factura electrónica de cada empresa
+router.get('/facturacion', authenticate, requireAdmin, async (req: Request, res: Response) => {
+  try {
+    const mes = typeof req.query.mes === 'string' && req.query.mes ? req.query.mes : mesActual();
+    const r = await comisionesDelMes(mes);
+    if (!r) return res.status(400).json({ ok: false, mensaje: 'El mes debe tener el formato AAAA-MM' });
+    res.json({ ok: true, ...r });
+  } catch (e: any) { res.status(500).json({ ok: false, mensaje: e.message }); }
 });
 
 // ══ GET /api/admin/users ══
