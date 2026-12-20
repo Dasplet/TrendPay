@@ -26,7 +26,7 @@ const METODOS: Record<string, string> = { breb: 'QR Bre-B', pse: 'PSE', tarjeta:
 
 interface Pago {
   id: string; metodo: string; estado: string; monto: number; createdAt: string; ticket: string | null;
-  referencia: string; tienda: string; motivo: string | null; causa: string | null; segundosEnPantalla: number | null; pagadoTrasCancelar: boolean;| null; pagadoTrasCancelar: boolean;
+  referencia: string; tienda: string; motivo: string | null; causa: string | null; segundosEnPantalla: number | null; pagadoTrasCancelar: boolean;
 }
 interface Respuesta {
   minutosCobroDoble: number;
