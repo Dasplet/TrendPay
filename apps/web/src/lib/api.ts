@@ -143,6 +143,7 @@ export const kushkiApi = {
   iniciarBreB: (monto: number) => api.post('/kushki/consignar/breb/iniciar', { monto }),
   cancelarBreB: (token: string) => api.post('/kushki/consignar/breb/cancelar', { token }),
   consignaciones: () => api.get('/kushki/consignaciones'),
+  rechazos: (periodo: string) => api.get('/kushki/rechazos', { params: { periodo } }),
 };
 
 // Cobros con datáfono (Kushki One): la cuenta elige un terminal y un monto; el resultado se consulta hasta que termina

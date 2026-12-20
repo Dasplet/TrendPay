@@ -10,6 +10,7 @@ import {
   ArrowRight,
   Banknote,
   BarChart3,
+  Ban,
   Building2,
   Camera,
   Check,
@@ -375,6 +376,7 @@ export const userMenu: { section: string; items: { href: string; label: string; 
   { section: 'Operaciones', items: [
     { href: '/dashboard/cobrar-qr', label: 'Cobrar QR', icon: <QrCode size={15} />, permiso: 'recargar' },
     { href: '/dashboard/ventas', label: 'Mis ventas', icon: <BarChart3 size={15} />, permiso: 'recargar' },
+    { href: '/dashboard/rechazos', label: 'Rechazos', icon: <Ban size={15} /> },
     { href: '/dashboard/retirar-banco', label: 'Retirar a banco', icon: <Building2 size={15} />, permiso: 'retirar' },
     { href: '/dashboard/retiros', label: 'Mis retiros', icon: <Banknote size={15} />, permiso: 'retirar', soloPrincipal: true },
     { href: '/dashboard/comisiones', label: 'Comisiones del mes', icon: <BarChart3 size={15} />, soloPrincipal: true },

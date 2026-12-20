@@ -32,6 +32,7 @@ const TITULOS: [string, { title: string; sub: string }][] = [
   ['/dashboard/bancos', { title: 'Mis bancos', sub: 'Cuentas para tus retiros' }],
   ['/dashboard/retiros', { title: 'Mis retiros', sub: 'Retiros a bancos de tu empresa' }],
   ['/dashboard/comisiones', { title: 'Comisiones del mes', sub: 'Lo que TrendPay te cobró, para tu factura' }],
+  ['/dashboard/rechazos', { title: 'Rechazos', sub: 'Consignaciones rechazadas y posibles cobros dobles' }],
   ['/dashboard/retirar-banco', { title: 'Retirar a banco', sub: 'Envía tu saldo a una cuenta bancaria' }],
   ['/dashboard/cobrar-qr', { title: 'Cobrar', sub: 'Recibe pagos con tu QR' }],
   ['/dashboard/ventas', { title: 'Mis ventas', sub: 'Datáfonos, página web y QR, en vivo' }],

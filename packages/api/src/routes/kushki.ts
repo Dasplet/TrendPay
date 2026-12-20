@@ -15,6 +15,8 @@ import { comisionGeneralPct, comisionBrebPct, comisionFijaPesos, calcularComisio
 import { conCuenta, miembrosDe, saldoVisible } from '../utils/cuentas';
 import { noEnDemo, esReferenciaDemo, PREFIJO_DEMO } from '../utils/esDemo';
 import { randomUUID } from 'node:crypto';
+import { rechazosDe, MINUTOS_COBRO_DOBLE } from '../utils/rechazos';
+import { PERIODOS_HISTORIAL, rangoHistorial, type PeriodoHistorial } from './wallet';
 
 const router = Router();
 
@@ -421,6 +423,20 @@ router.post('/consignar/breb/cancelar', authenticate, walletLimiter, conCuenta('
     if (err instanceof KushkiError) return res.status(502).json({ ok: false, mensaje: err.message });
     logger.error('Error cancelando Bre-B', { err: err.message, userId: req.user?.id });
     res.status(500).json({ ok: false, mensaje: 'Error cancelando el pago' });
+  }
+});
+
+// ══ GET /api/kushki/rechazos?periodo=30d ══
+// Consignaciones rechazadas, pagadas después de cancelar el QR y posibles cobros dobles. La cuenta principal ve las de toda la
+// empresa (con sus tiendas); una tienda, solo las suyas.
+router.get('/rechazos', authenticate, conCuenta(), async (req: Request, res: Response) => {
+  try {
+    const periodo = (PERIODOS_HISTORIAL as readonly string[]).includes(String(req.query.periodo)) ? (req.query.periodo as PeriodoHistorial) : '30d';
+    const ids = req.cuenta!.esSubcuenta ? [req.user!.id] : await miembrosDe(req.cuenta!.titularId);
+    res.json({ ok: true, periodo, minutosCobroDoble: MINUTOS_COBRO_DOBLE, ...(await rechazosDe(ids, rangoHistorial(periodo))) });
+  } catch (err: any) {
+    logger.error('Error consultando rechazos', { err: err.message, userId: req.user?.id });
+    res.status(500).json({ ok: false, mensaje: 'Error consultando los rechazos' });
   }
 });
 
