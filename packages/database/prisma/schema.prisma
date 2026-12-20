@@ -407,6 +407,12 @@ model KushkiPayment {
   comisionPct   Decimal  @default(3) @map("comision_pct") @db.Decimal(5, 2)
   // Parte fija en pesos de esa comisión (la del momento de iniciar el pago); la comisión total = % del monto + esta cifra
   comisionFija  Decimal  @default(0) @map("comision_fija") @db.Decimal(18, 2)
+  // Por qué quedó rechazado: cancelado_tienda (el cajero lo canceló) | vencido (se acabaron los 10 minutos en pantalla) | rechazado_kushki
+  // (Kushki o el banco lo dieron por rechazado). Null en los rechazos de antes de guardarlo.
+  motivoRechazo String?  @map("motivo_rechazo")
+  rechazadoAt   DateTime? @map("rechazado_at")
+  // Lo que respondió Kushki al rechazarlo o justo después de cancelarlo (para diagnosticar)
+  estadoKushkiRechazo String? @map("estado_kushki_rechazo")
   // Branch de Kushki con el que se creó el pago (null = el comercio de TrendPay). Para consultar o cancelar el
   // pago hay que usar las mismas llaves con las que se generó.
   comercioId    String?  @map("comercio_id")

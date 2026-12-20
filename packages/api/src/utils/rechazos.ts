@@ -21,10 +21,15 @@ export interface PagoRevisado {
   referencia: string; // los últimos caracteres de la referencia, para reconocerlo con Kushki o el banco
   tienda: string;
   motivo: string | null;
+  causa: string | null; // cancelado_tienda | vencido | rechazado_kushki (null en los rechazos de antes de guardarla)
+  segundosEnPantalla: number | null; // cuánto duró el QR desde que se generó hasta que se canceló, venció o se rechazó
   pagadoTrasCancelar: boolean;
 }
 
-function motivoDe(metodo: string): string {
+function motivoDe(metodo: string, causa: string | null, estadoKushki: string | null): string {
+  if (causa === 'cancelado_tienda') return 'La tienda canceló el QR';
+  if (causa === 'vencido') return 'Se venció el QR (10 minutos) sin pago';
+  if (causa === 'rechazado_kushki') return `Rechazado por Kushki o el banco${estadoKushki ? ` (${estadoKushki})` : ''}`;
   if (metodo === 'breb') return 'QR cancelado o vencido sin pago';
   if (metodo === 'pse') return 'Rechazado o no terminado en el banco (PSE)';
   return 'Tarjeta rechazada';
@@ -48,7 +53,9 @@ export async function rechazosDe(userIds: string[], fecha: { gte?: Date; lt?: Da
   const revisar = (p: (typeof pagos)[number]): PagoRevisado => ({
     id: p.id, metodo: p.metodo, estado: p.estado, monto: Number(p.monto), createdAt: p.createdAt, ticket: p.ticketNumber,
     referencia: p.reference.slice(-8).toUpperCase(), tienda: p.user.nombre,
-    motivo: p.estado === 'rechazado' ? motivoDe(p.metodo) : null,
+    motivo: p.estado === 'rechazado' ? motivoDe(p.metodo, p.motivoRechazo, p.estadoKushkiRechazo) : null,
+    causa: p.estado === 'rechazado' ? p.motivoRechazo : null,
+    segundosEnPantalla: p.estado === 'rechazado' && p.rechazadoAt ? Math.round((p.rechazadoAt.getTime() - p.createdAt.getTime()) / 1000) : null,
     pagadoTrasCancelar: refsTardias.has(p.reference),
   });
 
@@ -84,6 +91,8 @@ export async function rechazosDe(userIds: string[], fecha: { gte?: Date; lt?: Da
       montoRechazado: rechazados.reduce((s, p) => s + p.monto, 0),
       pagadosTrasCancelar: pagadosTrasCancelar.length,
       posiblesDobles: posiblesDobles.length,
+      // Cuántos rechazos por cada causa (sin_dato = de antes de guardar la causa)
+      porCausa: rechazados.reduce<Record<string, number>>((m, p) => { const c = p.causa ?? 'sin_dato'; m[c] = (m[c] ?? 0) + 1; return m; }, {}),
     },
   };
 }

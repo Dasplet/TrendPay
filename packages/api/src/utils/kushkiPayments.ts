@@ -37,7 +37,7 @@ export async function resolverPagoPse(pago: KushkiPayment): Promise<ResultadoPag
   if (status.estado === 'pendiente') return { estado: cancelado ? 'rechazado' : 'pendiente' };
 
   if (status.estado === 'rechazada') {
-    await prisma.kushkiPayment.updateMany({ where: { id: pago.id, estado: 'pendiente' }, data: { estado: 'rechazado' } });
+    await prisma.kushkiPayment.updateMany({ where: { id: pago.id, estado: 'pendiente' }, data: { estado: 'rechazado', motivoRechazo: 'rechazado_kushki', rechazadoAt: new Date(), estadoKushkiRechazo: status.estadoKushki ?? null } });
     return { estado: 'rechazado' };
   }
 

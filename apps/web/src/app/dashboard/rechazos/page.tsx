@@ -26,17 +26,28 @@ const METODOS: Record<string, string> = { breb: 'QR Bre-B', pse: 'PSE', tarjeta:
 
 interface Pago {
   id: string; metodo: string; estado: string; monto: number; createdAt: string; ticket: string | null;
-  referencia: string; tienda: string; motivo: string | null; pagadoTrasCancelar: boolean;
+  referencia: string; tienda: string; motivo: string | null; causa: string | null; segundosEnPantalla: number | null; pagadoTrasCancelar: boolean;| null; pagadoTrasCancelar: boolean;
 }
 interface Respuesta {
   minutosCobroDoble: number;
   rechazados: Pago[];
   pagadosTrasCancelar: Pago[];
   posiblesDobles: { tienda: string; monto: number; pagos: Pago[] }[];
-  resumen: { rechazados: number; montoRechazado: number; pagadosTrasCancelar: number; posiblesDobles: number };
+  resumen: { rechazados: number; montoRechazado: number; pagadosTrasCancelar: number; posiblesDobles: number; porCausa: Record<string, number> };
 }
 
 const gris = { fontSize: 11, color: 'rgba(var(--adm-fg-rgb),.5)' } as const;
+
+const CAUSAS: Record<string, string> = {
+  cancelado_tienda: 'Canceló la tienda', vencido: 'Se venció (10 min)', rechazado_kushki: 'Kushki o el banco', sin_dato: 'Sin dato (antes del 20-dic)',
+};
+
+// Cuánto estuvo el QR en pantalla antes de cancelarse, vencerse o rechazarse
+function duracion(s: number | null) {
+  if (s === null) return '—';
+  if (s < 60) return `${s} s`;
+  return `${Math.floor(s / 60)} min ${String(s % 60).padStart(2, '0')} s`;
+}
 
 function Referencia({ p }: Readonly<{ p: Pago }>) {
   return (
@@ -61,8 +72,8 @@ export default function RechazosPage() {
 
   function exportarCsv() {
     if (!r) return;
-    const fila = (tipo: string, p: Pago) => [tipo, fmtDate(p.createdAt), p.tienda, METODOS[p.metodo] ?? p.metodo, p.monto, p.ticket ?? '', p.referencia, p.motivo ?? ''];
-    downloadCsv(`rechazos-${periodo}`, ['Tipo', 'Fecha', 'Tienda', 'Medio', 'Monto', 'Ticket Kushki', 'Referencia', 'Motivo'], [
+    const fila = (tipo: string, p: Pago) => [tipo, fmtDate(p.createdAt), p.tienda, METODOS[p.metodo] ?? p.metodo, p.monto, p.ticket ?? '', p.referencia, p.motivo ?? '', p.segundosEnPantalla ?? ''];
+    downloadCsv(`rechazos-${periodo}`, ['Tipo', 'Fecha', 'Tienda', 'Medio', 'Monto', 'Ticket Kushki', 'Referencia', 'Motivo', 'Segundos en pantalla'], [
       ...r.posiblesDobles.flatMap((g) => g.pagos.map((p) => fila('Posible cobro doble', p))),
       ...r.pagadosTrasCancelar.map((p) => fila('Pagado después de cancelar', p)),
       ...r.rechazados.map((p) => fila('Rechazada', p)),
@@ -135,8 +146,15 @@ export default function RechazosPage() {
             <p style={{ fontSize: 12, margin: '0 16px 10px', opacity: 0.75 }}>
               No entraron a tu saldo. Si un comprador dice que sí le descontaron una de estas, compártenos la referencia para revisarla con Kushki.
             </p>
+            {r.rechazados.length > 0 && (
+              <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', margin: '0 16px 12px' }}>
+                {Object.entries(r.resumen.porCausa).sort((a, b) => b[1] - a[1]).map(([c, k]) => (
+                  <span key={c} style={{ fontSize: 12, padding: '4px 10px', borderRadius: 999, background: 'rgba(133,46,199,.12)' }}>{CAUSAS[c] ?? c}: <b>{k}</b></span>
+                ))}
+              </div>
+            )}
             {r.rechazados.length === 0 ? <EmptyState title="Sin rechazos en este periodo" /> : (
-              <Table headers={['Fecha', ...columnasTienda, 'Medio', 'Monto', 'Referencia', 'Motivo']}>
+              <Table headers={['Fecha', ...columnasTienda, 'Medio', 'Monto', 'Referencia', 'Motivo', 'En pantalla']}>
                 {r.rechazados.map((p) => (
                   <Tr key={p.id}>
                     <Td style={{ whiteSpace: 'nowrap', fontSize: 12 }}>{fmtDate(p.createdAt)}</Td>
@@ -145,6 +163,7 @@ export default function RechazosPage() {
                     <Td style={{ fontWeight: 700, whiteSpace: 'nowrap' }}>{fmtCOP(p.monto)}</Td>
                     <Td><Referencia p={p} /></Td>
                     <Td style={gris}>{p.motivo}</Td>
+                    <Td style={{ whiteSpace: 'nowrap', fontSize: 12 }}>{duracion(p.segundosEnPantalla)}</Td>
                   </Tr>
                 ))}
               </Table>

@@ -40,13 +40,34 @@ describe('Panel de rechazos de consignaciones', () => {
     await pago(pioneros.id, 'rechazado', 7_000, 30);
 
     const r = (await request(app).get('/api/kushki/rechazos').set('Authorization', `Bearer ${tokenPara(empresa)}`)).body;
-    expect(r.resumen).toEqual({ rechazados: 3, montoRechazado: 67_000, pagadosTrasCancelar: 1, posiblesDobles: 1 });
+    expect(r.resumen).toMatchObject({ rechazados: 3, montoRechazado: 67_000, pagadosTrasCancelar: 1, posiblesDobles: 1 });
     expect(r.posiblesDobles[0]).toMatchObject({ monto: 209_900 });
     expect(r.posiblesDobles[0].pagos).toHaveLength(2);
     expect(r.posiblesDobles[0].pagos.some((p: any) => p.pagadoTrasCancelar)).toBe(true);
     expect(r.rechazados.find((p: any) => p.metodo === 'pse').motivo).toMatch(/PSE/);
 
     const tienda = (await request(app).get('/api/kushki/rechazos').set('Authorization', `Bearer ${tokenPara(pioneros as any)}`)).body;
-    expect(tienda.resumen).toEqual({ rechazados: 1, montoRechazado: 7_000, pagadosTrasCancelar: 0, posiblesDobles: 0 });
+    expect(tienda.resumen).toMatchObject({ rechazados: 1, montoRechazado: 7_000, pagadosTrasCancelar: 0, posiblesDobles: 0 });
+  });
+
+  it('guarda por qué se rechazó cada QR: cancelado por la tienda o vencido, y cuánto estuvo en pantalla', async () => {
+    const empresa = await crearUsuarioDePrueba({ saldo: 0, nombre: 'Empresa Causas' });
+    const qr = (minutosAtras: number) => prisma.kushkiPayment.create({
+      data: { userId: empresa.id, reference: `DEMO-causa-${++n}-${Date.now()}`, metodo: 'breb', estado: 'pendiente', monto: 12_000, comisionPct: 3.5, comisionFija: 0, createdAt: new Date(Date.now() - minutosAtras * 60_000) },
+    });
+    const auth = { Authorization: `Bearer ${tokenPara(empresa)}` };
+    const cancelado = await qr(1);
+    const vencido = await qr(10);
+    expect((await request(app).post('/api/kushki/consignar/breb/cancelar').set(auth).send({ token: cancelado.reference })).body.estado).toBe('cancelado');
+    expect((await request(app).post('/api/kushki/consignar/breb/cancelar').set(auth).send({ token: vencido.reference, motivo: 'vencido' })).body.estado).toBe('cancelado');
+    expect((await request(app).post('/api/kushki/consignar/breb/cancelar').set(auth).send({ token: vencido.reference, motivo: 'otro' })).status).toBe(400);
+
+    const r = (await request(app).get('/api/kushki/rechazos').set(auth)).body;
+    expect(r.resumen.porCausa).toEqual({ cancelado_tienda: 1, vencido: 1 });
+    const c = r.rechazados.find((p: any) => p.id === cancelado.id);
+    expect(c).toMatchObject({ causa: 'cancelado_tienda', motivo: 'La tienda canceló el QR' });
+    expect(c.segundosEnPantalla).toBeGreaterThanOrEqual(55);
+    expect(c.segundosEnPantalla).toBeLessThan(120);
+    expect(r.rechazados.find((p: any) => p.id === vencido.id)).toMatchObject({ causa: 'vencido' });
   });
 });

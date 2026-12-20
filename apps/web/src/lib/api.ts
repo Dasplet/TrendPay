@@ -141,7 +141,8 @@ export const kushkiApi = {
   confirmarPSE: (token: string) => api.post('/kushki/consignar/pse/confirmar', { token }),
   metodos: () => api.get('/kushki/metodos'),
   iniciarBreB: (monto: number) => api.post('/kushki/consignar/breb/iniciar', { monto }),
-  cancelarBreB: (token: string) => api.post('/kushki/consignar/breb/cancelar', { token }),
+  // motivo 'vencido': la app lo anula porque se acabó el contador; si no, lo canceló la tienda
+  cancelarBreB: (token: string, motivo: 'cancelado_tienda' | 'vencido' = 'cancelado_tienda') => api.post('/kushki/consignar/breb/cancelar', { token, motivo }),
   consignaciones: () => api.get('/kushki/consignaciones'),
   rechazos: (periodo: string) => api.get('/kushki/rechazos', { params: { periodo } }),
 };

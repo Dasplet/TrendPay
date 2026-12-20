@@ -80,7 +80,7 @@ export default function CobrarQrPage() {
   const tokenVencido = brebVencido ? breb?.token : undefined;
   useEffect(() => {
     if (!tokenVencido) return;
-    kushkiApi.cancelarBreB(tokenVencido)
+    kushkiApi.cancelarBreB(tokenVencido, 'vencido')
       .then(async ({ data }) => {
         if (data.estado === 'completado') {
           await refreshUser();
