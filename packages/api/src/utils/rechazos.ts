@@ -59,7 +59,27 @@ export async function rechazosDe(userIds: string[], fecha: { gte?: Date; lt?: Da
     pagadoTrasCancelar: refsTardias.has(p.reference),
   });
 
-  const rechazados = pagos.filter((p) => p.estado === 'rechazado').map(revisar);
+  // Ventas con tarjeta rechazadas en el datáfono o en la página web (Kushki las reporta; no movieron plata)
+  const tarjetas = await prisma.cobroDatafono.findMany({
+    where: { userId: { in: userIds }, tipo: 'cobro', estado: 'rechazado', createdAt: fecha },
+    orderBy: { createdAt: 'desc' },
+    take: 3000,
+    include: { user: { select: { nombre: true } }, terminal: { select: { modelo: true, serial: true, alias: true } } },
+  });
+  const tarjetasRechazadas: PagoRevisado[] = tarjetas.map((c) => {
+    const web = c.terminal.modelo === 'WEB';
+    const sinIdentificar = c.terminal.serial.startsWith('SIN-IDENTIFICAR');
+    return {
+      id: c.id, metodo: web ? 'web' : 'datafono', estado: 'rechazado', monto: Number(c.monto), createdAt: c.createdAt, ticket: c.ticketNumber,
+      referencia: (c.transactionReference ?? c.id).slice(-8).toUpperCase(),
+      tienda: web || sinIdentificar ? c.user.nombre : `${c.user.nombre} · ${c.terminal.alias}`,
+      motivo: `Tarjeta rechazada por el banco${c.detalle ? ` (${c.detalle})` : ''}`,
+      causa: 'tarjeta_rechazada', segundosEnPantalla: null, pagadoTrasCancelar: false,
+    };
+  });
+
+  const rechazados = [...pagos.filter((p) => p.estado === 'rechazado').map(revisar), ...tarjetasRechazadas]
+    .sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime());
   const pagadosTrasCancelar = pagos.filter((p) => p.estado === 'completado' && refsTardias.has(p.reference)).map(revisar);
 
   // Posibles cobros dobles: pagos acreditados de la misma tienda y el mismo valor, cada uno a menos de MINUTOS_COBRO_DOBLE del anterior

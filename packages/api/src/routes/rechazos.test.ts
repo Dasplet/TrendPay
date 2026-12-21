@@ -1,6 +1,7 @@
 import request from 'supertest';
 import app, { prisma } from '../index';
 import { limpiarBaseDeDatos, crearUsuarioDePrueba, crearSubcuentaDePrueba, tokenPara } from '../tests/testUtils';
+import { procesarAvisoTerminal } from '../utils/ventasTerminal';
 
 let n = 0;
 const pago = (userId: string, estado: string, monto: number, minutosAtras: number, metodo = 'breb') => {
@@ -69,5 +70,22 @@ describe('Panel de rechazos de consignaciones', () => {
     expect(c.segundosEnPantalla).toBeGreaterThanOrEqual(55);
     expect(c.segundosEnPantalla).toBeLessThan(120);
     expect(r.rechazados.find((p: any) => p.id === vencido.id)).toMatchObject({ causa: 'vencido' });
+  });
+
+  it('una venta con tarjeta rechazada en el datáfono queda registrada sin mover el saldo y aparece en Rechazos de su tienda', async () => {
+    const empresa = await crearUsuarioDePrueba({ saldo: 1_000, nombre: 'Empresa Tarjetas' });
+    const sanJuan = await crearSubcuentaDePrueba(empresa.id, { permisoRecargar: true });
+    const terminal = await prisma.terminalKushki.create({ data: { serial: 'P3F6RECHAZO01', alias: 'Caja 1', titularId: empresa.id, sedeId: sanJuan.id } });
+    const aviso = { transaction_status: 'DECLINED', transaction_type: 'SALE', transaction_reference: `ref-dec-${Date.now()}`, ticket_number: `11${Date.now()}`, request_amount: 674_550, approved_transaction_amount: 0, created: Date.now() };
+
+    expect((await procesarAvisoTerminal(terminal, aviso)).detalle).toMatch(/rechazada/);
+    expect((await procesarAvisoTerminal(terminal, aviso)).detalle).toMatch(/repetida/);
+    expect(Number((await prisma.wallet.findUnique({ where: { userId: empresa.id } }))!.saldo)).toBe(1_000);
+    expect(await prisma.transaction.count({ where: { userId: sanJuan.id } })).toBe(0);
+
+    const r = (await request(app).get('/api/kushki/rechazos').set('Authorization', `Bearer ${tokenPara(sanJuan as any)}`)).body;
+    expect(r.resumen).toMatchObject({ rechazados: 1, montoRechazado: 674_550, porCausa: { tarjeta_rechazada: 1 } });
+    expect(r.rechazados[0]).toMatchObject({ metodo: 'datafono', motivo: 'Tarjeta rechazada por el banco' });
+    expect(r.rechazados[0].tienda).toContain('Caja 1');
   });
 });

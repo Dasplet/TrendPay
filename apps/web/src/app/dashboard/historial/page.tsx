@@ -36,7 +36,7 @@ const PERIODOS = [
 
 // Un QR (o PSE) rechazado no movió plata: se muestra en rojo con «Rechazado», sin signo y sin sumar al «Recibido»
 const esRechazo = (tx: any) => tx.tipo === 'rechazada';
-const METODOS: Record<string, string> = { breb: 'QR Bre-B', pse: 'PSE', tarjeta: 'Tarjeta' };
+const METODOS: Record<string, string> = { breb: 'QR Bre-B', pse: 'PSE', tarjeta: 'Tarjeta', datafono: 'Cobro con datáfono', web: 'Pago web con tarjeta' };
 const comoMovimiento = (p: any) => ({
   id: `rech-${p.id}`, tipo: 'rechazada', estado: 'rechazado', codigo: `…${p.referencia}`, ticket: null, tienda: p.tienda,
   descripcion: `${METODOS[p.metodo] ?? p.metodo} rechazado · ${p.motivo ?? 'sin pago'}`, monto_bruto: p.monto, monto_neto: 0, created_at: p.createdAt,

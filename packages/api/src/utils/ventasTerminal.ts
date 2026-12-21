@@ -142,6 +142,31 @@ async function registrarVenta(terminal: TerminalKushki, b: Aviso, clave: string,
   return { http: 200, detalle: `venta aprobada · acreditado ${neto}` };
 }
 
+// ── Venta con tarjeta rechazada (datáfono o página web): no mueve plata, solo queda registrada para el panel «Rechazos» ──
+export const esVentaRechazada = (b: Aviso) =>
+  String(b?.transaction_status ?? '').toUpperCase() === 'DECLINED' && TIPOS_VENTA.has(String(b?.transaction_type ?? '').toUpperCase());
+
+async function registrarRechazo(terminal: TerminalKushki, b: Aviso): Promise<ResultadoAviso> {
+  const clave = claveDelAviso(b);
+  const monto = montoDelAviso(b) ?? (Number(b?.request_amount) || null);
+  if (!clave || !monto) return { http: 200, detalle: 'ignorado: venta rechazada sin referencia o sin monto' };
+  try {
+    await prisma.cobroDatafono.create({
+      data: {
+        terminalId: terminal.id, userId: terminal.sedeId ?? terminal.titularId, clientTransactionId: `terminal:${clave}`, monto, estado: 'rechazado',
+        estadoTerminal: 'DECLINED', origen: 'terminal', tipo: 'cobro', createdAt: fechaDelAviso(b),
+        transactionReference: texto(b.transaction_reference) ?? clave, ticketNumber: texto(b.ticket_number, 40),
+        // Lo que dijo Kushki o el banco, si lo trae (nunca datos de la tarjeta)
+        detalle: texto(b.response_text) ?? texto(b.processor_response_text) ?? texto(b.message) ?? null,
+      },
+    });
+  } catch (err) {
+    if (esDuplicado(err)) return { http: 200, detalle: 'venta rechazada repetida (ya registrada)' };
+    throw err;
+  }
+  return { http: 200, detalle: 'venta rechazada · registrada sin mover saldo' };
+}
+
 // ── Reembolso aprobado en el datáfono: descuenta de la billetera el monto completo devuelto al cliente ──
 async function registrarReembolso(terminal: TerminalKushki, b: Aviso, clave: string, monto: number): Promise<ResultadoAviso> {
   const fecha = fechaDelAviso(b);
@@ -200,6 +225,7 @@ async function registrarReembolso(terminal: TerminalKushki, b: Aviso, clave: str
 
 // Procesa un aviso ya autenticado de un terminal conocido
 export async function procesarAvisoTerminal(terminal: TerminalKushki, b: Aviso, opciones: OpcionesAviso = {}): Promise<ResultadoAviso> {
+  if (esVentaRechazada(b)) return registrarRechazo(terminal, b);
   const clasificacion = clasificar(b);
   if ('ignorar' in clasificacion) return { http: 200, detalle: `ignorado: ${clasificacion.ignorar}` };
   const clave = claveDelAviso(b);

@@ -22,7 +22,7 @@ const PERIODOS = [
   { clave: 'todo', etiqueta: 'Todo' },
 ] as const;
 
-const METODOS: Record<string, string> = { breb: 'QR Bre-B', pse: 'PSE', tarjeta: 'Tarjeta' };
+const METODOS: Record<string, string> = { breb: 'QR Bre-B', pse: 'PSE', tarjeta: 'Tarjeta', datafono: 'Cobro con datáfono', web: 'Pago web con tarjeta' };
 
 interface Pago {
   id: string; metodo: string; estado: string; monto: number; createdAt: string; ticket: string | null;
@@ -39,7 +39,7 @@ interface Respuesta {
 const gris = { fontSize: 11, color: 'rgba(var(--adm-fg-rgb),.5)' } as const;
 
 const CAUSAS: Record<string, string> = {
-  cancelado_tienda: 'Canceló la tienda', vencido: 'Se venció (10 min)', rechazado_kushki: 'Kushki o el banco', sin_dato: 'Sin dato (antes del 20-dic)',
+  cancelado_tienda: 'Canceló la tienda', vencido: 'Se venció (10 min)', rechazado_kushki: 'Kushki o el banco', tarjeta_rechazada: 'Tarjeta rechazada', sin_dato: 'Sin dato (antes del 20-dic)',
 };
 
 // Cuánto estuvo el QR en pantalla antes de cancelarse, vencerse o rechazarse
@@ -142,7 +142,7 @@ export default function RechazosPage() {
           </Panel>
 
           <Panel>
-            <PanelHeader title={`Consignaciones rechazadas (${r.rechazados.length})`} icon={<Ban size={16} />} />
+            <PanelHeader title={`Rechazadas: QR, PSE y tarjetas (${r.rechazados.length})`} icon={<Ban size={16} />} />
             <p style={{ fontSize: 12, margin: '0 16px 10px', opacity: 0.75 }}>
               No entraron a tu saldo. Si un comprador dice que sí le descontaron una de estas, compártenos la referencia para revisarla con Kushki.
             </p>
