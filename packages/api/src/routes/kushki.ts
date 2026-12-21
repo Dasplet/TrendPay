@@ -417,8 +417,13 @@ router.post('/consignar/breb/cancelar', authenticate, walletLimiter, conCuenta('
     await prisma.kushkiPayment.updateMany({ where: { id: pago.id, estado: 'pendiente' }, data: { estado: 'rechazado', motivoRechazo: parse.data.motivo ?? 'cancelado_tienda', rechazadoAt: new Date() } });
     // Se deja constancia de qué dice Kushki justo después de cancelar (sirve para saber si el QR quedó realmente anulado)
     let estadoKushkiDespues = 'sin consulta';
-    try { estadoKushkiDespues = (await getTransferStatus(pago.reference, await credencialesDePago(pago)))?.estadoKushki ?? 'sin consulta'; } catch { /* solo es para el registro */ }
-    await prisma.kushkiPayment.update({ where: { id: pago.id }, data: { estadoKushkiRechazo: estadoKushkiDespues } }).catch(() => undefined);
+    let ticketKushki: string | undefined;
+    try {
+      const st = await getTransferStatus(pago.reference, await credencialesDePago(pago));
+      estadoKushkiDespues = st?.estadoKushki ?? 'sin consulta';
+      ticketKushki = st?.ticketNumber; // si Kushki le dio ticket, se guarda: es el número que se puede rastrear con Kushki
+    } catch { /* solo es para el registro */ }
+    await prisma.kushkiPayment.update({ where: { id: pago.id }, data: { estadoKushkiRechazo: estadoKushkiDespues, ...(ticketKushki ? { ticketNumber: ticketKushki } : {}) } }).catch(() => undefined);
     logger.info('Bre-B cancelado por el cliente', { userId: req.user!.id, estadoKushkiDespues });
     res.json({ ok: true, estado: 'cancelado' });
   } catch (err: any) {

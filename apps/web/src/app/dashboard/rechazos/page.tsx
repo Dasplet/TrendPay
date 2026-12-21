@@ -52,7 +52,7 @@ function duracion(s: number | null) {
 function Referencia({ p }: Readonly<{ p: Pago }>) {
   return (
     <span style={{ fontFamily: 'monospace', fontSize: 12 }}>
-      {p.ticket ? `Ticket ${p.ticket}` : `Ref. …${p.referencia}`}
+      {p.ticket ? `Ticket ${p.ticket}` : 'Sin ticket de Kushki'}
     </span>
   );
 }
@@ -144,7 +144,7 @@ export default function RechazosPage() {
           <Panel>
             <PanelHeader title={`Rechazadas: QR, PSE y tarjetas (${r.rechazados.length})`} icon={<Ban size={16} />} />
             <p style={{ fontSize: 12, margin: '0 16px 10px', opacity: 0.75 }}>
-              No entraron a tu saldo. Si un comprador dice que sí le descontaron una de estas, compártenos la referencia para revisarla con Kushki.
+              No entraron a tu saldo. Si un comprador dice que sí le descontaron una de estas, compártenos la fecha, la hora y el valor para revisarla con Kushki.
             </p>
             {r.rechazados.length > 0 && (
               <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', margin: '0 16px 12px' }}>

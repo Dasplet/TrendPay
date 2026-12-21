@@ -38,7 +38,7 @@ const PERIODOS = [
 const esRechazo = (tx: any) => tx.tipo === 'rechazada';
 const METODOS: Record<string, string> = { breb: 'QR Bre-B', pse: 'PSE', tarjeta: 'Tarjeta', datafono: 'Cobro con datáfono', web: 'Pago web' };
 const comoMovimiento = (p: any) => ({
-  id: `rech-${p.id}`, tipo: 'rechazada', estado: 'rechazado', codigo: `…${p.referencia}`, ticket: null, tienda: p.tienda,
+  id: `rech-${p.id}`, tipo: 'rechazada', estado: 'rechazado', codigo: p.ticket ? '' : 'Sin ticket', ticket: p.ticket ?? null, tienda: p.tienda,
   descripcion: `${METODOS[p.metodo] ?? p.metodo} rechazado · ${p.motivo ?? 'sin pago'}`, monto_bruto: p.monto, monto_neto: 0, created_at: p.createdAt,
 });
 // En el CSV un rechazo va con su valor (no movió plata: el estado dice «rechazado»)
