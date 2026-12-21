@@ -73,7 +73,7 @@ export async function rechazosDe(userIds: string[], fecha: { gte?: Date; lt?: Da
       id: c.id, metodo: web ? 'web' : 'datafono', estado: 'rechazado', monto: Number(c.monto), createdAt: c.createdAt, ticket: c.ticketNumber,
       referencia: (c.transactionReference ?? c.id).slice(-8).toUpperCase(),
       tienda: web || sinIdentificar ? c.user.nombre : `${c.user.nombre} · ${c.terminal.alias}`,
-      motivo: `Tarjeta rechazada por el banco${c.detalle ? ` (${c.detalle})` : ''}`,
+      motivo: `${web ? 'Pago rechazado' : 'Tarjeta rechazada'} por el banco${c.detalle ? ` (${c.detalle})` : ''}`,
       causa: 'tarjeta_rechazada', segundosEnPantalla: null, pagadoTrasCancelar: false,
     };
   });

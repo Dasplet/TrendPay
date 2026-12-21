@@ -22,7 +22,7 @@ const PERIODOS = [
   { clave: 'todo', etiqueta: 'Todo' },
 ] as const;
 
-const METODOS: Record<string, string> = { breb: 'QR Bre-B', pse: 'PSE', tarjeta: 'Tarjeta', datafono: 'Cobro con datáfono', web: 'Pago web con tarjeta' };
+const METODOS: Record<string, string> = { breb: 'QR Bre-B', pse: 'PSE', tarjeta: 'Tarjeta', datafono: 'Cobro con datáfono', web: 'Pago web' };
 
 interface Pago {
   id: string; metodo: string; estado: string; monto: number; createdAt: string; ticket: string | null;
