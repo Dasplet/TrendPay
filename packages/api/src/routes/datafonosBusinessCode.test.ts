@@ -142,6 +142,19 @@ describe('Datáfonos: Business-Code por empresa y código del webhook', () => {
       expect(await businessCodeDeTitular(e.id)).toBeNull();
       expect((await quitar()).status).toBe(404);
     });
+
+    it('quitar solo la llave privada conserva la llave Kushki One (para mandar cobros a los datáfonos)', async () => {
+      const e = await empresaConTerminal('SN-AAAA-0002', 'codigo-empresa-B-1234');
+      await prisma.comercioKushkiOne.update({ where: { userId: e.id }, data: { kushkiOneCodeCif: encrypt('llave-kushki-one-9999') } });
+      const token = await admin();
+      const quitar = () => request(app).delete(`/api/datafonos/admin/empresas/${e.id}/business-code?solo=llave`).set('Authorization', `Bearer ${token}`);
+
+      expect((await quitar()).status).toBe(200);
+      const fila = await prisma.comercioKushkiOne.findUniqueOrThrow({ where: { userId: e.id } });
+      expect(fila.businessCodeCif).toBeNull();
+      expect(fila.kushkiOneCodeCif).not.toBeNull();
+      expect((await quitar()).status).toBe(404);
+    });
   });
 
   describe('probar la conexión con un terminal (sin cobrar)', () => {

@@ -663,6 +663,13 @@ router.post('/admin/empresas/:titularId/importar-ventas', authenticate, requireA
 router.delete('/admin/empresas/:titularId/business-code', authenticate, requireAdmin, async (req: Request, res: Response) => {
   const pendientes = await prisma.cobroDatafono.count({ where: { terminal: { OR: [{ titularId: req.params.titularId }, { sedeId: req.params.titularId }] }, estado: { in: ['pendiente', 'reembolsando'] } } });
   if (pendientes > 0) return res.status(409).json({ ok: false, mensaje: `Esta empresa tiene ${pendientes} cobro(s) en curso que necesitan ese código. Espera a que terminen` });
+  // ?solo=llave: quita solo la llave privada (deja de leer las ventas con ella) y conserva la llave Kushki One y la firma de webhooks
+  if (req.query.solo === 'llave') {
+    const r = await prisma.comercioKushkiOne.updateMany({ where: { userId: req.params.titularId, businessCodeCif: { not: null } }, data: { businessCodeCif: null } });
+    if (r.count === 0) return res.status(404).json({ ok: false, mensaje: 'Esta cuenta no tiene llave privada guardada' });
+    await prisma.auditLog.create({ data: { userId: req.user!.id, accion: 'QUITAR_LLAVE_PRIVADA_KUSHKI_ONE', tabla: 'comercios_kushki_one', registroId: req.params.titularId, ip: req.ip } }).catch(() => {});
+    return res.json({ ok: true });
+  }
   const r = await prisma.comercioKushkiOne.deleteMany({ where: { userId: req.params.titularId } });
   if (r.count === 0) return res.status(404).json({ ok: false, mensaje: 'Esta empresa no tiene Business-Code guardado' });
   await prisma.auditLog.create({ data: { userId: req.user!.id, accion: 'QUITAR_BUSINESS_CODE_KUSHKI_ONE', tabla: 'comercios_kushki_one', registroId: req.params.titularId, ip: req.ip } }).catch(() => {});
