@@ -94,7 +94,7 @@ describe('Pagos de la página web (Kushki, tarjeta no presente) en la cuenta de 
       await sincronizarEmpresa(web.id, { desdeMs: hace1h() });
       await sincronizarEmpresa(web.id, { desdeMs: hace1h() });
       expect(await saldoDe(e.id)).toBe(10000);
-      expect(await prisma.cobroDatafono.count()).toBe(1);
+      expect(await prisma.cobroDatafono.count({ where: { estado: { not: 'rechazado' } } })).toBe(1);
     });
 
     it('un reembolso del pago descuenta el monto completo y marca el pago como reembolsado', async () => {

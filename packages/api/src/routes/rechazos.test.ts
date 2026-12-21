@@ -79,7 +79,8 @@ describe('Panel de rechazos de consignaciones', () => {
     const aviso = { transaction_status: 'DECLINED', transaction_type: 'SALE', transaction_reference: `ref-dec-${Date.now()}`, ticket_number: `11${Date.now()}`, request_amount: 674_550, approved_transaction_amount: 0, created: Date.now() };
 
     expect((await procesarAvisoTerminal(terminal, aviso)).detalle).toMatch(/rechazada/);
-    expect((await procesarAvisoTerminal(terminal, aviso)).detalle).toMatch(/repetida/);
+    expect((await procesarAvisoTerminal(terminal, aviso)).detalle).toMatch(/ya estaba registrada/);
+    expect(await prisma.cobroDatafono.count()).toBe(1);
     expect(Number((await prisma.wallet.findUnique({ where: { userId: empresa.id } }))!.saldo)).toBe(1_000);
     expect(await prisma.transaction.count({ where: { userId: sanJuan.id } })).toBe(0);
 

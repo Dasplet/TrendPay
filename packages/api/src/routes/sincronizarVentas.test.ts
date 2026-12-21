@@ -146,7 +146,7 @@ describe('Sincronizar las ventas del datáfono con Kushki (sin webhook)', () => 
     const r = await sincronizarEmpresa(e.id);
     expect(r).toMatchObject({ ventas: 1, reembolsos: 1, ignoradas: 2 });
     expect(await saldoDe(e.id)).toBe(0);
-    expect((await prisma.cobroDatafono.findFirstOrThrow({ where: { tipo: 'cobro' } })).estado).toBe('reembolsado');
+    expect((await prisma.cobroDatafono.findFirstOrThrow({ where: { tipo: 'cobro', estado: { not: 'rechazado' } } })).estado).toBe('reembolsado');
   });
 
   it('procesa primero lo más viejo: un reembolso que llega antes en la lista encuentra su venta', async () => {

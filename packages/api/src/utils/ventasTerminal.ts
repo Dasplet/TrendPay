@@ -161,7 +161,7 @@ async function registrarRechazo(terminal: TerminalKushki, b: Aviso): Promise<Res
       },
     });
   } catch (err) {
-    if (esDuplicado(err)) return { http: 200, detalle: 'venta rechazada repetida (ya registrada)' };
+    if (esDuplicado(err)) return { http: 200, detalle: 'venta rechazada (ya estaba registrada)' };
     throw err;
   }
   return { http: 200, detalle: 'venta rechazada · registrada sin mover saldo' };

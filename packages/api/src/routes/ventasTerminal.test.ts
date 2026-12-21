@@ -122,7 +122,7 @@ describe('Ventas y reembolsos hechos en el datáfono (webhook de card present)',
         expect((await enviar(aviso(extra))).status).toBe(200);
       }
       expect(await saldoDe(e.id)).toBe(0);
-      expect(await prisma.cobroDatafono.count()).toBe(0);
+      expect(await prisma.cobroDatafono.count({ where: { estado: { not: 'rechazado' } } })).toBe(0);
     });
   });
 

@@ -86,7 +86,7 @@ describe('Importar el reporte de transacciones de Kushki (.csv)', () => {
     const otra = await subir(token, web.id, reporteWeb);
     expect(otra.body.resumen).toMatchObject({ ventas: 0, repetidas: 2 });
     expect(await saldoDe(e.id)).toBe(saldo);
-    expect(await prisma.cobroDatafono.count()).toBe(2);
+    expect(await prisma.cobroDatafono.count({ where: { estado: { not: 'rechazado' } } })).toBe(2);
   });
 
   it('un reporte mezclado: lo de datáfono va al "sin identificar" de la tienda y lo de la web a la cuenta web, según lo que dice cada fila', async () => {
