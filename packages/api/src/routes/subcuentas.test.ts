@@ -164,8 +164,8 @@ describe('Subcuentas empresariales', () => {
       await request(app).post('/api/withdrawals').set('Authorization', `Bearer ${tokenPara(hijo2)}`).send({ ...retiro, monto: 10000 });
       await request(app).post('/api/withdrawals').set('Authorization', `Bearer ${tokenPara(padre)}`).send({ ...retiro, monto: 5000 });
 
-      const historial = async (u: typeof padre) => (await request(app).get('/api/wallet/history').set('Authorization', `Bearer ${tokenPara(u)}`)).body.transacciones;
-      const retirosDe = async (u: typeof padre) => (await request(app).get('/api/withdrawals/me').set('Authorization', `Bearer ${tokenPara(u)}`)).body.retiros;
+      const historial = async (u: Parameters<typeof tokenPara>[0]) => (await request(app).get('/api/wallet/history').set('Authorization', `Bearer ${tokenPara(u)}`)).body.transacciones;
+      const retirosDe = async (u: Parameters<typeof tokenPara>[0]) => (await request(app).get('/api/withdrawals/me').set('Authorization', `Bearer ${tokenPara(u)}`)).body.retiros;
 
       expect(await historial(padre)).toHaveLength(2);
       expect(await historial(hijo2)).toHaveLength(1);
