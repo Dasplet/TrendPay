@@ -636,4 +636,41 @@ describe('Kushki routes', () => {
       expect(res.body.resumen.completados).toBe(1);
     });
   });
+
+  describe('POST /api/admin/kushki/pagos/:id/revisar', () => {
+    it('un QR Bre-B que quedó rechazado pero Kushki lo da por pagado se acredita una sola vez', async () => {
+      const user = await crearUsuarioDePrueba({ saldo: 0 });
+      const admin = await crearUsuarioDePrueba({ rol: 'admin' });
+      const pago = await prisma.kushkiPayment.create({
+        data: { userId: user.id, reference: 'tok_breb_tardio', metodo: 'breb', monto: 46000, estado: 'rechazado', createdAt: new Date(Date.now() - 30 * 3_600_000) },
+      });
+      (getTransferStatus as jest.Mock).mockResolvedValue({ estado: 'aprobada', ticketNumber: 'TK-46000', estadoKushki: 'APPROVED' });
+      const revisar = () => request(app).post(`/api/admin/kushki/pagos/${pago.id}/revisar`).set('Authorization', `Bearer ${tokenPara(admin)}`);
+
+      const r1 = await revisar();
+      expect(r1.status).toBe(200);
+      expect(r1.body).toMatchObject({ antes: 'rechazado', ahora: 'completado', estadoKushki: 'APPROVED' });
+      const r2 = await revisar();
+      expect(r2.body).toMatchObject({ antes: 'completado', ahora: 'completado' });
+
+      expect(await prisma.transaction.count({ where: { userId: user.id, categoria: 'consigna' } })).toBe(1);
+      const wallet = await prisma.wallet.findUnique({ where: { userId: user.id } });
+      expect(Number(wallet!.saldo)).toBeGreaterThan(0);
+    });
+
+    it('si Kushki no lo da por pagado, sigue rechazado y no mueve saldo; un usuario normal no puede usarla', async () => {
+      const user = await crearUsuarioDePrueba({ saldo: 0 });
+      const admin = await crearUsuarioDePrueba({ rol: 'admin' });
+      const pago = await prisma.kushkiPayment.create({ data: { userId: user.id, reference: 'tok_breb_nopago', metodo: 'breb', monto: 46000, estado: 'rechazado' } });
+      (getTransferStatus as jest.Mock).mockResolvedValue({ estado: 'pendiente', estadoKushki: 'INITIALIZED' });
+
+      const r = await request(app).post(`/api/admin/kushki/pagos/${pago.id}/revisar`).set('Authorization', `Bearer ${tokenPara(admin)}`);
+      expect(r.body).toMatchObject({ antes: 'rechazado', ahora: 'rechazado', estadoKushki: 'INITIALIZED' });
+      const wallet = await prisma.wallet.findUnique({ where: { userId: user.id } });
+      expect(Number(wallet!.saldo)).toBe(0);
+
+      const ajeno = await request(app).post(`/api/admin/kushki/pagos/${pago.id}/revisar`).set('Authorization', `Bearer ${tokenPara(user)}`);
+      expect(ajeno.status).toBe(403);
+    });
+  });
 });

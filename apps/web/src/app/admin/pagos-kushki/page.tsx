@@ -63,14 +63,26 @@ export default function PagosKushkiPage() {
     onError: (err: any) => toast.error(err.response?.data?.mensaje || 'No se pudo pedir el token Bre-B'),
   });
 
+  // Vuelve a preguntarle a Kushki por un PSE o QR Bre-B (p. ej. uno rechazado que al cliente sí le descontaron); si está pagado, lo acredita
+  const revisar = useMutation({
+    mutationFn: (id: string) => adminApi.kushkiRevisarPago(id),
+    onSuccess: ({ data: r }) => {
+      const kushki = r.estadoKushki ? ` · Kushki dice: ${r.estadoKushki}` : '';
+      if (r.antes !== 'completado' && r.ahora === 'completado') toast.success(`Kushki lo da por pagado: acreditado${r.acreditado ? ` ${fmt(r.acreditado)}` : ''}${kushki}`, { duration: 10000 });
+      else toast(`Sigue ${r.ahora}${kushki}`, { duration: 10000 });
+      queryClient.invalidateQueries({ queryKey: ['admin-kushki-pagos'] });
+    },
+    onError: (err: any) => toast.error(err.response?.data?.mensaje || 'No se pudo consultar a Kushki'),
+  });
+
   const pagos: any[] = data?.pagos || [];
   const totales: Total[] = data?.totales || [];
 
   let rows: React.ReactNode;
   if (isLoading) {
-    rows = <Tr><Td style={{ textAlign: 'center', padding: 32, color: 'rgba(var(--adm-fg-rgb),.3)' }} colSpan={6 as any}>Cargando...</Td></Tr>;
+    rows = <Tr><Td style={{ textAlign: 'center', padding: 32, color: 'rgba(var(--adm-fg-rgb),.3)' }} colSpan={7 as any}>Cargando...</Td></Tr>;
   } else if (pagos.length === 0) {
-    rows = <Tr><Td style={{ textAlign: 'center', padding: 32, color: 'rgba(var(--adm-fg-rgb),.3)' }} colSpan={6 as any}>Sin pagos</Td></Tr>;
+    rows = <Tr><Td style={{ textAlign: 'center', padding: 32, color: 'rgba(var(--adm-fg-rgb),.3)' }} colSpan={7 as any}>Sin pagos</Td></Tr>;
   } else {
     rows = pagos.map((p) => (
       <Tr key={p.id}>
@@ -80,6 +92,13 @@ export default function PagosKushkiPage() {
         <Td style={{ fontWeight: 700 }}>{fmt(p.monto)}</Td>
         <Td><StatusBadge status={p.estado} /></Td>
         <Td style={{ fontFamily: 'monospace', fontSize: 11, color: 'rgba(var(--adm-fg-rgb),.4)' }}>{p.ticketNumber || '—'}</Td>
+        <Td>
+          {(p.metodo === 'breb' || p.metodo === 'pse') && p.estado !== 'completado' && (
+            <Btn variant="ghost" disabled={revisar.isPending} onClick={() => revisar.mutate(p.id)} title="Pregunta otra vez a Kushki por este pago y lo acredita si está pagado">
+              Revisar en Kushki
+            </Btn>
+          )}
+        </Td>
       </Tr>
     ));
   }
@@ -113,7 +132,7 @@ export default function PagosKushkiPage() {
             </button>
           ))}
         </div>
-        <Table headers={['Fecha', 'Usuario', 'Método', 'Monto', 'Estado', 'Ticket Kushki']}>
+        <Table headers={['Fecha', 'Usuario', 'Método', 'Monto', 'Estado', 'Ticket Kushki', '']}>
           {rows}
         </Table>
       </Panel>

@@ -227,6 +227,7 @@ export const adminApi = {
   revisarContrato:      (id: string, data: { decision: 'aprobar' | 'rechazar'; motivo?: string }) => api.put(`/admin/vinculaciones/${id}/contrato`, data),
   eliminarVinculacion:  (id: string, confirmarRevision = false) => api.delete(`/admin/vinculaciones/${id}`, { params: confirmarRevision ? { confirmar: 'revision' } : {} }),
   kushkiPagos:     (params?: any) => api.get('/admin/kushki/pagos', { params }),
+  kushkiRevisarPago: (id: string) => api.post(`/admin/kushki/pagos/${id}/revisar`),
   kushkiConciliar: () => api.post('/admin/kushki/conciliar'),
   kushkiWebhooks:  () => api.get('/admin/kushki/webhooks'),
   seguridadEstado: () => api.get('/admin/seguridad/estado'),

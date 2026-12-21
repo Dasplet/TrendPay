@@ -4,11 +4,11 @@ import bcrypt from 'bcryptjs';
 import { randomUUID } from 'node:crypto';
 import { prisma } from '../index';
 import { authenticate, requireAdmin } from '../middleware/auth';
-import { conciliarPagosPendientes } from '../utils/kushkiPayments';
+import { conciliarPagosPendientes, resolverPagoPse } from '../utils/kushkiPayments';
 import { TICKET_PRUEBA_WEBHOOK, firmarAvisoDePrueba } from '../utils/kushkiWebhook';
 import { cifradoV2Activo } from '../utils/security';
-import { getConfigTransferencias, solicitarTokenBreB, olvidarCacheBreB, AMBIENTES_KUSHKI, KushkiError, dispersionHabilitada } from '../utils/kushki';
-import { cifrarLlavePrivada, credencialesDeComercio, terminaEn } from '../utils/comerciosKushki';
+import { getConfigTransferencias, getTransferStatus, solicitarTokenBreB, olvidarCacheBreB, AMBIENTES_KUSHKI, KushkiError, dispersionHabilitada } from '../utils/kushki';
+import { cifrarLlavePrivada, credencialesDeComercio, credencialesDePago, terminaEn } from '../utils/comerciosKushki';
 import { modoAlmacenamiento, cifradoDelBucket } from '../utils/storage';
 import { PERMISOS_SEDE } from '../utils/cuentas';
 import { logger } from '../utils/logger';
@@ -685,6 +685,32 @@ router.get('/kushki/pagos', authenticate, requireAdmin, async (req: Request, res
       })),
     });
   } catch (e: any) { res.status(500).json({ ok: false, mensaje: e.message }); }
+});
+
+// ══ POST /api/admin/kushki/pagos/:id/revisar ══
+// Vuelve a preguntarle a Kushki por un PSE o QR Bre-B (por ejemplo, uno que quedó "rechazado" pero al cliente sí le descontaron).
+// Si Kushki lo da por pagado, se acredita (una sola vez: resolverPagoPse reclama el pago con un UPDATE condicional).
+router.post('/kushki/pagos/:id/revisar', authenticate, requireAdmin, async (req: Request, res: Response) => {
+  try {
+    const pago = await prisma.kushkiPayment.findUnique({ where: { id: req.params.id } });
+    if (!pago || !['pse', 'breb'].includes(pago.metodo)) return res.status(404).json({ ok: false, mensaje: 'Pago PSE o QR Bre-B no encontrado' });
+    const antes = pago.estado;
+    let estadoKushki: string | null = null;
+    try { estadoKushki = (await getTransferStatus(pago.reference, await credencialesDePago(pago)))?.estadoKushki ?? null; } catch (e: any) { estadoKushki = `error: ${e.message}`; }
+
+    // Solo se resuelve lo que aún puede cambiar: un pendiente, o un QR Bre-B cancelado/vencido que el banco alcanzó a cobrar
+    const puedeCambiar = antes === 'pendiente' || (pago.metodo === 'breb' && antes === 'rechazado');
+    const r = puedeCambiar ? await resolverPagoPse(pago) : { estado: antes };
+    await prisma.auditLog.create({ data: { userId: req.user!.id, accion: 'REVISAR_PAGO_KUSHKI', tabla: 'kushki_payments', registroId: pago.id, datos: { antes, ahora: r.estado, estadoKushki }, ip: req.ip } }).catch(() => {});
+    res.json({
+      ok: true, antes, ahora: r.estado, acreditado: (r as { acreditado?: number }).acreditado ?? null, estadoKushki,
+      motivoRechazo: pago.motivoRechazo, rechazadoAt: pago.rechazadoAt, estadoKushkiRechazo: pago.estadoKushkiRechazo,
+      creado: pago.createdAt, monto: Number(pago.monto),
+    });
+  } catch (e: any) {
+    logger.error('Error revisando un pago en Kushki', { err: e.message, id: req.params.id });
+    res.status(500).json({ ok: false, mensaje: e.message });
+  }
 });
 
 // ══ GET /api/admin/kushki/webhooks ══
