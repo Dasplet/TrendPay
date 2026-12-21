@@ -3,7 +3,7 @@
 import { useMemo, useState } from 'react';
 import { Download, History } from 'lucide-react';
 import { useQuery } from '@tanstack/react-query';
-import { walletApi } from '@/lib/api';
+import { walletApi, kushkiApi } from '@/lib/api';
 import { EmptyState, fmtCOP } from '@/components/user/UserTheme';
 import { Panel, PanelHeader, StatusBadge, Table, Td, Tr, Btn, fmtDate } from '@/components/admin/ui';
 import { downloadCsv } from '@/lib/exportCsv';
@@ -17,6 +17,7 @@ const FILTROS = [
   { etiqueta: 'Datáfono', clave: 'datafono' },
   { etiqueta: 'Página web', clave: 'web' },
   { etiqueta: 'Cobro QR', clave: 'cobro' },
+  { etiqueta: 'Rechazados', clave: 'rechaz' },
   { etiqueta: 'Retiro', clave: 'retiro' },
   { etiqueta: 'Consigna', clave: 'consign' },
   { etiqueta: 'Envío', clave: 'envi' },
@@ -32,6 +33,26 @@ const PERIODOS = [
   { clave: 'mes_anterior', etiqueta: 'Mes anterior' },
   { clave: 'todo', etiqueta: 'Todo' },
 ] as const;
+
+// Un QR (o PSE) rechazado no movió plata: se muestra en rojo con «Rechazado», sin signo y sin sumar al «Recibido»
+const esRechazo = (tx: any) => tx.tipo === 'rechazada';
+const METODOS: Record<string, string> = { breb: 'QR Bre-B', pse: 'PSE', tarjeta: 'Tarjeta' };
+const comoMovimiento = (p: any) => ({
+  id: `rech-${p.id}`, tipo: 'rechazada', estado: 'rechazado', codigo: `…${p.referencia}`, ticket: null, tienda: p.tienda,
+  descripcion: `${METODOS[p.metodo] ?? p.metodo} rechazado · ${p.motivo ?? 'sin pago'}`, monto_bruto: p.monto, monto_neto: 0, created_at: p.createdAt,
+});
+// En el CSV un rechazo va con su valor (no movió plata: el estado dice «rechazado»)
+function montoCsv(t: any): number {
+  if (esRechazo(t)) return Number(t.monto_bruto);
+  const m = montoVisible(t);
+  return m.entra ? m.monto : -m.monto;
+}
+
+const Monto = ({ tx }: Readonly<{ tx: any }>) => {
+  if (esRechazo(tx)) return <span style={{ color: '#C0392B', textDecoration: 'line-through' }}>{fmtCOP(tx.monto_bruto)}</span>;
+  const { entra, monto } = montoVisible(tx);
+  return <span style={{ color: entra ? '#6CC998' : '#C0392B' }}>{entra ? '+' : '-'}{fmtCOP(monto)}</span>;
+};
 
 // Descripción con la tienda que hizo el movimiento (p. ej. "Cobro Bre-B por QR vía Kushki · Cool Company Pioneros"), si no la dice ya
 function concepto(tx: any): string {
@@ -53,7 +74,17 @@ export default function HistorialPage() {
     retry: false,
   });
 
-  const todos: any[] = data?.transacciones || [];
+  // Las consignaciones rechazadas del periodo (las de la tienda, o las de toda la empresa en la cuenta principal), mezcladas por fecha
+  const { data: rechazos } = useQuery({
+    queryKey: ['rechazos-historial', periodo],
+    queryFn: () => kushkiApi.rechazos(periodo),
+    select: (res) => (res.data.rechazados as any[]).map(comoMovimiento),
+    retry: false,
+  });
+  const todos: any[] = useMemo(
+    () => [...(data?.transacciones || []), ...(rechazos || [])].sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime()),
+    [data, rechazos],
+  );
   const tipoDe = (tx: any) => String(tx.tipo || '').toLowerCase();
   // Una pestaña solo aparece si hay movimientos de ese tipo (las consignaciones y los envíos viejos no estorban si no existen)
   const filtros = FILTROS.filter((f) => !f.clave || todos.some((tx) => tipoDe(tx).includes(f.clave)));
@@ -65,13 +96,13 @@ export default function HistorialPage() {
   }), [todos, clave, busqueda]);
 
   // "Recibido" suma lo que pagaron los clientes (antes de comisión)
-  const recibido = txs.map(montoVisible).filter((m) => m.entra).reduce((s, m) => s + m.monto, 0);
+  const recibido = txs.filter((t) => !esRechazo(t)).map(montoVisible).filter((m) => m.entra).reduce((s, m) => s + m.monto, 0);
   // "Retirado a bancos" cuenta solo los retiros (no envíos ni reembolsos de datáfono)
   const retirado = txs.filter((t) => Number(t.monto_neto) < 0 && tipoDe(t).includes('retiro')).reduce((s, t) => s + Math.abs(Number(t.monto_neto || 0)), 0);
 
   function exportarCsv() {
     downloadCsv('historial', ['Referencia', 'Ticket Kushki', 'Descripción', 'Tienda', 'Monto', 'Estado', 'Fecha'],
-      txs.map((t) => { const m = montoVisible(t); return [t.codigo || '', t.ticket || '', concepto(t), t.tienda || 'Cuenta principal', m.entra ? m.monto : -m.monto, t.estado || '', fmtDate(t.created_at)]; }));
+      txs.map((t) => { return [t.codigo || '', t.ticket || '', concepto(t), t.tienda || 'Cuenta principal', montoCsv(t), t.estado || '', fmtDate(t.created_at)]; }));
   }
 
   return (
@@ -142,15 +173,12 @@ export default function HistorialPage() {
           <div className="tp-hist-table">
           <Table headers={['Referencia', 'Descripción', 'Estado', 'Monto', 'Fecha']}>
             {txs.map((tx) => {
-              const { entra, monto } = montoVisible(tx);
               return (
                 <Tr key={tx.id}>
                   <Td style={{ fontFamily: 'monospace', fontSize: 11, color: 'rgba(var(--adm-fg-rgb),.4)' }}>{(tx.codigo || '—').slice(0, 16)}{tx.ticket && <div style={{ fontSize: 10 }}>Ticket {tx.ticket}</div>}</Td>
                   <Td style={{ fontSize: 12, maxWidth: 320, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{concepto(tx)}</Td>
                   <Td><StatusBadge status={tx.estado || 'exitosa'} /></Td>
-                  <Td style={{ fontWeight: 700, whiteSpace: 'nowrap', color: entra ? '#6CC998' : '#C0392B' }}>
-                    {entra ? '+' : '-'}{fmtCOP(monto)}
-                  </Td>
+                  <Td style={{ fontWeight: 700, whiteSpace: 'nowrap' }}><Monto tx={tx} /></Td>
                   <Td style={{ fontSize: 11, color: 'rgba(var(--adm-fg-rgb),.4)', whiteSpace: 'nowrap' }}>{fmtDate(tx.created_at)}</Td>
                 </Tr>
               );
@@ -159,12 +187,11 @@ export default function HistorialPage() {
           </div>
           <div className="tp-hist-cards">
             {txs.map((tx) => {
-              const { entra, monto } = montoVisible(tx);
               return (
-                <div key={tx.id} className="tp-hist-card">
+                <div key={tx.id} className="tp-hist-card" style={esRechazo(tx) ? { borderLeft: '3px solid #C0392B', background: 'rgba(192,57,43,.06)' } : undefined}>
                   <div className="tp-hist-card-top">
                     <span className="tp-hist-card-desc">{concepto(tx)}</span>
-                    <strong style={{ color: entra ? '#6CC998' : '#C0392B' }}>{entra ? '+' : '-'}{fmtCOP(monto)}</strong>
+                    <strong><Monto tx={tx} /></strong>
                   </div>
                   <div className="tp-hist-card-bottom">
                     <span>{fmtDate(tx.created_at)}</span>
