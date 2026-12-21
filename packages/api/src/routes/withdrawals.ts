@@ -191,7 +191,8 @@ router.get('/me', authenticate, conCuenta(), async (req: Request, res: Response)
     const periodo = (PERIODOS_HISTORIAL as readonly string[]).includes(String(req.query.periodo)) ? (req.query.periodo as PeriodoHistorial) : null;
     const rango = periodo ? rangoHistorial(periodo) : {};
     const withdrawals = await prisma.withdrawal.findMany({
-      where: { userId: { in: miembros }, ...(rango.gte || rango.lt ? { createdAt: rango } : {}) },
+      // Una tienda solo ve los retiros que ella misma pidió; los de la empresa los ve la cuenta principal
+      where: { userId: req.cuenta!.esSubcuenta ? req.user!.id : { in: miembros }, ...(rango.gte || rango.lt ? { createdAt: rango } : {}) },
       include: { user: { select: { nombre: true, cedula: true } } },
       orderBy: { createdAt: 'desc' },
       take: periodo ? 1000 : 100,

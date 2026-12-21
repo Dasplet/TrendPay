@@ -109,7 +109,7 @@ export default function HistorialPage() {
     <div className="tp-user-page">
       <div className="tp-kpis">
         <div className="tp-kpi"><span>Recibido</span><strong className="tp-success">{fmtCOP(recibido)}</strong><small>En el periodo y filtro elegidos</small></div>
-        <div className="tp-kpi"><span>Retirado a bancos</span><strong className="tp-danger">{fmtCOP(retirado)}</strong><small>Solo retiros</small></div>
+        {!esSede && <div className="tp-kpi"><span>Retirado a bancos</span><strong className="tp-danger">{fmtCOP(retirado)}</strong><small>Solo retiros</small></div>}
       </div>
 
       <Panel>

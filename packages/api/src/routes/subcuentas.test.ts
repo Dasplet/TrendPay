@@ -159,18 +159,25 @@ describe('Subcuentas empresariales', () => {
   });
 
   describe('información compartida', () => {
-    it('el historial de movimientos es el de la billetera común para las tres cuentas', async () => {
+    it('los retiros los ve la cuenta principal y la tienda que lo pidió; las demás tiendas no', async () => {
       const { padre, hijo1, hijo2 } = await crearEmpresa(100000);
       await request(app).post('/api/withdrawals').set('Authorization', `Bearer ${tokenPara(hijo2)}`).send({ ...retiro, monto: 10000 });
+      await request(app).post('/api/withdrawals').set('Authorization', `Bearer ${tokenPara(padre)}`).send({ ...retiro, monto: 5000 });
 
-      for (const u of [padre, hijo1, hijo2]) {
-        const res = await request(app).get('/api/wallet/history').set('Authorization', `Bearer ${tokenPara(u)}`);
-        expect(res.body.transacciones).toHaveLength(1);
-        expect(res.body.transacciones[0].categoria).toBe('retiro');
-      }
+      const historial = async (u: typeof padre) => (await request(app).get('/api/wallet/history').set('Authorization', `Bearer ${tokenPara(u)}`)).body.transacciones;
+      const retirosDe = async (u: typeof padre) => (await request(app).get('/api/withdrawals/me').set('Authorization', `Bearer ${tokenPara(u)}`)).body.retiros;
 
-      const retiros = await request(app).get('/api/withdrawals/me').set('Authorization', `Bearer ${tokenPara(padre)}`);
-      expect(retiros.body.retiros).toHaveLength(1);
+      expect(await historial(padre)).toHaveLength(2);
+      expect(await historial(hijo2)).toHaveLength(1);
+      expect(await historial(hijo1)).toHaveLength(0);
+      expect(await retirosDe(padre)).toHaveLength(2);
+      expect(await retirosDe(hijo2)).toHaveLength(1);
+      expect(await retirosDe(hijo1)).toHaveLength(0);
+
+      // El resto de movimientos de la billetera común sí lo ven todas
+      const wallet = await prisma.wallet.findUniqueOrThrow({ where: { userId: padre.id } });
+      await prisma.transaction.create({ data: { walletId: wallet.id, userId: padre.id, codigo: 'HIS-ENV', categoria: 'envio', descripcion: 'envío', montoBruto: 1000, montoNeto: 1000, saldoAntes: 0, saldoDespues: 1000 } });
+      expect((await historial(hijo1)).map((t: any) => t.codigo)).toEqual(['HIS-ENV']);
     });
 
     it('las sedes solo ven los movimientos de hoy y de ayer; la cuenta principal ve todo', async () => {

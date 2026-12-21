@@ -130,9 +130,11 @@ router.get('/history', authenticate, conCuenta(), async (req: Request, res: Resp
       : {};
     // Las sedes (subcuentas) ven únicamente los movimientos de hoy y de ayer; la cuenta principal ve todo
     const soloRecientes = req.cuenta!.esSubcuenta ? { createdAt: { gte: inicioDeAyerColombia() } } : {};
+    // Los retiros a bancos de la empresa no los ven las tiendas (solo los que la misma tienda pidió, si tiene ese permiso)
+    const sinRetirosAjenos = req.cuenta!.esSubcuenta ? { OR: [{ categoria: { not: 'retiro' } }, { userId: req.user!.id }] } : {};
     const delPeriodo = rango.gte || rango.lt ? { createdAt: rango } : {};
     const transactions = await prisma.transaction.findMany({
-      where: { walletId: wallet.id, ...soloMiTienda, AND: [soloRecientes, delPeriodo] },
+      where: { walletId: wallet.id, ...soloMiTienda, AND: [soloRecientes, delPeriodo, sinRetirosAjenos] },
       orderBy: { createdAt: 'desc' },
       take: limit,
       skip: offset,
@@ -201,7 +203,7 @@ router.get('/saldo-mensual', authenticate, conCuenta('verSaldo'), async (req: Re
       // "Recibido" cuenta lo que pagó el cliente (bruto, antes de comisión), no lo que quedó tras la comisión
       const bruto = Math.abs(Number.parseFloat((t.montoBruto ?? t.montoNeto).toString())) || Math.abs(neto);
       if (t.status === 'rechazada') continue;
-      if (t.categoria === 'retiro') retirado += Math.abs(neto);
+      if (t.categoria === 'retiro') { if (!req.cuenta!.esSubcuenta) retirado += Math.abs(neto); } // las tiendas no ven los retiros
       else if (t.categoria === 'reembolso_datafono' || t.categoria === 'reembolso_web') recibido = Math.max(0, recibido - bruto); // un reembolso resta de lo recibido
       else if (neto > 0) recibido += bruto;
     }

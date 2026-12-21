@@ -95,11 +95,14 @@ export default function DashboardPage() {
           <strong className="tp-success">{verSaldo ? fmtCOP(received) : '••••••'}</strong>
           <small>{verSaldo ? `${mesActual?.movimientos ?? 0} movimientos en el mes` : 'Sin permiso para ver saldos'}</small>
         </div>
-        <div className="tp-kpi">
-          <span>Retirado este mes</span>
-          <strong className="tp-danger">{verSaldo ? fmtCOP(withdrawn) : '••••••'}</strong>
-          <small>{verSaldo ? 'Retiros a bancos' : 'Sin permiso para ver saldos'}</small>
-        </div>
+        {/* Los retiros de la empresa no se muestran en las tiendas */}
+        {!user?.cuentaPadre && (
+          <div className="tp-kpi">
+            <span>Retirado este mes</span>
+            <strong className="tp-danger">{verSaldo ? fmtCOP(withdrawn) : '••••••'}</strong>
+            <small>{verSaldo ? 'Retiros a bancos' : 'Sin permiso para ver saldos'}</small>
+          </div>
+        )}
       </div>
 
       {/* Accesos */}
