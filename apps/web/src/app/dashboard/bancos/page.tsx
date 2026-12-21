@@ -7,7 +7,7 @@ import { Building2, Check, Plus, Trash2 } from 'lucide-react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { bankAccountsApi } from '@/lib/api';
 import { EmptyState } from '@/components/user/UserTheme';
-import { Panel, PanelHeader } from '@/components/admin/ui';
+import { Panel, PanelCabecera } from '@/components/user/piezas';
 
 export default function BancosPage() {
   const queryClient = useQueryClient();
@@ -39,9 +39,9 @@ export default function BancosPage() {
 
   let content: React.ReactNode;
   if (isLoading) {
-    content = <p>Cargando bancos...</p>;
+    content = <p className="tp-empty">Cargando bancos…</p>;
   } else if (!cuentas?.length) {
-    content = <EmptyState title="Aún no has vinculado ningún banco" icon={<Building2 size={40} />} />;
+    content = <EmptyState title="Aún no has vinculado ningún banco" icon={<Building2 size={24} strokeWidth={1.5} />} />;
   } else {
     content = cuentas.map((c) => (
       <article key={c.id} className="tp-profile-option">
@@ -56,13 +56,13 @@ export default function BancosPage() {
             aria-label="Confirmar eliminación"
             disabled={eliminarMutation.isPending}
             onClick={() => onEliminarClick(c.id)}
-            style={{ color: '#C0392B' }}
+            style={{ color: 'var(--tp-danger)' }}
           >
-            <Check size={15} />
+            <Check size={16} />
           </button>
         ) : (
           <button className="tp-icon-button" aria-label="Eliminar banco" onClick={() => onEliminarClick(c.id)}>
-            <Trash2 size={15} />
+            <Trash2 size={16} />
           </button>
         )}
       </article>
@@ -71,10 +71,10 @@ export default function BancosPage() {
 
   return (
     <div className="tp-user-page">
-      <Panel style={{ maxWidth: 820 }}>
-        <PanelHeader
+      <Panel className="tp-panel-angosto">
+        <PanelCabecera
           title="Cuentas para tus retiros"
-          actions={<Link href="/dashboard/bancos/nuevo" className="tp-button tp-button-primary" style={{ minHeight: 34, fontSize: 12 }}><Plus size={14} /> Vincular banco</Link>}
+          actions={<Link href="/dashboard/bancos/nuevo" className="tp-button tp-button-primary tp-button-chico"><Plus size={16} /> Vincular banco</Link>}
         />
         <section className="tp-profile-list">
           {content}

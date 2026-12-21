@@ -198,9 +198,9 @@ export default function DashboardLayout({ children }: Readonly<{ children: React
         </header>
 
         {user.eliminacionProgramadaAt && (
-          <div role="alert" style={{ margin: '14px 24px 0', padding: '12px 16px', borderRadius: 12, background: 'rgba(212,160,23,.15)', border: '1px solid rgba(212,160,23,.5)', fontSize: 13 }}>
-            <strong>Tu cuenta se eliminará el {new Date(user.eliminacionProgramadaAt).toLocaleDateString('es-CO', { day: 'numeric', month: 'long', year: 'numeric' })}.</strong>{' '}
-            Hasta entonces solo puedes retirar tu saldo. Retíralo antes de esa fecha.
+          <div role="alert" className="tp-aviso tp-aviso-alerta">
+            <span><strong>Tu cuenta se eliminará el {new Date(user.eliminacionProgramadaAt).toLocaleDateString('es-CO', { day: 'numeric', month: 'long', year: 'numeric' })}.</strong>{' '}
+            Hasta entonces solo puedes retirar tu saldo. Retíralo antes de esa fecha.</span>
           </div>
         )}
         <AvisoDemo />

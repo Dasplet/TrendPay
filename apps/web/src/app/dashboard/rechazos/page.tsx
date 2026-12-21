@@ -1,12 +1,13 @@
 'use client';
 
 import { useState } from 'react';
-import { AlertTriangle, Ban, Copy, Download } from 'lucide-react';
+import { Download } from 'lucide-react';
 import { useQuery } from '@tanstack/react-query';
 import { kushkiApi } from '@/lib/api';
 import { useAuthStore } from '@/store/authStore';
 import { EmptyState, fmtCOP } from '@/components/user/UserTheme';
-import { Panel, PanelHeader, Table, Td, Tr, Btn, fmtDate } from '@/components/admin/ui';
+import { fmtDate } from '@/components/admin/ui';
+import { Opciones, Panel, PanelCabecera, fmtFecha } from '@/components/user/piezas';
 import { downloadCsv } from '@/lib/exportCsv';
 
 // Consignaciones rechazadas (QR cancelado o vencido, PSE o tarjeta rechazados), las que se pagaron después de cancelar el QR y los
@@ -36,8 +37,6 @@ interface Respuesta {
   resumen: { rechazados: number; montoRechazado: number; pagadosTrasCancelar: number; posiblesDobles: number; porCausa: Record<string, number> };
 }
 
-const gris = { fontSize: 11, color: 'rgba(var(--adm-fg-rgb),.5)' } as const;
-
 const CAUSAS: Record<string, string> = {
   cancelado_tienda: 'Canceló la tienda', vencido: 'Se venció (10 min)', rechazado_kushki: 'Kushki o el banco', tarjeta_rechazada: 'Tarjeta rechazada', sin_dato: 'Sin dato (antes del 20-dic)',
 };
@@ -51,7 +50,7 @@ function duracion(s: number | null) {
 
 function Referencia({ p }: Readonly<{ p: Pago }>) {
   return (
-    <span style={{ fontFamily: 'monospace', fontSize: 12 }}>
+    <span className="tp-ref">
       {p.ticket ? `Ticket ${p.ticket}` : 'Sin ticket de Kushki'}
     </span>
   );
@@ -68,7 +67,6 @@ export default function RechazosPage() {
   });
 
   const r = data;
-  const columnasTienda = esTienda ? [] : ['Tienda'];
 
   function exportarCsv() {
     if (!r) return;
@@ -82,11 +80,9 @@ export default function RechazosPage() {
 
   return (
     <div className="tp-user-page">
-      <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-        {PERIODOS.map((p) => (
-          <Btn key={p.clave} variant={periodo === p.clave ? 'primary' : 'ghost'} onClick={() => setPeriodo(p.clave)}>{p.etiqueta}</Btn>
-        ))}
-        <Btn variant="ghost" onClick={exportarCsv} disabled={!r}><Download size={13} /> CSV</Btn>
+      <div className="tp-barra">
+        <Opciones nombre="Periodo" opciones={[...PERIODOS]} activa={periodo} onElegir={setPeriodo} />
+        <button type="button" className="tp-boton-suave" onClick={exportarCsv} disabled={!r} title="Descargar en CSV"><Download size={16} /> CSV</button>
       </div>
 
       <div className="tp-kpis">
@@ -95,78 +91,92 @@ export default function RechazosPage() {
         <div className="tp-kpi"><span>Rechazadas</span><strong>{r?.resumen.rechazados ?? 0}</strong><small>{fmtCOP(r?.resumen.montoRechazado ?? 0)} que no entraron</small></div>
       </div>
 
-      {isError && <p className="tp-danger" style={{ fontSize: 13 }}>No se pudieron cargar los rechazos.</p>}
+      {isError && <p className="tp-danger" style={{ fontSize: 14 }}>No se pudieron cargar los rechazos</p>}
       {isLoading && <p className="tp-empty">Cargando…</p>}
 
       {r && (
         <>
           <Panel>
-            <PanelHeader title="Posibles cobros dobles" icon={<Copy size={16} />} />
-            <p style={{ fontSize: 12, margin: '0 16px 10px', opacity: 0.75 }}>
-              Pagos acreditados del mismo valor en la misma tienda con menos de {r.minutosCobroDoble} minutos de diferencia. Suele pasar cuando el
-              QR se ve rechazado o se cancela, se genera otro y el comprador paga los dos. Si el comprador lo confirma, devuélvele uno de los pagos.
-            </p>
+            <PanelCabecera
+              title="Posibles cobros dobles"
+              sub={`Pagos acreditados del mismo valor en la misma tienda con menos de ${r.minutosCobroDoble} minutos de diferencia. Suele pasar cuando el QR se ve rechazado o se cancela, se genera otro y el comprador paga los dos. Si el comprador lo confirma, devuélvele uno de los pagos.`}
+            />
             {r.posiblesDobles.length === 0 ? <EmptyState title="Sin cobros dobles en este periodo" /> : (
-              <Table headers={['Fecha', ...columnasTienda, 'Medio', 'Monto', 'Referencia', 'Nota']}>
-                {r.posiblesDobles.flatMap((g, i) => g.pagos.map((p, j) => (
-                  <Tr key={p.id}>
-                    <Td style={{ whiteSpace: 'nowrap', fontSize: 12, borderTop: j === 0 && i > 0 ? '2px solid rgba(220,80,80,.35)' : undefined }}>{fmtDate(p.createdAt)}</Td>
-                    {!esTienda && <Td>{p.tienda}</Td>}
-                    <Td>{METODOS[p.metodo] ?? p.metodo}</Td>
-                    <Td style={{ fontWeight: 700, whiteSpace: 'nowrap' }}>{fmtCOP(p.monto)}</Td>
-                    <Td><Referencia p={p} /></Td>
-                    <Td style={gris}>{j === 0 ? `Grupo ${i + 1}: ${g.pagos.length} pagos de ${fmtCOP(g.monto)}` : 'Mismo valor'}{p.pagadoTrasCancelar ? ' · pagado después de cancelar el QR' : ''}</Td>
-                  </Tr>
-                )))}
-              </Table>
-            )}
-          </Panel>
-
-          <Panel>
-            <PanelHeader title="Pagadas después de cancelar el QR" icon={<AlertTriangle size={16} />} />
-            <p style={{ fontSize: 12, margin: '0 16px 10px', opacity: 0.75 }}>
-              El QR se canceló o venció, pero el comprador alcanzó a pagarlo. El dinero se acreditó a tu saldo. Revisa que no le hayas cobrado otra vez.
-            </p>
-            {r.pagadosTrasCancelar.length === 0 ? <EmptyState title="Ninguna en este periodo" /> : (
-              <Table headers={['Fecha', ...columnasTienda, 'Monto', 'Referencia']}>
-                {r.pagadosTrasCancelar.map((p) => (
-                  <Tr key={p.id}>
-                    <Td style={{ whiteSpace: 'nowrap', fontSize: 12 }}>{fmtDate(p.createdAt)}</Td>
-                    {!esTienda && <Td>{p.tienda}</Td>}
-                    <Td style={{ fontWeight: 700, whiteSpace: 'nowrap' }}>{fmtCOP(p.monto)}</Td>
-                    <Td><Referencia p={p} /></Td>
-                  </Tr>
-                ))}
-              </Table>
-            )}
-          </Panel>
-
-          <Panel>
-            <PanelHeader title={`Rechazadas: QR, PSE y tarjetas (${r.rechazados.length})`} icon={<Ban size={16} />} />
-            <p style={{ fontSize: 12, margin: '0 16px 10px', opacity: 0.75 }}>
-              No entraron a tu saldo. Si un comprador dice que sí le descontaron una de estas, compártenos la fecha, la hora y el valor para revisarla con Kushki.
-            </p>
-            {r.rechazados.length > 0 && (
-              <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', margin: '0 16px 12px' }}>
-                {Object.entries(r.resumen.porCausa).sort((a, b) => b[1] - a[1]).map(([c, k]) => (
-                  <span key={c} style={{ fontSize: 12, padding: '4px 10px', borderRadius: 999, background: 'rgba(133,46,199,.12)' }}>{CAUSAS[c] ?? c}: <b>{k}</b></span>
-                ))}
+              <div className="tp-tabla-ancha">
+                <table className="tp-tabla">
+                  <thead><tr><th>Fecha</th><th className="tp-num">Monto</th>{!esTienda && <th>Tienda</th>}<th>Medio</th><th>Referencia</th><th>Nota</th></tr></thead>
+                  <tbody>
+                    {r.posiblesDobles.flatMap((g, i) => g.pagos.map((p, j) => (
+                      <tr key={p.id} className={j === 0 && i > 0 ? 'tp-fila-grupo' : undefined}>
+                        <td className="tp-fecha">{fmtFecha(p.createdAt)}</td>
+                        <td className="tp-num">{fmtCOP(p.monto)}</td>
+                        {!esTienda && <td>{p.tienda}</td>}
+                        <td>{METODOS[p.metodo] ?? p.metodo}</td>
+                        <td><Referencia p={p} /></td>
+                        <td className="tp-secundario">{j === 0 ? `Grupo ${i + 1}: ${g.pagos.length} pagos de ${fmtCOP(g.monto)}` : 'Mismo valor'}{p.pagadoTrasCancelar ? ' · pagado después de cancelar el QR' : ''}</td>
+                      </tr>
+                    )))}
+                  </tbody>
+                </table>
               </div>
             )}
-            {r.rechazados.length === 0 ? <EmptyState title="Sin rechazos en este periodo" /> : (
-              <Table headers={['Fecha', ...columnasTienda, 'Medio', 'Monto', 'Referencia', 'Motivo', 'En pantalla']}>
-                {r.rechazados.map((p) => (
-                  <Tr key={p.id}>
-                    <Td style={{ whiteSpace: 'nowrap', fontSize: 12 }}>{fmtDate(p.createdAt)}</Td>
-                    {!esTienda && <Td>{p.tienda}</Td>}
-                    <Td>{METODOS[p.metodo] ?? p.metodo}</Td>
-                    <Td style={{ fontWeight: 700, whiteSpace: 'nowrap' }}>{fmtCOP(p.monto)}</Td>
-                    <Td><Referencia p={p} /></Td>
-                    <Td style={gris}>{p.motivo}</Td>
-                    <Td style={{ whiteSpace: 'nowrap', fontSize: 12 }}>{duracion(p.segundosEnPantalla)}</Td>
-                  </Tr>
+          </Panel>
+
+          <Panel>
+            <PanelCabecera
+              title="Pagadas después de cancelar el QR"
+              sub="El QR se canceló o venció, pero el comprador alcanzó a pagarlo. El dinero se acreditó a tu saldo. Revisa que no le hayas cobrado otra vez."
+            />
+            {r.pagadosTrasCancelar.length === 0 ? <EmptyState title="Ninguna en este periodo" /> : (
+              <div className="tp-tabla-ancha">
+                <table className="tp-tabla">
+                  <thead><tr><th>Fecha</th><th className="tp-num">Monto</th>{!esTienda && <th>Tienda</th>}<th>Referencia</th></tr></thead>
+                  <tbody>
+                    {r.pagadosTrasCancelar.map((p) => (
+                      <tr key={p.id}>
+                        <td className="tp-fecha">{fmtFecha(p.createdAt)}</td>
+                        <td className="tp-num">{fmtCOP(p.monto)}</td>
+                        {!esTienda && <td>{p.tienda}</td>}
+                        <td><Referencia p={p} /></td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </Panel>
+
+          <Panel>
+            <PanelCabecera
+              title={`Rechazadas: QR, PSE y tarjetas (${r.rechazados.length})`}
+              sub="No entraron a tu saldo. Si un comprador dice que sí le descontaron una de estas, compártenos la fecha, la hora y el valor para revisarla con Kushki."
+            />
+            {r.rechazados.length > 0 && (
+              <ul className="tp-causas">
+                {Object.entries(r.resumen.porCausa).sort((a, b) => b[1] - a[1]).map(([c, k]) => (
+                  <li key={c}>{CAUSAS[c] ?? c} <b>{k}</b></li>
                 ))}
-              </Table>
+              </ul>
+            )}
+            {r.rechazados.length === 0 ? <EmptyState title="Sin rechazos en este periodo" /> : (
+              <div className="tp-tabla-ancha">
+                <table className="tp-tabla">
+                  <thead><tr><th>Fecha</th><th className="tp-num">Monto</th>{!esTienda && <th>Tienda</th>}<th>Medio</th><th>Referencia</th><th>Motivo</th><th className="tp-num">En pantalla</th></tr></thead>
+                  <tbody>
+                    {r.rechazados.map((p) => (
+                      <tr key={p.id}>
+                        <td className="tp-fecha">{fmtFecha(p.createdAt)}</td>
+                        <td className="tp-num">{fmtCOP(p.monto)}</td>
+                        {!esTienda && <td>{p.tienda}</td>}
+                        <td>{METODOS[p.metodo] ?? p.metodo}</td>
+                        <td><Referencia p={p} /></td>
+                        <td className="tp-secundario">{p.motivo}</td>
+                        <td className="tp-fecha tp-num">{duracion(p.segundosEnPantalla)}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
             )}
           </Panel>
         </>

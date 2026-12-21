@@ -70,7 +70,7 @@ export default function CambiarPinPage() {
           />
         </label>
         <ThemeButton disabled={cambiarMutation.isPending} onClick={cambiar}>
-          <KeyRound size={18} /> {cambiarMutation.isPending ? 'Cambiando...' : 'Cambiar PIN'}
+          <KeyRound size={18} /> {cambiarMutation.isPending ? 'Cambiando…' : 'Cambiar PIN'}
         </ThemeButton>
       </div>
     </UserModal>

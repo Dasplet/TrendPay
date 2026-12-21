@@ -55,7 +55,7 @@ export default function EditarPerfilPage() {
           <input value={ciudad} onChange={(e) => setCiudad(e.target.value)} placeholder="Ej. Medellín" />
         </label>
         <ThemeButton disabled={guardarMutation.isPending} onClick={guardar}>
-          <Save size={18} /> {guardarMutation.isPending ? 'Guardando...' : 'Guardar cambios'}
+          <Save size={18} /> {guardarMutation.isPending ? 'Guardando…' : 'Guardar cambios'}
         </ThemeButton>
       </div>
     </UserModal>

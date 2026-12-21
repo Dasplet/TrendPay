@@ -72,18 +72,18 @@ export default function RetirarBancoPage() {
   }
 
   let ctaLabel: string;
-  if (withdrawMutation.isPending) ctaLabel = 'Enviando...';
+  if (withdrawMutation.isPending) ctaLabel = 'Enviando…';
   else if (banco) ctaLabel = `Retirar a ${banco.nombre}`;
   else ctaLabel = 'Selecciona un banco';
 
   return (
-    <UserModal title="Retirar a banco" subtitle={directo ? 'Sale de inmediato por transferencia ACH · el banco puede tardar hasta 72 h hábiles' : 'Se envía por transferencia ACH · puede tardar hasta 72 h hábiles según tu banco'} size="lg">
+    <UserModal title="Retirar a banco" subtitle={directo ? 'Sale de inmediato por transferencia ACH; el banco puede tardar hasta 72 h hábiles' : 'Se envía por transferencia ACH; puede tardar hasta 72 h hábiles según tu banco'} size="lg">
       <div className="tp-modal-content">
-        <div className="tp-balance-alert"><Building2 size={20} /><div><strong>Saldo disponible: {fmtCOP(user?.saldo)}</strong><small>Sin comisión</small></div></div>
+        <div className="tp-cifra-panel tp-cifra-suelta"><span>Saldo disponible</span><strong>{fmtCOP(user?.saldo)}</strong><small>Sin comisión</small></div>
 
         <BankAccountFields
           bancos={bancos || []}
-          label="Selecciona el banco destino:"
+          label="Banco de destino"
           bancoId={bancoId}
           setBancoId={setBancoId}
           tipoCuenta={tipoCuenta}

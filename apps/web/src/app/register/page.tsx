@@ -5,40 +5,37 @@ import { useRouter } from 'next/navigation';
 import { useAuthStore } from '@/store/authStore';
 import Link from 'next/link';
 import {
-  User, CreditCard, Mail, Phone, MapPin, Lock,
-  ArrowRight, ArrowLeft, X, CheckCircle, AlertCircle,
-  RefreshCw, Shield
+  ArrowLeft, X, CheckCircle, AlertCircle, Delete, RefreshCw
 } from 'lucide-react';
 import { api } from '@/lib/api';
 import toast from 'react-hot-toast';
 
 const CIUDADES = ['Medellín','Bogotá','Cali','Barranquilla','Cartagena','Bucaramanga','Pereira','Manizales','Santa Marta','Cúcuta'];
-const INPUT: React.CSSProperties = { width:'100%', background:'rgba(30,12,65,.7)', border:'1.5px solid rgba(133,46,199,.25)', borderRadius:12, padding:'13px 16px', fontSize:14, color:'#fff', outline:'none', boxSizing:'border-box', fontFamily:'inherit', transition:'border-color .2s' };
-
 type RegisterForm = { nombre: string; cedula: string; correo: string; celular: string; ciudad: string };
 
 function Step1Identidad({ form, setField }: Readonly<{ form: RegisterForm; setField: (field: string, value: string) => void }>) {
   return (
     <>
-      <div style={{ fontSize:10, fontWeight:700, color:'#852EC7', textTransform:'uppercase', letterSpacing:'2px', marginBottom:8 }}>Paso 1 de 4</div>
-      <div style={{ fontSize:24, fontWeight:800, color:'#fff', marginBottom:6 }}>¿Cómo te llamas?</div>
-      <div style={{ fontSize:13, color:'rgba(255,255,255,.5)', marginBottom:24 }}>Tu nombre e identificación para verificar tu identidad.</div>
-      <div style={{ marginBottom:16 }}>
-        <label htmlFor="reg-nombre" style={{ display:'flex', alignItems:'center', gap:6, fontSize:11, fontWeight:600, color:'rgba(174,147,170,.8)', textTransform:'uppercase', letterSpacing:'.8px', marginBottom:8 }}><User size={11}/> Nombre completo *</label>
-        <input id="reg-nombre" value={form.nombre} onChange={e=>setField('nombre',e.target.value)} placeholder="Ej. María Fernanda Ruiz" style={INPUT} onFocus={e=>e.currentTarget.style.borderColor='#852EC7'} onBlur={e=>e.currentTarget.style.borderColor='rgba(133,46,199,.25)'}/>
+      <div>
+        <h1>¿Cómo te llamas?</h1>
+        <p className="tp-nota">Tu nombre e identificación para verificar tu identidad</p>
       </div>
-      <div style={{ marginBottom:16 }}>
-        <label htmlFor="reg-cedula" style={{ display:'flex', alignItems:'center', gap:6, fontSize:11, fontWeight:600, color:'rgba(174,147,170,.8)', textTransform:'uppercase', letterSpacing:'.8px', marginBottom:8 }}><CreditCard size={11}/> Número de cédula *</label>
-        <input id="reg-cedula" type="tel" inputMode="numeric" value={form.cedula} onChange={e=>setField('cedula',e.target.value.replaceAll(/\D/g,''))} placeholder="Ej. 1098765432" maxLength={12} style={{ ...INPUT, fontFamily:'monospace', letterSpacing:'2px' }} onFocus={e=>e.currentTarget.style.borderColor='#852EC7'} onBlur={e=>e.currentTarget.style.borderColor='rgba(133,46,199,.25)'}/>
+      <div className="tp-form-field">
+        <label htmlFor="reg-nombre">Nombre completo *</label>
+        <input id="reg-nombre" value={form.nombre} onChange={e=>setField('nombre',e.target.value)} placeholder="Ej. María Fernanda Ruiz" />
+      </div>
+      <div className="tp-form-field">
+        <label htmlFor="reg-cedula">Número de cédula *</label>
+        <input id="reg-cedula" type="tel" inputMode="numeric" value={form.cedula} onChange={e=>setField('cedula',e.target.value.replaceAll(/\D/g,''))} placeholder="Ej. 1098765432" maxLength={12} />
       </div>
     </>
   );
 }
 
 function EmailStatusIcon({ checking, ok, hasAt }: Readonly<{ checking: boolean; ok: boolean; hasAt: boolean }>) {
-  if (checking) return <RefreshCw size={14} color="#AE93AA" style={{ animation:'spin 1s linear infinite' }}/>;
-  if (ok) return <CheckCircle size={14} color="#6CC998"/>;
-  if (hasAt) return <AlertCircle size={14} color="#C0392B"/>;
+  if (checking) return <RefreshCw size={16} className="tp-gira" />;
+  if (ok) return <CheckCircle size={16} className="tp-success" />;
+  if (hasAt) return <AlertCircle size={16} className="tp-danger" />;
   return null;
 }
 
@@ -48,26 +45,24 @@ function OtpVerifier({ otpSent, sendOtp, sendingOtp, otp, setOtp, verifyOtp, ver
 }>) {
   if (!otpSent) {
     return (
-      <button onClick={sendOtp} disabled={sendingOtp} style={{ width:'100%', padding:'11px', borderRadius:10, border:'none', background:'rgba(133,46,199,.3)', color:'#c088f0', fontSize:13, fontWeight:700, cursor:'pointer', display:'flex', alignItems:'center', justifyContent:'center', gap:8 }}>
-        {sendingOtp ? <><RefreshCw size={14} style={{ animation:'spin 1s linear infinite' }}/> Enviando...</> : <><Mail size={14}/> Enviar código de verificación</>}
+      <button type="button" className="tp-button tp-button-secondary" onClick={sendOtp} disabled={sendingOtp}>
+        {sendingOtp ? <><RefreshCw size={16} className="tp-gira" /> Enviando…</> : 'Enviar código de verificación'}
       </button>
     );
   }
   return (
-    <div>
-      <div style={{ fontSize:12, color:'rgba(255,255,255,.5)', marginBottom:10 }}>
-        Código enviado a tu correo.
-        {otpDebug && <span style={{ color:'#d4a017', fontWeight:700, marginLeft:8 }}>[Sandbox: {otpDebug}]</span>}
-      </div>
-      <div style={{ display:'flex', gap:8 }}>
-        <input type="tel" inputMode="numeric" maxLength={6} value={otp} onChange={e=>setOtp(e.target.value.replaceAll(/\D/g,''))} placeholder="000000"
-          style={{ ...INPUT, fontFamily:'monospace', letterSpacing:'6px', textAlign:'center', flex:1, fontSize:20 }}/>
-        <button onClick={verifyOtp} disabled={otp.length<6||verifyingOtp}
-          style={{ padding:'0 16px', borderRadius:10, border:'none', background:'#852EC7', color:'#fff', fontSize:13, fontWeight:700, cursor:'pointer', display:'flex', alignItems:'center', gap:6, opacity:otp.length<6?.5:1 }}>
-          {verifyingOtp ? <RefreshCw size={14} style={{ animation:'spin 1s linear infinite' }}/> : <CheckCircle size={14}/>} OK
+    <div className="tp-form-field">
+      <label htmlFor="reg-otp">
+        Código enviado a tu correo
+        {otpDebug && <span> [Sandbox: {otpDebug}]</span>}
+      </label>
+      <div className="tp-verificar">
+        <input id="reg-otp" className="tp-codigo" type="tel" inputMode="numeric" maxLength={6} value={otp} onChange={e=>setOtp(e.target.value.replaceAll(/\D/g,''))} placeholder="000000" />
+        <button type="button" className="tp-button tp-button-secondary" onClick={verifyOtp} disabled={otp.length<6||verifyingOtp}>
+          {verifyingOtp ? <RefreshCw size={16} className="tp-gira" /> : 'Verificar'}
         </button>
       </div>
-      <button onClick={sendOtp} style={{ marginTop:8, background:'none', border:'none', color:'rgba(255,255,255,.4)', fontSize:11, cursor:'pointer' }}>Reenviar código</button>
+      <button type="button" className="tp-link-button" onClick={sendOtp}>Reenviar código</button>
     </div>
   );
 }
@@ -82,62 +77,43 @@ function Step2Contacto({
 }>) {
   return (
     <>
-      <div style={{ fontSize:10, fontWeight:700, color:'#852EC7', textTransform:'uppercase', letterSpacing:'2px', marginBottom:8 }}>Paso 2 de 4</div>
-      <div style={{ fontSize:24, fontWeight:800, color:'#fff', marginBottom:6 }}>Verifica tu contacto</div>
-      <div style={{ fontSize:13, color:'rgba(255,255,255,.5)', marginBottom:24 }}>Te enviaremos un código para confirmar tu identidad.</div>
+      <div>
+        <h1>Verifica tu contacto</h1>
+        <p className="tp-nota">Te enviaremos un código para confirmar tu identidad</p>
+      </div>
 
       {/* Email */}
-      <div style={{ marginBottom:14 }}>
-        <label htmlFor="reg-correo" style={{ display:'flex', alignItems:'center', gap:6, fontSize:11, fontWeight:600, color:'rgba(174,147,170,.8)', textTransform:'uppercase', letterSpacing:'.8px', marginBottom:8 }}><Mail size={11}/> Correo electrónico *</label>
-        <div style={{ position:'relative' }}>
-          <input id="reg-correo" type="email" value={form.correo} onChange={e=>setField('correo',e.target.value)} onBlur={checkEmail} placeholder="correo@ejemplo.com" style={{ ...INPUT, paddingRight:44 }} onFocus={e=>e.currentTarget.style.borderColor='#852EC7'}/>
-          <div style={{ position:'absolute', right:14, top:'50%', transform:'translateY(-50%)' }}>
-            <EmailStatusIcon checking={checkingEmail} ok={emailOk} hasAt={form.correo.includes('@')} />
-          </div>
+      <div className="tp-form-field">
+        <label htmlFor="reg-correo">Correo electrónico *</label>
+        <div className="tp-campo-estado">
+          <input id="reg-correo" type="email" value={form.correo} onChange={e=>setField('correo',e.target.value)} onBlur={checkEmail} placeholder="correo@ejemplo.com" />
+          <span><EmailStatusIcon checking={checkingEmail} ok={emailOk} hasAt={form.correo.includes('@')} /></span>
         </div>
-        {emailOk && !otpVerified && <div style={{ fontSize:11, color:'#6CC998', marginTop:4, display:'flex', alignItems:'center', gap:4 }}><CheckCircle size={11}/> Correo válido</div>}
+        {emailOk && !otpVerified && <small className="tp-success">Correo válido</small>}
       </div>
 
       {/* Celular */}
-      <div style={{ marginBottom:14 }}>
-        <label htmlFor="reg-celular" style={{ display:'flex', alignItems:'center', gap:6, fontSize:11, fontWeight:600, color:'rgba(174,147,170,.8)', textTransform:'uppercase', letterSpacing:'.8px', marginBottom:8 }}><Phone size={11}/> Celular *</label>
-        <input id="reg-celular" type="tel" value={form.celular} onChange={e=>setField('celular',e.target.value)} placeholder="300 000 0000" style={INPUT} onFocus={e=>e.currentTarget.style.borderColor='#852EC7'} onBlur={e=>e.currentTarget.style.borderColor='rgba(133,46,199,.25)'}/>
+      <div className="tp-form-field">
+        <label htmlFor="reg-celular">Celular *</label>
+        <input id="reg-celular" type="tel" value={form.celular} onChange={e=>setField('celular',e.target.value)} placeholder="300 000 0000" />
       </div>
 
       {/* Ciudad */}
-      <div style={{ marginBottom:20 }}>
-        <label htmlFor="reg-ciudad" style={{ display:'flex', alignItems:'center', gap:6, fontSize:11, fontWeight:600, color:'rgba(174,147,170,.8)', textTransform:'uppercase', letterSpacing:'.8px', marginBottom:8 }}><MapPin size={11}/> Ciudad</label>
-        <select id="reg-ciudad" value={form.ciudad} onChange={e=>setField('ciudad',e.target.value)} style={{ ...INPUT, appearance:'none', cursor:'pointer' }}>
-          <option value="">— Selecciona tu ciudad —</option>
+      <div className="tp-form-field">
+        <label htmlFor="reg-ciudad">Ciudad</label>
+        <select id="reg-ciudad" value={form.ciudad} onChange={e=>setField('ciudad',e.target.value)}>
+          <option value="">Selecciona tu ciudad</option>
           {CIUDADES.map(c=><option key={c} value={c}>{c}</option>)}
         </select>
       </div>
 
       {/* OTP */}
       {emailOk && !otpVerified && (
-        <div style={{ background:'rgba(133,46,199,.1)', border:'1px solid rgba(133,46,199,.2)', borderRadius:14, padding:'16px 18px', marginBottom:16 }}>
-          <div style={{ display:'flex', alignItems:'center', gap:8, fontSize:13, fontWeight:600, color:'#fff', marginBottom:12 }}>
-            <Shield size={15} color="#852EC7"/> Verificación de identidad
-          </div>
-          <OtpVerifier otpSent={otpSent} sendOtp={sendOtp} sendingOtp={sendingOtp} otp={otp} setOtp={setOtp} verifyOtp={verifyOtp} verifyingOtp={verifyingOtp} otpDebug={otpDebug} />
-        </div>
+        <OtpVerifier otpSent={otpSent} sendOtp={sendOtp} sendingOtp={sendingOtp} otp={otp} setOtp={setOtp} verifyOtp={verifyOtp} verifyingOtp={verifyingOtp} otpDebug={otpDebug} />
       )}
 
-      {otpVerified && (
-        <div style={{ background:'rgba(108,201,152,.1)', border:'1px solid rgba(108,201,152,.25)', borderRadius:12, padding:'12px 16px', marginBottom:16, display:'flex', alignItems:'center', gap:10 }}>
-          <CheckCircle size={18} color="#6CC998"/>
-          <div style={{ fontSize:13, color:'#6CC998', fontWeight:600 }}>Identidad verificada correctamente</div>
-        </div>
-      )}
+      {otpVerified && <p className="tp-acceso-ok"><CheckCircle size={16} /> Identidad verificada</p>}
     </>
-  );
-}
-
-function PinDot({ filled }: Readonly<{ filled: boolean }>) {
-  return (
-    <div style={{ width:56, height:56, borderRadius:16, border:`2px solid ${filled?'#852EC7':'rgba(133,46,199,.3)'}`, background:filled?'rgba(133,46,199,.3)':'rgba(30,12,65,.6)', display:'flex', alignItems:'center', justifyContent:'center', transition:'all .15s' }}>
-      {filled ? <Lock size={20} color="#fff"/> : <span style={{ fontSize:28, color:'rgba(255,255,255,.2)' }}>·</span>}
-    </div>
   );
 }
 
@@ -148,9 +124,8 @@ function PinKey({ k, pin, setPin }: Readonly<{ k: string; pin: string; setPin: R
     else if (pin.length < 4) setPin(p => p + k);
   }
   return (
-    <button onClick={press}
-      style={{ height:56, borderRadius:14, border:`1px solid ${isDel?'rgba(192,57,43,.2)':'rgba(133,46,199,.2)'}`, background:isDel?'rgba(192,57,43,.1)':'rgba(133,46,199,.1)', color:isDel?'#e87575':'#fff', fontSize:isDel?13:22, fontWeight:600, cursor:'pointer', display:'flex', alignItems:'center', justifyContent:'center' }}>
-      {isDel ? <ArrowLeft size={18} color="#e87575"/> : k}
+    <button type="button" onClick={press} aria-label={isDel ? 'Borrar' : undefined}>
+      {isDel ? <Delete size={20} /> : k}
     </button>
   );
 }
@@ -158,67 +133,57 @@ function PinKey({ k, pin, setPin }: Readonly<{ k: string; pin: string; setPin: R
 function Step3Pin({ pin, setPin }: Readonly<{ pin: string; setPin: React.Dispatch<React.SetStateAction<string>> }>) {
   return (
     <>
-      <div style={{ fontSize:10, fontWeight:700, color:'#852EC7', textTransform:'uppercase', letterSpacing:'2px', marginBottom:8 }}>Paso 3 de 4</div>
-      <div style={{ fontSize:24, fontWeight:800, color:'#fff', marginBottom:6 }}>Crea tu PIN secreto</div>
-      <div style={{ fontSize:13, color:'rgba(255,255,255,.5)', marginBottom:20 }}>4 dígitos para aprobar tus transacciones. Nunca lo compartas.</div>
-      <div style={{ display:'flex', justifyContent:'center', gap:14, marginBottom:16 }}>
-        <PinDot filled={pin.length > 0} />
-        <PinDot filled={pin.length > 1} />
-        <PinDot filled={pin.length > 2} />
-        <PinDot filled={pin.length > 3} />
+      <div>
+        <h1>Crea tu PIN secreto</h1>
+        <p className="tp-nota">4 dígitos para aprobar tus transacciones. Nunca lo compartas.</p>
       </div>
-      <div style={{ textAlign:'center', fontSize:12, color:'#AE93AA', marginBottom:18 }}>{pin.length} de 4 dígitos</div>
-      <div style={{ display:'grid', gridTemplateColumns:'repeat(3,1fr)', gap:10, maxWidth:260, margin:'0 auto' }}>
-        {['1','2','3','4','5','6','7','8','9','gap','0','del'].map(k => (
-          k==='gap' ? <div key={k}/> : <PinKey key={k} k={k} pin={pin} setPin={setPin} />
-        ))}
-      </div>
-    </>
-  );
-}
-
-const SUMMARY_ROWS: { icon: React.ReactNode; label: string; field: keyof RegisterForm; fallback?: string; mask?: string }[] = [
-  { icon: <User size={13}/>, label:'Nombre', field:'nombre' },
-  { icon: <CreditCard size={13}/>, label:'Cédula', field:'cedula' },
-  { icon: <Mail size={13}/>, label:'Correo', field:'correo' },
-  { icon: <Phone size={13}/>, label:'Celular', field:'celular', fallback:'—' },
-  { icon: <MapPin size={13}/>, label:'Ciudad', field:'ciudad', fallback:'—' },
-];
-
-function Step4Resumen({ form, setField }: Readonly<{ form: RegisterForm; setField: (field: string, value: string) => void }>) {
-  return (
-    <>
-      <div style={{ fontSize:10, fontWeight:700, color:'#852EC7', textTransform:'uppercase', letterSpacing:'2px', marginBottom:8 }}>Paso 4 de 4</div>
-      <div style={{ fontSize:24, fontWeight:800, color:'#fff', marginBottom:6 }}>Casi listo</div>
-      <div style={{ fontSize:13, color:'rgba(255,255,255,.5)', marginBottom:20 }}>Revisa tus datos antes de crear tu cuenta.</div>
-      <div style={{ background:'rgba(30,12,65,.6)', border:'1px solid rgba(133,46,199,.2)', borderRadius:16, padding:'16px 18px', marginBottom:16 }}>
-        {SUMMARY_ROWS.map(row => (
-          <div key={row.label} style={{ display:'flex', alignItems:'center', gap:10, padding:'8px 0', borderBottom:'1px solid rgba(255,255,255,.05)' }}>
-            <span style={{ color:'#852EC7', width:18 }}>{row.icon}</span>
-            <span style={{ color:'#AE93AA', fontSize:12, minWidth:60 }}>{row.label}</span>
-            <span style={{ color:'#fff', fontWeight:600, fontSize:13, flex:1, textAlign:'right', overflow:'hidden', textOverflow:'ellipsis', whiteSpace:'nowrap' }}>{form[row.field] || row.fallback}</span>
-          </div>
-        ))}
-        <div style={{ display:'flex', alignItems:'center', gap:10, padding:'8px 0', borderBottom:'1px solid rgba(255,255,255,.05)' }}>
-          <span style={{ color:'#852EC7', width:18 }}><Lock size={13}/></span>
-          <span style={{ color:'#AE93AA', fontSize:12, minWidth:60 }}>PIN</span>
-          <span style={{ color:'#fff', fontWeight:600, fontSize:13, flex:1, textAlign:'right' }}>••••</span>
+      <div className="tp-pin">
+        <div className="tp-pin-bloques" role="img" aria-label={`${pin.length} de 4 dígitos`}>
+          {[0,1,2,3].map(i => <i key={i} className={i < pin.length ? 'lleno' : ''} />)}
+        </div>
+        <div className="tp-teclado">
+          {['1','2','3','4','5','6','7','8','9','gap','0','del'].map(k => (
+            k==='gap' ? <div key={k}/> : <PinKey key={k} k={k} pin={pin} setPin={setPin} />
+          ))}
         </div>
       </div>
     </>
   );
 }
 
+const SUMMARY_ROWS: { label: string; field: keyof RegisterForm; fallback?: string }[] = [
+  { label:'Nombre', field:'nombre' },
+  { label:'Cédula', field:'cedula' },
+  { label:'Correo', field:'correo' },
+  { label:'Celular', field:'celular', fallback:'—' },
+  { label:'Ciudad', field:'ciudad', fallback:'—' },
+];
+
+function Step4Resumen({ form }: Readonly<{ form: RegisterForm }>) {
+  return (
+    <>
+      <div>
+        <h1>Revisa tus datos</h1>
+        <p className="tp-nota">Así quedará tu cuenta</p>
+      </div>
+      <div className="tp-resumen">
+        {SUMMARY_ROWS.map(row => (
+          <div key={row.label} className="tp-profile-row"><span>{row.label}</span><strong>{form[row.field] || row.fallback}</strong></div>
+        ))}
+        <div className="tp-profile-row"><span>PIN</span><strong>••••</strong></div>
+      </div>
+    </>
+  );
+}
+
 function ctaContent(isLoading: boolean, step: number) {
-  if (isLoading) return <><RefreshCw size={16} style={{ animation:'spin 1s linear infinite' }}/> Creando cuenta...</>;
-  if (step < 4) return <><ArrowRight size={16}/> Continuar</>;
-  return <><CheckCircle size={16}/> Crear mi cuenta</>;
+  if (isLoading) return <><RefreshCw size={16} className="tp-gira" /> Creando cuenta…</>;
+  return step < 4 ? 'Continuar' : 'Crear mi cuenta';
 }
 
 function RegisterCta({ step, isLoading, disabled, onClick }: Readonly<{ step: number; isLoading: boolean; disabled: boolean; onClick: () => void }>) {
   return (
-    <button onClick={onClick} disabled={disabled}
-      style={{ width:'100%', padding:'15px', borderRadius:14, border:'none', background:disabled?'rgba(133,46,199,.3)':'linear-gradient(135deg,#852EC7,#5a1a8a)', color:'#fff', fontSize:15, fontWeight:700, cursor:disabled?'not-allowed':'pointer', display:'flex', alignItems:'center', justifyContent:'center', gap:8, opacity:disabled?.5:1 }}>
+    <button type="button" className="tp-button tp-button-primary" onClick={onClick} disabled={disabled}>
       {ctaContent(isLoading, step)}
     </button>
   );
@@ -308,28 +273,19 @@ export default function RegisterPage() {
   const ctaDisabled = isLoading || (step === 2 && !otpVerified);
 
   return (
-    <main style={{ minHeight:'100vh', background:'linear-gradient(160deg,#1a0840 0%,#321168 60%,#252547 100%)', display:'flex', alignItems:'center', justifyContent:'center', padding:20 }}>
-      <div style={{ width:'100%', maxWidth:440 }}>
-        {/* Header */}
-        <div style={{ display:'flex', alignItems:'center', justifyContent:'space-between', marginBottom:24 }}>
-          <button onClick={() => step > 1 ? setStep(step-1) : router.push('/login')} style={{ width:38, height:38, borderRadius:11, background:'rgba(255,255,255,.1)', border:'1px solid rgba(255,255,255,.15)', color:'#fff', cursor:'pointer', display:'flex', alignItems:'center', justifyContent:'center' }}><ArrowLeft size={16}/></button>
+    <main className="tp-acceso">
+      <div className="tp-acceso-caja">
+        <div className="tp-acceso-barra">
+          <button type="button" className="tp-icon-button" aria-label="Volver" onClick={() => step > 1 ? setStep(step-1) : router.push('/login')}><ArrowLeft size={16}/></button>
           <Logo height={34} />
-          <Link href="/login" style={{ width:38, height:38, borderRadius:11, background:'rgba(255,255,255,.1)', border:'1px solid rgba(255,255,255,.15)', color:'rgba(255,255,255,.7)', display:'flex', alignItems:'center', justifyContent:'center' }}><X size={16}/></Link>
+          <Link href="/login" className="tp-icon-button" aria-label="Cerrar"><X size={16}/></Link>
         </div>
 
-        {/* Progress */}
-        <div style={{ display:'flex', gap:6, marginBottom:28 }}>
-          {STEPS.map(s => (
-            <div key={s.n} style={{ flex:1, display:'flex', flexDirection:'column', alignItems:'center', gap:4 }}>
-              <div style={{ height:3, width:'100%', borderRadius:2, background: s.n <= step ? '#852EC7' : 'rgba(255,255,255,.15)', transition:'background .3s' }}/>
-              <div style={{ fontSize:9, color: s.n <= step ? '#c088f0' : 'rgba(255,255,255,.3)', fontWeight:600, textTransform:'uppercase', letterSpacing:'.5px' }}>{s.label}</div>
-            </div>
-          ))}
-        </div>
+        <ol className="tp-pasos">
+          {STEPS.map(s => <li key={s.n} className={s.n <= step ? 'hecho' : ''} aria-current={s.n === step ? 'step' : undefined}>{s.label}</li>)}
+        </ol>
 
-        {/* Card */}
-        <div style={{ background:'rgba(255,255,255,.08)', backdropFilter:'blur(20px)', border:'1px solid rgba(255,255,255,.15)', borderRadius:24, padding:'32px 28px' }}>
-
+        <div className="tp-acceso-tarjeta">
           {step === 1 && <Step1Identidad form={form} setField={setField} />}
 
           {step === 2 && (
@@ -342,25 +298,15 @@ export default function RegisterPage() {
 
           {step === 3 && <Step3Pin pin={pin} setPin={setPin} />}
 
-          {step === 4 && <Step4Resumen form={form} setField={setField} />}
+          {step === 4 && <Step4Resumen form={form} />}
 
-          {/* Error */}
-          {error && (
-            <div style={{ display:'flex', alignItems:'center', gap:8, color:'#C0392B', fontSize:12, marginBottom:14, background:'rgba(192,57,43,.1)', borderRadius:10, padding:'8px 12px' }}>
-              <AlertCircle size={13}/> {error}
-            </div>
-          )}
+          {error && <p role="alert" className="tp-acceso-error"><AlertCircle size={16}/> {error}</p>}
 
           <RegisterCta step={step} isLoading={isLoading} disabled={ctaDisabled} onClick={step < 4 ? nextStep : handleRegister} />
         </div>
 
-        <div style={{ textAlign:'center', marginTop:20 }}>
-          <Link href="/login" style={{ fontSize:13, color:'rgba(255,255,255,.5)', textDecoration:'none' }}>
-            ¿Ya tienes cuenta? <span style={{ color:'rgba(255,255,255,.8)', fontWeight:600 }}>Iniciar sesión</span>
-          </Link>
-        </div>
+        <p className="tp-acceso-pie">¿Ya tienes cuenta? <Link href="/login" className="tp-enlace">Iniciar sesión</Link></p>
       </div>
-      <style>{`@keyframes spin{to{transform:rotate(360deg)}}`}</style>
     </main>
   );
 }

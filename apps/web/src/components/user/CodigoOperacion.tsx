@@ -48,12 +48,12 @@ export function CodigoOperacion() {
     <div className="tp-overlay" role="dialog" aria-modal="true" aria-label="Verificación en dos pasos">
       <section className="tp-dialog">
         <header>
-          <h1><ShieldCheck size={20} style={{ verticalAlign: '-3px', marginRight: 8, color: '#852EC7' }} />Confirma con tu código</h1>
+          <h1><ShieldCheck size={18} strokeWidth={1.5} />Confirma con tu código</h1>
           <p>Para tu seguridad, esta operación necesita el código que te enviamos al correo.</p>
         </header>
         <div className="tp-modal-content">
-          {info && <p className="tp-modal-label" style={{ textAlign: 'center' }}>{info}</p>}
-          {aviso && <p className="tp-modal-label" style={{ textAlign: 'center', color: '#ff8a8a' }}>{aviso}</p>}
+          {info && <p className="tp-nota">{info}</p>}
+          {aviso && <p className="tp-nota tp-danger">{aviso}</p>}
           <label className="tp-form-field">
             <span>Código de 6 dígitos</span>
             <input

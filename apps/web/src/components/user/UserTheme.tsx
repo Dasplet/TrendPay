@@ -251,7 +251,7 @@ function BankLogo({ id, nombre }: Readonly<{ id: string; nombre: string }>) {
 
 export function BankAccountFields({
   bancos,
-  label = 'Selecciona el banco:',
+  label = 'Banco',
   bancoId,
   setBancoId,
   tipoCuenta,

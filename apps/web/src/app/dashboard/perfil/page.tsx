@@ -7,7 +7,7 @@ import { useRef } from 'react';
 import toast from 'react-hot-toast';
 import { useAuthStore } from '@/store/authStore';
 import { StatusPill, UserAvatar } from '@/components/user/UserTheme';
-import { Panel, PanelHeader } from '@/components/admin/ui';
+import { Panel, PanelCabecera } from '@/components/user/piezas';
 import { puede } from '@/lib/permisos';
 
 export default function PerfilPage() {
@@ -38,8 +38,8 @@ export default function PerfilPage() {
   }
 
   const options = [
-    ...(user?.cuentaPadre ? [] : [{ icon: <Lock size={16} />, title: 'Seguridad y PIN', desc: 'Cambiar PIN, verificación en dos pasos y sesiones activas', tone: 'purple', href: '/dashboard/seguridad' }]),
-    ...(puede(user, 'retirar') ? [{ icon: <Building2 size={16} />, title: 'Bancos para retiro', desc: 'Vincular y administrar tus cuentas bancarias', tone: 'green', href: '/dashboard/bancos' }] : []),
+    ...(user?.cuentaPadre ? [] : [{ icon: <Lock size={16} />, title: 'Seguridad y PIN', desc: 'Cambiar PIN, verificación en dos pasos y sesiones activas', href: '/dashboard/seguridad' }]),
+    ...(puede(user, 'retirar') ? [{ icon: <Building2 size={16} />, title: 'Bancos para retiro', desc: 'Vincular y administrar tus cuentas bancarias', href: '/dashboard/bancos' }] : []),
   ];
 
   // Solo datos reales de la cuenta: lo que no esté registrado no se muestra
@@ -58,7 +58,7 @@ export default function PerfilPage() {
 
   return (
     <div className="tp-user-page tp-profile-page">
-      <Panel style={{ maxWidth: 820 }}>
+      <Panel className="tp-panel-angosto">
         <div className="tp-profile-hero">
           <div className="tp-avatar-wrap">
             <UserAvatar user={user} size="lg" />
@@ -75,16 +75,16 @@ export default function PerfilPage() {
             <h2>{user?.nombre}</h2>
             <p>CC {user?.cedula}{user?.ciudad ? ` · ${user.ciudad}` : ''}{user?.cuentaPadre ? ` · Tienda de ${user.cuentaPadre.nombre}` : ''}</p>
             <div className="tp-profile-actions">
-              <StatusPill tone={user?.kycVerificado ? 'success' : 'muted'}><ShieldCheck size={13} /> {user?.kycVerificado ? 'Identidad verificada' : 'Identidad sin verificar'}</StatusPill>
-              <Link href="/dashboard/perfil/editar"><Pencil size={13} /> Editar información</Link>
-              {user?.avatarDataUrl && <button type="button" onClick={() => { updateProfilePhoto(null); toast.success('Foto eliminada'); }}><Trash2 size={13} /> Quitar foto</button>}
+              <StatusPill tone={user?.kycVerificado ? 'success' : 'muted'}><ShieldCheck size={16} /> {user?.kycVerificado ? 'Identidad verificada' : 'Identidad sin verificar'}</StatusPill>
+              <Link href="/dashboard/perfil/editar"><Pencil size={16} /> Editar información</Link>
+              {user?.avatarDataUrl && <button type="button" onClick={() => { updateProfilePhoto(null); toast.success('Foto eliminada'); }}><Trash2 size={16} /> Quitar foto</button>}
             </div>
           </div>
         </div>
       </Panel>
 
-      <Panel style={{ maxWidth: 820 }}>
-        <PanelHeader title="Datos de la cuenta" />
+      <Panel className="tp-panel-angosto">
+        <PanelCabecera title="Datos de la cuenta" />
         <div className="tp-profile-list">
           {datos.map(([etiqueta, valor]) => (
             <div key={etiqueta} className="tp-profile-row"><span>{etiqueta}</span><strong>{valor}</strong></div>
@@ -93,12 +93,12 @@ export default function PerfilPage() {
       </Panel>
 
       {options.length > 0 && (
-      <Panel style={{ maxWidth: 820 }}>
-        <PanelHeader title="Tu cuenta" />
+      <Panel className="tp-panel-angosto">
+        <PanelCabecera title="Tu cuenta" />
         <div className="tp-profile-list">
           {options.map((item) => (
             <Link key={item.title} href={item.href} className="tp-profile-option">
-              <span className={`tp-op-icon tp-op-${item.tone}`}>{item.icon}</span>
+              <span className="tp-op-icon">{item.icon}</span>
               <div><strong>{item.title}</strong><small>{item.desc}</small></div>
               <ChevronRight size={16} />
             </Link>

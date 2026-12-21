@@ -73,7 +73,7 @@ export default function NuevoBancoPage() {
         </label>
 
         <ThemeButton disabled={!bancoId || vincularMutation.isPending} onClick={vincular}>
-          <Building2 size={18} /> {vincularMutation.isPending ? 'Vinculando...' : 'Vincular banco'}
+          <Building2 size={18} /> {vincularMutation.isPending ? 'Vinculando…' : 'Vincular banco'}
         </ThemeButton>
       </div>
     </UserModal>

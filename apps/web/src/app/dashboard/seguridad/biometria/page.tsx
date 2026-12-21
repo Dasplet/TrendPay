@@ -71,42 +71,42 @@ export default function BiometriaPage() {
     <UserModal title="Huella o rostro" subtitle="Entra a TrendPay sin escribir tu cédula ni tu PIN" size="md">
       <div className="tp-modal-content">
         {listaQ.data && !listaQ.data.disponible ? (
-          <p style={{ fontSize: 13, opacity: 0.75 }}>Esta opción no está disponible para este tipo de cuenta.</p>
+          <p className="tp-nota">Esta opción no está disponible para este tipo de cuenta.</p>
         ) : (
           <>
-            <p style={{ fontSize: 13, opacity: 0.8 }}>
+            <p className="tp-nota">
               Activa la huella o el rostro de este teléfono y en la pantalla de ingreso aparece el botón <strong>Entrar con huella o rostro</strong>.
               Tu huella y tu rostro nunca salen del teléfono. El PIN sigue funcionando como respaldo.
             </p>
 
             {soporta === false && (
-              <p style={{ fontSize: 13, color: 'var(--tp-danger)' }}>
+              <p className="tp-nota tp-danger">
                 Este dispositivo o navegador no permite entrar con huella o rostro. Abre TrendPay desde Chrome o Safari en un teléfono que tenga el desbloqueo con huella o rostro configurado.
               </p>
             )}
 
             <ThemeButton disabled={soporta !== true || lleno || activar.isPending} onClick={() => activar.mutate()}>
-              <Fingerprint size={18} /> {activar.isPending ? 'Esperando tu huella o rostro...' : 'Activar en este dispositivo'}
+              <Fingerprint size={18} /> {activar.isPending ? 'Esperando tu huella o rostro…' : 'Activar en este dispositivo'}
             </ThemeButton>
-            {lleno && <p style={{ fontSize: 13, opacity: 0.7 }}>Llegaste al máximo de {listaQ.data?.maximo} dispositivos. Quita uno para agregar otro.</p>}
+            {lleno && <p className="tp-nota">Llegaste al máximo de {listaQ.data?.maximo} dispositivos. Quita uno para agregar otro.</p>}
 
             <hr className="tp-divider" />
             <p className="tp-modal-label">Dispositivos con huella o rostro</p>
-            {listaQ.isLoading ? <p>Cargando...</p> : credenciales.length === 0 ? (
-              <p style={{ fontSize: 13, opacity: 0.7 }}>Todavía no has activado ningún dispositivo.</p>
+            {listaQ.isLoading ? <p className="tp-nota">Cargando…</p> : credenciales.length === 0 ? (
+              <p className="tp-nota">Todavía no has activado ningún dispositivo.</p>
             ) : (
-              <div style={{ display: 'grid', gap: 8 }}>
+              <div className="tp-dispositivos">
                 {credenciales.map((c) => (
-                  <div key={c.id} style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '10px 12px', borderRadius: 12, background: 'rgba(var(--adm-card-rgb), .6)' }}>
-                    <Smartphone size={20} />
-                    <div style={{ flex: 1, minWidth: 0 }}>
-                      <strong style={{ display: 'block' }}>{c.nombre || 'Dispositivo'}</strong>
-                      <small style={{ opacity: 0.65 }}>Activado {fecha(c.creadoAt)} · Último uso: {fecha(c.ultimoUsoAt)}</small>
+                  <div key={c.id}>
+                    <Smartphone size={16} />
+                    <div>
+                      <strong>{c.nombre || 'Dispositivo'}</strong>
+                      <small>Activado {fecha(c.creadoAt)} · Último uso: {fecha(c.ultimoUsoAt)}</small>
                     </div>
                     <button type="button" aria-label={`Quitar ${c.nombre || 'dispositivo'}`} disabled={quitar.isPending}
                       onClick={() => { if (window.confirm(`¿Quitar ${c.nombre || 'este dispositivo'}? Ya no podrá entrar con huella o rostro.`)) quitar.mutate(c.id); }}
-                      style={{ background: 'transparent', border: 0, color: 'inherit', cursor: 'pointer', opacity: 0.7 }}>
-                      <Trash2 size={18} />
+                      className="tp-icon-button">
+                      <Trash2 size={16} />
                     </button>
                   </div>
                 ))}

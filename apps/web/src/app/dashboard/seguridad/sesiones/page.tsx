@@ -7,7 +7,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { authApi } from '@/lib/api';
 import { useAuthStore } from '@/store/authStore';
 import { EmptyState } from '@/components/user/UserTheme';
-import { Btn, Panel, PanelHeader } from '@/components/admin/ui';
+import { Panel, PanelCabecera } from '@/components/user/piezas';
 
 function resumenDispositivo(userAgent?: string | null) {
   if (!userAgent) return 'Dispositivo desconocido';
@@ -58,19 +58,19 @@ export default function SesionesPage() {
 
   let content: React.ReactNode;
   if (isLoading) {
-    content = <p>Cargando sesiones...</p>;
+    content = <p className="tp-empty">Cargando sesiones…</p>;
   } else if (!sesiones?.length) {
-    content = <EmptyState title="Sin sesiones activas" icon={<Monitor size={40} />} />;
+    content = <EmptyState title="Sin sesiones activas" icon={<Monitor size={24} strokeWidth={1.5} />} />;
   } else {
     content = sesiones.map((s) => (
       <article key={s.id} className="tp-profile-option">
-        <span className="tp-op-icon tp-op-purple"><Monitor size={16} /></span>
+        <span className="tp-op-icon"><Monitor size={16} /></span>
         <div>
           <strong>{resumenDispositivo(s.userAgent)}{s.actual ? ' · Esta sesión' : ''}</strong>
           <small>{s.ip || 'IP desconocida'} · {new Date(s.createdAt).toLocaleString('es-CO')}</small>
         </div>
         <button className="tp-icon-button" aria-label="Cerrar sesión" disabled={revokeMutation.isPending} onClick={() => revokeMutation.mutate(s.id)}>
-          <Trash2 size={15} />
+          <Trash2 size={16} />
         </button>
       </article>
     ));
@@ -78,11 +78,11 @@ export default function SesionesPage() {
 
   return (
     <div className="tp-user-page">
-      <Panel style={{ maxWidth: 820 }}>
-        <PanelHeader
+      <Panel className="tp-panel-angosto">
+        <PanelCabecera
           title="Sesiones abiertas"
           actions={!isLoading && (sesiones?.length || 0) > 1 ? (
-            <Btn variant="danger" disabled={revokeOthersMutation.isPending} onClick={() => revokeOthersMutation.mutate()}><LogOut size={13} /> Cerrar todas las demás</Btn>
+            <button type="button" className="tp-boton-suave tp-danger" disabled={revokeOthersMutation.isPending} onClick={() => revokeOthersMutation.mutate()}><LogOut size={16} /> Cerrar las demás</button>
           ) : undefined}
         />
         <section className="tp-profile-list">

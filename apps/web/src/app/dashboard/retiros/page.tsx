@@ -1,11 +1,12 @@
 'use client';
 
 import { useState } from 'react';
-import { Banknote, Download } from 'lucide-react';
+import { Download } from 'lucide-react';
 import { useQuery } from '@tanstack/react-query';
 import { withdrawalsApi } from '@/lib/api';
 import { EmptyState, fmtCOP } from '@/components/user/UserTheme';
-import { Panel, PanelHeader, StatusBadge, Table, Td, Tr, Btn, fmtDate } from '@/components/admin/ui';
+import { fmtDate } from '@/components/admin/ui';
+import { Estado, Opciones, Panel, PanelCabecera, fmtFecha } from '@/components/user/piezas';
 import { downloadCsv } from '@/lib/exportCsv';
 
 // Historial de retiros a bancos de la empresa (los de la cuenta principal y los de sus tiendas), con filtro por periodo
@@ -44,46 +45,46 @@ export default function MisRetirosPage() {
 
   return (
     <div className="tp-user-page">
-      <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-        {PERIODOS.map((p) => (
-          <Btn key={p.clave} variant={periodo === p.clave ? 'primary' : 'ghost'} onClick={() => setPeriodo(p.clave)}>{p.etiqueta}</Btn>
-        ))}
+      <div className="tp-barra">
+        <Opciones nombre="Periodo" opciones={[...PERIODOS]} activa={periodo} onElegir={setPeriodo} />
       </div>
 
       <div className="tp-kpis">
-        <div className="tp-kpi"><span>Retirado a bancos</span><strong className="tp-danger">{fmtCOP(suma(enviados))}</strong><small>{enviados.length} {enviados.length === 1 ? 'retiro enviado' : 'retiros enviados'}</small></div>
-        <div className="tp-kpi"><span>En curso</span><strong>{fmtCOP(suma(enCurso))}</strong><small>{enCurso.length} pendientes o en proceso</small></div>
+        <div className="tp-kpi"><span>Retirado a bancos</span><strong>{fmtCOP(suma(enviados))}</strong><small>{enviados.length} {enviados.length === 1 ? 'retiro enviado' : 'retiros enviados'}</small></div>
+        <div className="tp-kpi"><span>En curso</span><strong>{fmtCOP(suma(enCurso))}</strong><small>{enCurso.length} {enCurso.length === 1 ? 'pendiente' : 'pendientes'} o en proceso</small></div>
       </div>
 
       <Panel>
-        <PanelHeader
-          title={`${retiros.length} retiros`}
-          icon={<Banknote size={16} />}
-          actions={<Btn variant="ghost" onClick={exportarCsv} disabled={retiros.length === 0}><Download size={13} /> CSV</Btn>}
+        <PanelCabecera
+          title={`${retiros.length} ${retiros.length === 1 ? 'retiro' : 'retiros'}`}
+          actions={<button type="button" className="tp-boton-suave" onClick={exportarCsv} disabled={retiros.length === 0} title="Descargar en CSV"><Download size={16} /> CSV</button>}
         />
-        {isError && <p className="tp-danger" style={{ fontSize: 13, padding: '0 16px' }}>No se pudieron cargar los retiros.</p>}
+        {isError && <p className="tp-danger" style={{ fontSize: 14, padding: '0 20px' }}>No se pudieron cargar los retiros</p>}
         {isLoading ? (
           <p className="tp-empty">Cargando…</p>
         ) : retiros.length === 0 ? (
           <EmptyState title="No hay retiros en este periodo" />
         ) : (
           <>
-            <div className="tp-desktop-table">
-              <Table headers={['Fecha', 'Banco', 'Cuenta', 'Titular', 'Monto', 'Estado']}>
-                {retiros.map((r) => (
-                  <Tr key={r.id}>
-                    <Td style={{ fontSize: 11, color: 'rgba(var(--adm-fg-rgb),.45)', whiteSpace: 'nowrap' }}>{fmtDate(r.created_at)}</Td>
-                    <Td>{r.banco_nombre}</Td>
-                    <Td style={{ fontFamily: 'monospace', fontSize: 12 }}>{r.tipo_cuenta} {r.numero_cuenta_masked ?? ''}</Td>
-                    <Td>{r.nombre_titular}</Td>
-                    <Td style={{ fontWeight: 700, whiteSpace: 'nowrap' }}>{fmtCOP(r.monto)}</Td>
-                    <Td>
-                      <StatusBadge status={estado(r.status)} />
-                      {r.status === 'rechazado' && r.motivo && <div style={{ fontSize: 11, opacity: 0.7, marginTop: 4 }}>{r.motivo}</div>}
-                    </Td>
-                  </Tr>
-                ))}
-              </Table>
+            <div className="tp-desktop-table tp-tabla-ancha">
+              <table className="tp-tabla">
+                <thead><tr><th>Fecha</th><th>Banco</th><th>Cuenta</th><th>Titular</th><th className="tp-num">Monto</th><th>Estado</th></tr></thead>
+                <tbody>
+                  {retiros.map((r) => (
+                    <tr key={r.id}>
+                      <td className="tp-fecha">{fmtFecha(r.created_at)}</td>
+                      <td>{r.banco_nombre}</td>
+                      <td className="tp-secundario">{r.tipo_cuenta} {r.numero_cuenta_masked ?? ''}</td>
+                      <td>{r.nombre_titular}</td>
+                      <td className="tp-num">{fmtCOP(r.monto)}</td>
+                      <td>
+                        <Estado status={estado(r.status)} />
+                        {r.status === 'rechazado' && r.motivo && <div className="tp-motivo">{r.motivo}</div>}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
             </div>
             <div className="tp-mobile-cards">
               {retiros.map((r) => (
@@ -93,8 +94,8 @@ export default function MisRetirosPage() {
                     <strong>{fmtCOP(r.monto)}</strong>
                   </div>
                   <div className="tp-hist-card-bottom">
-                    <span>{fmtDate(r.created_at)}</span>
-                    <StatusBadge status={estado(r.status)} />
+                    <span>{fmtFecha(r.created_at)}</span>
+                    <Estado status={estado(r.status)} />
                   </div>
                   {r.status === 'rechazado' && r.motivo && <div className="tp-hist-card-bottom"><span>{r.motivo}</span></div>}
                 </div>
