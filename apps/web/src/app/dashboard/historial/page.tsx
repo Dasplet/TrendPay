@@ -1,11 +1,12 @@
 'use client';
 
 import { useMemo, useState } from 'react';
-import { Download, History } from 'lucide-react';
+import { Download } from 'lucide-react';
 import { useQuery } from '@tanstack/react-query';
 import { walletApi, kushkiApi } from '@/lib/api';
 import { EmptyState, fmtCOP } from '@/components/user/UserTheme';
-import { Panel, PanelHeader, StatusBadge, Table, Td, Tr, Btn, fmtDate } from '@/components/admin/ui';
+import { fmtDate } from '@/components/admin/ui';
+import { Estado, Opciones, Panel, PanelCabecera, fmtFecha } from '@/components/user/piezas';
 import { downloadCsv } from '@/lib/exportCsv';
 import { useAuthStore } from '@/store/authStore';
 import { montoVisible } from '@/lib/comision';
@@ -36,7 +37,7 @@ const PERIODOS = [
 
 // Un QR (o PSE) rechazado no movió plata: se muestra en rojo con «Rechazado», sin signo y sin sumar al «Recibido»
 const esRechazo = (tx: any) => tx.tipo === 'rechazada';
-const METODOS: Record<string, string> = { breb: 'QR Bre-B', pse: 'PSE', tarjeta: 'Tarjeta', datafono: 'Cobro con datáfono', web: 'Pago web' };
+const METODOS: Record<string, string> = { breb: 'QR Bre-B', pse: 'PSE', tarjeta: 'Pago con tarjeta', datafono: 'Cobro con datáfono', web: 'Pago web' };
 const comoMovimiento = (p: any) => ({
   id: `rech-${p.id}`, tipo: 'rechazada', estado: 'rechazado', codigo: p.ticket ? '' : 'Sin ticket', ticket: p.ticket ?? null, tienda: p.tienda,
   descripcion: `${METODOS[p.metodo] ?? p.metodo} rechazado · ${p.motivo ?? 'sin pago'}`, monto_bruto: p.monto, monto_neto: 0, created_at: p.createdAt,
@@ -49,9 +50,9 @@ function montoCsv(t: any): number {
 }
 
 const Monto = ({ tx }: Readonly<{ tx: any }>) => {
-  if (esRechazo(tx)) return <span style={{ color: '#C0392B', textDecoration: 'line-through' }}>{fmtCOP(tx.monto_bruto)}</span>;
+  if (esRechazo(tx)) return <span className="tp-monto-rechazado">{fmtCOP(tx.monto_bruto)}</span>;
   const { entra, monto } = montoVisible(tx);
-  return <span style={{ color: entra ? '#6CC998' : '#C0392B' }}>{entra ? '+' : '-'}{fmtCOP(monto)}</span>;
+  return <span className={entra ? 'tp-success' : undefined}>{entra ? '+' : '−'}{fmtCOP(monto)}</span>;
 };
 
 // Descripción con la tienda que hizo el movimiento (p. ej. "Cobro Bre-B por QR vía Kushki · Cool Company Pioneros"), si no la dice ya
@@ -108,60 +109,32 @@ export default function HistorialPage() {
   return (
     <div className="tp-user-page">
       <div className="tp-kpis">
-        <div className="tp-kpi"><span>Recibido</span><strong className="tp-success">{fmtCOP(recibido)}</strong><small>En el periodo y filtro elegidos</small></div>
-        {!esSede && <div className="tp-kpi"><span>Retirado a bancos</span><strong className="tp-danger">{fmtCOP(retirado)}</strong><small>Solo retiros</small></div>}
+        <div className="tp-kpi"><span>Recibido</span><strong>{fmtCOP(recibido)}</strong><small>En el periodo y filtro elegidos</small></div>
+        {!esSede && <div className="tp-kpi"><span>Retirado a bancos</span><strong>{fmtCOP(retirado)}</strong><small>Solo retiros</small></div>}
       </div>
 
       <Panel>
-        <PanelHeader
-          title={`${txs.length} movimientos`}
-          icon={<History size={16} />}
+        <PanelCabecera
+          apilar
+          title={`${txs.length.toLocaleString('es-CO')} ${txs.length === 1 ? 'movimiento' : 'movimientos'}`}
+          sub={esSede ? 'Aquí ves los movimientos de hoy y de ayer' : undefined}
           actions={
             <>
               <input
+                className="tp-buscar"
                 value={busqueda}
                 onChange={(e) => setBusqueda(e.target.value)}
                 placeholder={AYUDA_BUSQUEDA}
                 aria-label="Buscar movimientos"
-                style={{ background: 'rgba(var(--adm-card-rgb),.6)', border: '1px solid rgba(133,46,199,.2)', borderRadius: 8, padding: '6px 12px', fontSize: 12, color: 'var(--adm-text)', outline: 'none', width: 240, maxWidth: '100%' }}
               />
-              <Btn variant="ghost" onClick={exportarCsv} disabled={txs.length === 0}><Download size={13} /> CSV</Btn>
+              <button type="button" className="tp-boton-suave" onClick={exportarCsv} disabled={txs.length === 0} title="Descargar en CSV"><Download size={16} /> CSV</button>
             </>
           }
         />
 
-        {esSede && (
-          <p style={{ margin: 0, padding: '10px 16px', fontSize: 12, color: 'var(--adm-muted)', borderBottom: '1px solid rgba(133,46,199,.12)' }}>
-            Aquí ves los movimientos de hoy y de ayer.
-          </p>
-        )}
-
-        {/* Periodo */}
-        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, padding: '12px 16px 0' }}>
-          {periodos.map((p) => (
-            <Btn key={p.clave} variant={periodo === p.clave ? 'primary' : 'ghost'} onClick={() => setPeriodo(p.clave)}>{p.etiqueta}</Btn>
-          ))}
-        </div>
-
-        {/* Pestañas de filtro */}
-        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, padding: '12px 16px', borderBottom: '1px solid rgba(133,46,199,.12)' }}>
-          {filtros.map((f) => {
-            const activo = filtro === f.etiqueta;
-            return (
-              <button
-                key={f.etiqueta}
-                onClick={() => setFiltro(f.etiqueta)}
-                style={{
-                  padding: '6px 14px', borderRadius: 8, fontSize: 12, fontWeight: 600, cursor: 'pointer', transition: 'all .15s',
-                  border: activo ? '1px solid #852EC7' : '1px solid rgba(var(--adm-fg-rgb),.1)',
-                  background: activo ? 'rgba(133,46,199,.2)' : 'transparent',
-                  color: activo ? 'var(--adm-text)' : 'rgba(var(--adm-fg-rgb),.5)',
-                }}
-              >
-                {f.etiqueta}
-              </button>
-            );
-          })}
+        <div className="tp-filtros">
+          <Opciones nombre="Periodo" opciones={[...periodos]} activa={periodo} onElegir={setPeriodo} />
+          <Opciones nombre="Tipo" opciones={filtros.map((f) => ({ clave: f.etiqueta, etiqueta: f.etiqueta }))} activa={filtro} onElegir={setFiltro} />
         </div>
 
         {isLoading ? (
@@ -171,31 +144,37 @@ export default function HistorialPage() {
         ) : (
           <>
           <div className="tp-hist-table">
-          <Table headers={['Referencia', 'Descripción', 'Estado', 'Monto', 'Fecha']}>
-            {txs.map((tx) => {
-              return (
-                <Tr key={tx.id}>
-                  <Td style={{ fontFamily: 'monospace', fontSize: 11, color: 'rgba(var(--adm-fg-rgb),.4)' }}>{(tx.codigo || '—').slice(0, 16)}{tx.ticket && <div style={{ fontSize: 10 }}>Ticket {tx.ticket}</div>}</Td>
-                  <Td style={{ fontSize: 12, maxWidth: 320, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{concepto(tx)}</Td>
-                  <Td><StatusBadge status={tx.estado || 'exitosa'} /></Td>
-                  <Td style={{ fontWeight: 700, whiteSpace: 'nowrap' }}><Monto tx={tx} /></Td>
-                  <Td style={{ fontSize: 11, color: 'rgba(var(--adm-fg-rgb),.4)', whiteSpace: 'nowrap' }}>{fmtDate(tx.created_at)}</Td>
-                </Tr>
-              );
-            })}
-          </Table>
+            <table className="tp-tabla">
+              <thead>
+                <tr><th>Referencia</th><th>Descripción</th><th>Estado</th><th className="tp-num">Monto</th><th>Fecha</th></tr>
+              </thead>
+              <tbody>
+                {txs.map((tx) => (
+                  <tr key={tx.id}>
+                    <td className="tp-ref">
+                      {(tx.codigo || !tx.ticket) && <div>{(tx.codigo || '—').slice(0, 16)}</div>}
+                      {tx.ticket && <div>Ticket {tx.ticket}</div>}
+                    </td>
+                    <td className="tp-desc" title={concepto(tx)}>{concepto(tx)}</td>
+                    <td><Estado status={tx.estado || 'exitosa'} /></td>
+                    <td className="tp-num"><Monto tx={tx} /></td>
+                    <td className="tp-fecha">{fmtFecha(tx.created_at)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
           </div>
           <div className="tp-hist-cards">
             {txs.map((tx) => {
               return (
-                <div key={tx.id} className="tp-hist-card" style={esRechazo(tx) ? { borderLeft: '3px solid #C0392B', background: 'rgba(192,57,43,.06)' } : undefined}>
+                <div key={tx.id} className={`tp-hist-card ${esRechazo(tx) ? 'tp-hist-rechazo' : ''}`}>
                   <div className="tp-hist-card-top">
                     <span className="tp-hist-card-desc">{concepto(tx)}</span>
                     <strong><Monto tx={tx} /></strong>
                   </div>
                   <div className="tp-hist-card-bottom">
-                    <span>{fmtDate(tx.created_at)}</span>
-                    <StatusBadge status={tx.estado || 'exitosa'} />
+                    <span>{fmtFecha(tx.created_at)}</span>
+                    <Estado status={tx.estado || 'exitosa'} />
                   </div>
                 </div>
               );

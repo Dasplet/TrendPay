@@ -8,7 +8,7 @@ import { useQuery } from '@tanstack/react-query';
 import { datafonosApi, walletApi } from '@/lib/api';
 import { useTiempoReal, ETIQUETA_ESTADO } from '@/lib/tiempoReal';
 import { useAuthStore } from '@/store/authStore';
-import { BrandLogo, UserAvatar, firstName, userMenu } from '@/components/user/UserTheme';
+import { BrandLogo, UserAvatar, userMenu } from '@/components/user/UserTheme';
 import { permisoDeRuta, puede } from '@/lib/permisos';
 import { CodigoOperacion } from '@/components/user/CodigoOperacion';
 import { NotificacionesUsuario } from '@/components/user/NotificacionesUsuario';
@@ -36,8 +36,14 @@ const TITULOS: [string, { title: string; sub: string }][] = [
   ['/dashboard/retirar-banco', { title: 'Retirar a banco', sub: 'Envía tu saldo a una cuenta bancaria' }],
   ['/dashboard/cobrar-qr', { title: 'Cobrar', sub: 'Recibe pagos con tu QR' }],
   ['/dashboard/ventas', { title: 'Mis ventas', sub: 'Datáfonos, página web y QR, en vivo' }],
-  ['/dashboard/historial', { title: 'Historial', sub: 'Todos los movimientos de tu cuenta' }],
+  ['/dashboard/historial', { title: 'Historial', sub: 'Movimientos de tu cuenta' }],
 ];
+
+// «Diciembre de 2026», en hora de Colombia: las cifras del inicio son las del mes en curso
+function mesActual() {
+  const mes = new Date().toLocaleDateString('es-CO', { month: 'long', year: 'numeric', timeZone: 'America/Bogota' });
+  return mes.charAt(0).toUpperCase() + mes.slice(1);
+}
 
 export default function DashboardLayout({ children }: Readonly<{ children: React.ReactNode }>) {
   const router = useRouter();
@@ -116,7 +122,7 @@ export default function DashboardLayout({ children }: Readonly<{ children: React
   }
 
   const pagina = pathname === '/dashboard'
-    ? { title: 'Inicio', sub: `Hola, ${firstName(user)}` }
+    ? { title: 'Inicio', sub: mesActual() }
     : (TITULOS.find(([ruta]) => pathname === ruta || pathname.startsWith(`${ruta}/`))?.[1] ?? { title: 'TrendPay', sub: '' });
   // Botón "atrás" (celular): sube un nivel — de una subpantalla de Seguridad a Seguridad; del resto, al inicio
   const rutaAtras = pathname.startsWith('/dashboard/') ? pathname.replace(/\/[^/]+\/?$/, '') : null;
@@ -163,7 +169,7 @@ export default function DashboardLayout({ children }: Readonly<{ children: React
             </div>
           </div>
           <button onClick={handleLogout} className="tp-logout-button">
-            <LogOut size={13} />
+            <LogOut size={16} />
             Cerrar sesión
           </button>
         </div>
@@ -181,8 +187,8 @@ export default function DashboardLayout({ children }: Readonly<{ children: React
             {pagina.sub && <p>{pagina.sub}</p>}
           </div>
           <div className="tp-topbar-actions">
-            <span className="tp-live" title="La pantalla se actualiza sola cada vez que algo cambia" style={{ color: estado.color, background: `${estado.color}1f` }}>
-              <i />
+            <span className="tp-live" title="La pantalla se actualiza sola cada vez que algo cambia">
+              <i style={{ background: estado.color }} />
               {estado.texto}
             </span>
             <ThemeToggle className="tp-icon-button" iconSize={17} />

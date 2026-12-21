@@ -357,7 +357,7 @@ export function RealQr({ value, size = 220 }: Readonly<{ value: string; size?: n
   );
 }
 
-export function EmptyState({ title = 'Sin movimientos', icon = <History size={40} /> }: Readonly<{ title?: string; icon?: ReactNode }>) {
+export function EmptyState({ title = 'Sin movimientos', icon = <History size={24} strokeWidth={1.5} /> }: Readonly<{ title?: string; icon?: ReactNode }>) {
   return (
     <div className="tp-empty">
       <div>{icon}</div>
