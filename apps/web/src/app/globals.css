@@ -999,6 +999,8 @@ a.adm-aviso:hover { background: rgba(var(--adm-fg-rgb), .03); }
 .adm-celda-kushki { display: grid; grid-template-columns: minmax(0, 1fr); justify-items: start; gap: 8px; padding: 4px 0; }
 .adm-celda-kushki > div { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; }
 .adm-celda-kushki > div:has(button) { gap: 4px; }
+.adm-celda-kushki .adm-mono { margin-left: 4px; }
+@media (min-width: 641px) { .adm-celda-kushki > div { flex-wrap: nowrap; white-space: nowrap; } }
 .adm-barra-tabla { width: 176px; padding: 0; }
 .adm-fila-total td { font-weight: 600; }
 .adm-cifras-grandes strong { font-size: 32px; line-height: 40px; }

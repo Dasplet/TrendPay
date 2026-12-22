@@ -236,16 +236,11 @@ export default function UsuariosPage() {
       <div className="adm-celda-kushki">
         <div>
           {c.comercio
-            ? <Etiqueta tono={c.comercio.activo ? 'bien' : 'espera'}>{c.comercio.activo ? 'Branch activo' : 'Desactivado'}</Etiqueta>
+            ? <Etiqueta tono={c.comercio.activo ? 'bien' : 'espera'}>{c.comercio.activo ? 'Branch' : 'Branch desactivado'}</Etiqueta>
             : <Etiqueta>Sin Branch</Etiqueta>}
-          {v !== undefined && <Etiqueta tono={v ? 'bien' : 'espera'}>{v ? 'Bre-B activo' : 'Sin Bre-B'}</Etiqueta>}
-          {c.comercio && <Etiqueta tono={c.comercio.dispersionModo === 'manual' ? 'neutro' : 'bien'}>{{ manual: 'Retiros a mano', trendpay: 'Retiros: cuenta TrendPay', branch: 'Retiros: Branch propio' }[c.comercio.dispersionModo]}</Etiqueta>}
+          {v !== undefined && <Etiqueta tono={v ? 'bien' : 'espera'}>{v ? 'Bre-B' : 'Sin Bre-B'}</Etiqueta>}
+          {c.comercio && <Etiqueta tono={c.comercio.dispersionModo === 'manual' ? 'neutro' : 'bien'}>{{ manual: 'Retiros a mano', trendpay: 'Retiros TrendPay', branch: 'Retiros Branch' }[c.comercio.dispersionModo]}</Etiqueta>}
         </div>
-        {c.comercio && (
-          <span className="adm-mono">
-            Public Key {c.comercio.publicTermina}
-          </span>
-        )}
         <div className="adm-acciones">
           <Btn icono={<KeyRound />} title="Llaves del Branch de Kushki de esta empresa" onClick={() => abrirBranch(c)}>{c.comercio ? 'Cambiar llaves' : 'Asignar Branch'}</Btn>
           {c.comercio && (
@@ -273,6 +268,7 @@ Salen del saldo de dispersión de ${c.nombre} en Kushki (ambiente ${c.comercio!.
               </SelectIcono>
               <Btn variant="danger" icono={<Unplug />} title="Esta empresa y sus sedes dejan de cobrar con QR Bre-B" disabled={quitarBranch.isPending}
                 onClick={() => { if (window.confirm(`¿Quitar el Branch de ${c.nombre}? Sus clientes dejarán de ver Bre-B.`)) quitarBranch.mutate(c); }}>Quitar Branch</Btn>
+              <span className="adm-mono">Llave {c.comercio.publicTermina}</span>
             </>
           )}
         </div>
