@@ -2,9 +2,12 @@
 import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { adminApi } from '@/lib/api';
-import { Cifra, Franja, Panel, PanelHeader, Table, Tr, Td, StatusBadge, fmt, fmtFecha } from '@/components/admin/ui';
-import { AlertItem, BarRow, clamp, LinkPill, type NivelAlerta } from '@/components/admin/dash';
-import { AreaChart, Area, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer } from 'recharts';
+import { fmt, fmtDate } from '@/components/admin/ui';
+import {
+  ACCENT, ACCENT_L, AlertItem, AMBER, BarRow, BLUE, clamp, GREEN, KpiRing, LinkPill, Panel, PanelTitle, RED, StatStrip, StatusBadge, Table, Td, Tr,
+  type NivelAlerta,
+} from '@/components/admin/dash';
+import { AreaChart, Area, XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer } from 'recharts';
 
 // Periodos que se pueden ver (los mismos que entiende el servidor)
 const PERIODOS = [
@@ -14,17 +17,18 @@ const PERIODOS = [
 ] as const;
 
 const TIPOS = [
-  { clave: 'consigna', label: 'Consignaciones' },
-  { clave: 'cobro', label: 'Cobros QR' },
-  { clave: 'envio', label: 'Envíos' },
-  { clave: 'retiro', label: 'Retiros' },
-  { clave: 'datafono', label: 'Datáfonos' },
-  { clave: 'web', label: 'Página web' },
-  { clave: 'smartlink', label: 'Smartlinks' },
+  { clave: 'consigna', label: 'Consignaciones', color: ACCENT_L },
+  { clave: 'cobro', label: 'Cobros QR', color: GREEN },
+  { clave: 'envio', label: 'Envíos', color: BLUE },
+  { clave: 'retiro', label: 'Retiros', color: RED },
+  { clave: 'datafono', label: 'Datáfonos', color: AMBER },
+  { clave: 'web', label: 'Página web', color: ACCENT },
+  { clave: 'smartlink', label: 'Smartlinks', color: '#2ec4c4' },
 ] as const;
 
 // Todas las consultas del dashboard se refrescan solas (tiempo real) y al volver a la pestaña
 const VIVO = { refetchInterval: 15_000, refetchOnWindowFocus: true } as const;
+const selector = { width: 210, background: 'var(--adm-panel)', border: '1px solid rgba(242,106,27,.3)', borderRadius: 10, padding: '7px 12px', fontSize: 12, color: 'var(--adm-text)', cursor: 'pointer' } as const;
 const num = (v: any) => Number.parseFloat(v) || 0;
 const pct = (a: number, b: number) => (b > 0 ? (a / b) * 100 : 0);
 
@@ -37,9 +41,9 @@ function fmtAxis(v: number) {
 function ChartTooltip({ active, payload, label }: any) {
   if (!active || !payload?.length) return null;
   return (
-    <div className="adm-grafica-dato">
-      <span>{label}</span>
-      {payload.map((p: any) => <div key={p.name}>{p.name}: <strong>{fmt(p.value || 0)}</strong></div>)}
+    <div style={{ background: 'var(--adm-panel)', border: '1px solid rgba(242,106,27,.35)', borderRadius: 10, padding: '10px 14px', fontSize: 12 }}>
+      <div style={{ color: 'var(--adm-muted)', marginBottom: 6 }}>{label}</div>
+      {payload.map((p: any) => <div key={p.name} style={{ color: p.color, fontWeight: 600 }}>{p.name}: {fmt(p.value || 0)}</div>)}
     </div>
   );
 }
@@ -131,9 +135,9 @@ export default function AdminDashboard() {
   const qrOk = porMetodo.filter((t) => t.metodo === 'breb' && t.estado === 'completado').reduce((s, t) => s + num(t.cantidad), 0);
   const qrResueltos = porMetodo.filter((t) => t.metodo === 'breb' && t.estado !== 'pendiente').reduce((s, t) => s + num(t.cantidad), 0);
   const canales = [
-    { metodo: 'qr', label: 'QR Bre-B', ...fila('qr'), extra: ` · aprobación ${Math.round(pct(qrOk, qrResueltos))}%` },
-    { metodo: 'tarjeta', label: 'Tarjeta (datáfonos)', ...fila('datafono'), extra: '' },
-    { metodo: 'linea', label: 'En línea (página web y Smartlinks)', ...fila('web', 'link'), extra: '' },
+    { metodo: 'qr', label: 'QR Bre-B', ...fila('qr'), color: GREEN, extra: ` · aprobación ${Math.round(pct(qrOk, qrResueltos))}%` },
+    { metodo: 'tarjeta', label: 'Tarjeta (datáfonos)', ...fila('datafono'), color: ACCENT_L, extra: '' },
+    { metodo: 'linea', label: 'En línea (página web y Smartlinks)', ...fila('web', 'link'), color: BLUE, extra: '' },
   ].map((c) => ({ ...c, monto: c.bruto }));
   const maxCanal = Math.max(...canales.map((c) => c.monto), 1);
   const totalKushki = kOk.cantidad + kPend.cantidad + kRech.cantidad;
@@ -162,136 +166,149 @@ export default function AdminDashboard() {
   const nuevos7d = users.filter((u) => u.createdAt && Date.now() - new Date(u.createdAt).getTime() < 7 * 86_400_000).length;
   const ticket = cobrosExitosos ? volumen / cobrosExitosos : 0; // promedio por cobro
 
-  const porciento = (n: number) => `${Math.round(n)}%`;
-  const kpisSecundarios = [
-    { label: 'Retiros enviados', value: fmt(retirosHechos.monto), nota: `${retirosHechos.cantidad} enviado${retirosHechos.cantidad === 1 ? '' : 's'} · ${retirosPend.cantidad ? `${retirosPend.cantidad} pendiente${retirosPend.cantidad === 1 ? '' : 's'} por ${fmt(retirosPend.monto)}` : 'sin retiros pendientes'}` },
-    { label: 'Reembolsos', value: fmt(reembolsosMonto), nota: `${reembolsosCantidad.toLocaleString('es-CO')} reembolso${reembolsosCantidad === 1 ? '' : 's'} · ${pct(reembolsosMonto, volumen).toLocaleString('es-CO', { maximumFractionDigits: 1 })}% de lo cobrado` },
-    { label: 'Pagos Kushki', value: fmt(kOk.monto), nota: `${porciento(pct(kOk.cantidad, resueltosK))} de aprobación · ${totalKushki} pagos` },
-    { label: 'Clientes', value: String(clientes.length), nota: `${verificados} verificados (${porciento(pct(verificados, clientes.length))})${subcuentas ? ` · ${subcuentas} sede${subcuentas > 1 ? 's' : ''}` : ''}` },
-  ];
-  const totalPorTipo = porTipo.reduce((s, x) => s + x.monto, 0);
+  const grid = (min: number) => ({ display: 'grid', gridTemplateColumns: `repeat(auto-fit, minmax(${min}px, 1fr))`, gap: 14 } as const);
 
   return (
-    <div className="adm-pila">
-      <div className="adm-barra-sup">
-        <div className="adm-suave">
-          {nombreComercio ? <><strong>{nombreComercio}</strong> y sus sedes</> : 'Toda la plataforma'} · {periodoLabel} · se actualiza solo cada 15 segundos
+    <div className="adm-clasico" style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10 }}>
+        <div style={{ fontSize: 12, color: 'var(--adm-muted)' }}>
+          {nombreComercio ? <><b style={{ color: 'var(--adm-text)' }}>{nombreComercio}</b> y sus sedes</> : 'Panel general · toda la plataforma'} · {periodoLabel} · se actualiza solo cada 15 segundos
         </div>
-        <div>
-          <select value={comercio} onChange={(e) => setComercio(e.target.value)} aria-label="Comercio a mostrar" className="adm-select">
+        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+          <select value={comercio} onChange={(e) => setComercio(e.target.value)} aria-label="Comercio a mostrar" style={selector}>
             <option value="">Panel general (todos)</option>
             {comercios.map((c) => <option key={c.id} value={c.id}>{c.nombre}</option>)}
           </select>
-          <select value={period} onChange={(e) => setPeriod(e.target.value)} aria-label="Periodo a mostrar" className="adm-select">
+          <select value={period} onChange={(e) => setPeriod(e.target.value)} aria-label="Periodo a mostrar" style={selector}>
             {PERIODOS.map((p) => <option key={p.clave} value={p.clave}>{p.label}</option>)}
           </select>
         </div>
       </div>
 
-      <div className="adm-cifras adm-cifras-grandes">
-        <Cifra label="Volumen procesado" value={fmt(volumen)}
-          nota={`${cobrosExitosos.toLocaleString('es-CO')} cobros exitosos de ${cobros.toLocaleString('es-CO')} (${porciento(pct(cobrosExitosos, cobros))})`} />
-        <Cifra label="Comisiones cobradas" value={fmt(comisiones)}
-          nota={`Tasa efectiva ${tasaEfectiva.toLocaleString('es-CO', { maximumFractionDigits: 1 })}% · general ${comisionPct}% + ${fmt(num(m.comision_fija))} · datáfonos ${m.comision_datafono_pct ?? 0}% + ${fmt(num(m.comision_fija))}`} />
-        <Cifra label="Saldo en plataforma" value={fmt(totalSaldo)}
-          nota={`${subSaldo}${netoCobrado > 0 ? ` · ${porciento(clamp(pct(totalSaldo, netoCobrado)))} de lo cobrado neto` : ''}`} />
+      {/* KPIs */}
+      <div className="adm-kpis">
+        <KpiRing title="Volumen procesado" value={fmt(volumen)} ringPct={pct(cobrosExitosos, cobros)} ringLabel={`${Math.round(pct(cobrosExitosos, cobros))}%`}
+          color={ACCENT_L} sub={`${cobrosExitosos.toLocaleString('es-CO')} cobros exitosos de ${cobros.toLocaleString('es-CO')}`} />
+        <KpiRing title="Comisiones cobradas" value={fmt(comisiones)} ringPct={pct(tasaEfectiva, comisionPct)} ringLabel={`${tasaEfectiva.toFixed(1)}%`}
+          color={GREEN} sub={`Tasa efectiva · general ${comisionPct}% + ${fmt(num(m.comision_fija))} · datáfonos ${m.comision_datafono_pct ?? 0}% + ${fmt(num(m.comision_fija))}`} />
+        <KpiRing title="Reembolsos" value={fmt(reembolsosMonto)} ringPct={pct(reembolsosMonto, volumen)} ringLabel={`${pct(reembolsosMonto, volumen).toFixed(1)}%`}
+          color={RED} sub={`${reembolsosCantidad.toLocaleString('es-CO')} reembolso${reembolsosCantidad === 1 ? '' : 's'} · % de lo cobrado que se devolvió`} />
+        <KpiRing title="Clientes" value={String(clientes.length)} ringPct={pct(verificados, clientes.length)} ringLabel={`${Math.round(pct(verificados, clientes.length))}%`}
+          color={BLUE} sub={`${verificados} verificados${subcuentas ? ` · ${subcuentas} sede${subcuentas > 1 ? 's' : ''}` : ''}`} />
+        <KpiRing title="Retiros" value={fmt(retirosHechos.monto)} ringPct={pct(retirosHechos.cantidad, retirosHechos.cantidad + retirosPend.cantidad)} ringLabel={`${retirosHechos.cantidad}`}
+          color={AMBER}
+          sub={retirosPend.cantidad
+            ? `${retirosHechos.cantidad} enviado${retirosHechos.cantidad === 1 ? '' : 's'} · ${retirosPend.cantidad} pendiente${retirosPend.cantidad === 1 ? '' : 's'} por ${fmt(retirosPend.monto)}`
+            : `${retirosHechos.cantidad} enviado${retirosHechos.cantidad === 1 ? '' : 's'} · sin retiros pendientes`}
+          subColor={retirosPend.cantidad ? AMBER : GREEN} />
+        <KpiRing title="Pagos Kushki" value={fmt(kOk.monto)} ringPct={pct(kOk.cantidad, resueltosK)} ringLabel={`${Math.round(pct(kOk.cantidad, resueltosK))}%`}
+          color={ACCENT} sub={`Aprobación · ${totalKushki} pagos`} />
+        <KpiRing title="Saldo en plataforma" value={fmt(totalSaldo)} ringPct={pct(totalSaldo, netoCobrado)} ringLabel={`${Math.round(clamp(pct(totalSaldo, netoCobrado)))}%`}
+          color={BLUE} sub={subSaldo} />
       </div>
-      <Franja items={kpisSecundarios} />
 
       <Rentabilidad datos={rentData} ambito={ambito} periodoLabel={periodoLabel} />
 
-      <div className="adm-grid-1-2">
+      {/* Operaciones, gráfica y canales */}
+      <div style={grid(320)}>
         <Panel>
-          <PanelHeader title="Operaciones por tipo" sub={`${porTipo.reduce((s, t) => s + t.cantidad, 0).toLocaleString('es-CO')} operaciones · ${periodoLabel}`} />
-          <div className="adm-barras">
+          <PanelTitle title="Operaciones por tipo" sub={`${porTipo.reduce((s, t) => s + t.cantidad, 0).toLocaleString("es-CO")} operaciones · ${periodoLabel}`} />
+          <div style={{ padding: '14px 20px 8px' }}>
             {porTipo.map((t) => (
-              <BarRow key={t.clave} label={t.label} value={fmt(t.monto)} pct={pct(t.monto, maxTipo)} tono={t.monto > 0 && t.clave === topTipo.clave ? 'acento' : 'neutro'}
-                sub={`${t.cantidad} operaciones · ${Math.round(pct(t.monto, totalPorTipo))}% del total`} />
+              <BarRow key={t.clave} label={t.label} value={fmt(t.monto)} pct={pct(t.monto, maxTipo)} color={t.color}
+                sub={`${t.cantidad} operaciones · ${Math.round(pct(t.monto, porTipo.reduce((s, x) => s + x.monto, 0)))}% del volumen`} />
             ))}
           </div>
         </Panel>
 
-        <Panel>
-          <PanelHeader title="Volumen y comisiones" sub={`${periodoLabel} · por ${agrupadoPor[chartData?.granularidad] ?? 'día'}`} />
-          <div className="adm-grafica-leyenda"><span>Volumen</span><span>Comisiones</span></div>
-          <div className="adm-grafica">
+        <Panel style={{ gridColumn: 'span 2', minWidth: 0 }}>
+          <PanelTitle title="Volumen vs comisiones" sub={`Dinero movido y comisiones cobradas · ${periodoLabel} · por ${agrupadoPor[chartData?.granularidad] ?? "día"}`} />
+          <div style={{ padding: '8px 14px 10px', height: 300 }}>
             <ResponsiveContainer width="100%" height="100%">
-              <AreaChart data={serie} margin={{ top: 12, right: 12, left: 4, bottom: 4 }}>
-                <CartesianGrid vertical={false} stroke="var(--tp-linea)" />
-                <XAxis dataKey="name" tick={{ fill: 'var(--adm-muted)', fontSize: 12 }} axisLine={false} tickLine={false} interval={stepX} />
-                <YAxis tickFormatter={fmtAxis} tick={{ fill: 'var(--adm-muted)', fontSize: 12 }} axisLine={false} tickLine={false} />
-                <Tooltip content={<ChartTooltip />} cursor={{ stroke: 'var(--tp-borde)' }} />
-                <Area type="monotone" dataKey="vol" name="Volumen" stroke="var(--tp-acento-texto)" strokeWidth={2} fill="var(--tp-acento)" fillOpacity={0.14} connectNulls={false} />
-                <Area type="monotone" dataKey="com" name="Comisiones" stroke="var(--adm-muted)" strokeWidth={2} fill="none" connectNulls={false} />
+              <AreaChart data={serie} margin={{ top: 10, right: 16, left: 6, bottom: 4 }}>
+                <defs>
+                  <linearGradient id="gVol" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stopColor={ACCENT_L} stopOpacity={0.55} /><stop offset="100%" stopColor={ACCENT_L} stopOpacity={0.02} /></linearGradient>
+                  <linearGradient id="gCom" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stopColor={GREEN} stopOpacity={0.5} /><stop offset="100%" stopColor={GREEN} stopOpacity={0.02} /></linearGradient>
+                </defs>
+                <CartesianGrid strokeDasharray="3 3" stroke="rgba(var(--adm-fg-rgb),.06)" />
+                <XAxis dataKey="name" tick={{ fill: 'rgba(var(--adm-muted-rgb),.7)', fontSize: 10 }} axisLine={false} tickLine={false} interval={stepX} />
+                <YAxis tickFormatter={fmtAxis} tick={{ fill: 'rgba(var(--adm-muted-rgb),.7)', fontSize: 10 }} axisLine={false} tickLine={false} />
+                <Tooltip content={<ChartTooltip />} />
+                <Legend wrapperStyle={{ fontSize: 11, paddingTop: 6 }} />
+                <Area type="monotone" dataKey="vol" name="Volumen" stroke={ACCENT_L} strokeWidth={2.5} fill="url(#gVol)" connectNulls={false} />
+                <Area type="monotone" dataKey="com" name="Comisiones" stroke={GREEN} strokeWidth={2} fill="url(#gCom)" connectNulls={false} />
               </AreaChart>
             </ResponsiveContainer>
           </div>
         </Panel>
       </div>
 
-      <div className="adm-grid-3">
+      <div style={grid(320)}>
         <Panel>
-          <PanelHeader title="Cobros por canal" sub={`${ambito} · ${periodoLabel}`} actions={<LinkPill href="/admin/datafonos">Ver ventas</LinkPill>} />
-          <div className="adm-barras">
+          <PanelTitle title="Cobros por canal" sub={`${ambito} · ${periodoLabel}`} action={<LinkPill href="/admin/datafonos">Ver ventas →</LinkPill>} />
+          <div style={{ padding: '14px 20px 8px' }}>
             {canales.map((c) => (
-              <BarRow key={c.metodo} label={c.label} value={fmt(c.monto)} pct={pct(c.monto, maxCanal)} tono={c.monto > 0 && c.monto === maxCanal ? 'acento' : 'neutro'}
+              <BarRow key={c.metodo} label={c.label} value={fmt(c.monto)} pct={pct(c.monto, maxCanal)} color={c.color}
                 sub={`${c.cobros} ${c.cobros === 1 ? 'pago' : 'pagos'}${c.extra}`} />
             ))}
           </div>
         </Panel>
 
         <Panel>
-          <PanelHeader title="Estado de los pagos" sub={`Pagos Kushki · ${periodoLabel}`} />
-          <div className="adm-barras">
-            <BarRow label="Completados" value={porciento(pct(kOk.cantidad, totalKushki))} pct={pct(kOk.cantidad, totalKushki)} tono="acento" sub={`${kOk.cantidad} pagos · ${fmt(kOk.monto)}`} />
-            <BarRow label="Pendientes" value={porciento(pct(kPend.cantidad, totalKushki))} pct={pct(kPend.cantidad, totalKushki)} sub={`${kPend.cantidad} pagos · ${fmt(kPend.monto)}`} />
-            <BarRow label="Rechazados" value={porciento(pct(kRech.cantidad, totalKushki))} pct={pct(kRech.cantidad, totalKushki)} tono="mal" sub={`${kRech.cantidad} pagos`} />
+          <PanelTitle title="Estado de los pagos" sub={`Distribución de los pagos Kushki · ${periodoLabel}`} />
+          <div style={{ padding: '14px 20px 8px' }}>
+            <BarRow label="Completados" value={`${Math.round(pct(kOk.cantidad, totalKushki))}%`} pct={pct(kOk.cantidad, totalKushki)} color={GREEN} sub={`${kOk.cantidad} pagos · ${fmt(kOk.monto)}`} />
+            <BarRow label="Pendientes" value={`${Math.round(pct(kPend.cantidad, totalKushki))}%`} pct={pct(kPend.cantidad, totalKushki)} color={AMBER} sub={`${kPend.cantidad} pagos · ${fmt(kPend.monto)}`} />
+            <BarRow label="Rechazados" value={`${Math.round(pct(kRech.cantidad, totalKushki))}%`} pct={pct(kRech.cantidad, totalKushki)} color={RED} sub={`${kRech.cantidad} pagos`} />
           </div>
         </Panel>
 
         <Panel>
-          <PanelHeader title="Alertas" sub="Calculadas con los datos de ahora" />
-          <div className="adm-avisos">
+          <PanelTitle title="Alertas" sub="Calculadas con los datos de ahora" />
+          <div style={{ padding: '4px 20px 10px' }}>
             {alertas.map((a) => <AlertItem key={a.titulo} {...a} />)}
           </div>
         </Panel>
       </div>
 
-      <div className="adm-grid-2-1">
-        <Panel>
-          <PanelHeader title="Transacciones recientes" sub={`${nombreComercio ?? 'Toda la plataforma'} · ${periodoLabel}`} actions={<LinkPill href="/admin/transacciones">Ver todas</LinkPill>} />
-          <Table headers={['Referencia', 'Descripción', 'Usuario', 'Monto', 'Estado', 'Fecha']} numericas={['Monto']}>
-            {txs.length === 0 ? (
-              <Tr><Td className="adm-vacio" colSpan={6}>Sin transacciones en este periodo</Td></Tr>
-            ) : txs.slice(0, 7).map((t) => (
-              <Tr key={t.id}>
-                <Td className="adm-mono">{(t.codigo || '—').slice(0, 14)}</Td>
-                <Td className="adm-corte">{t.descripcion}</Td>
-                <Td className="adm-gris">{(t.usuario_nombre || '—').split(' ')[0]}</Td>
-                <Td className="adm-monto"><span className={/^rechazad/.test(t.status) ? 'tp-monto-rechazado' : undefined}>{fmt(t.monto_neto || 0)}</span></Td>
-                <Td><StatusBadge status={t.status} /></Td>
-                <Td className="adm-gris adm-nowrap">{fmtFecha(t.created_at)}</Td>
-              </Tr>
-            ))}
-          </Table>
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(340px, 1fr))', gap: 14 }}>
+        <Panel style={{ gridColumn: 'span 2', minWidth: 0 }}>
+          <PanelTitle title="Transacciones recientes" sub={`Los últimos movimientos ${nombreComercio ? `de ${nombreComercio}` : "de la plataforma"} · ${periodoLabel}`} action={<LinkPill href="/admin/transacciones">Ver todas →</LinkPill>} />
+          <div style={{ paddingTop: 8 }}>
+            <Table headers={['Referencia', 'Descripción', 'Usuario', 'Monto', 'Estado', 'Fecha']}>
+              {txs.length === 0 ? (
+                <Tr><Td style={{ textAlign: 'center', padding: 32, color: 'rgba(var(--adm-fg-rgb),.3)' }} colSpan={6}>Sin transacciones en este periodo</Td></Tr>
+              ) : txs.slice(0, 7).map((t) => (
+                <Tr key={t.id}>
+                  <Td style={{ fontFamily: 'monospace', fontSize: 11, color: 'rgba(var(--adm-fg-rgb),.4)' }}>{(t.codigo || '—').slice(0, 14)}</Td>
+                  <Td style={{ fontSize: 12, maxWidth: 180, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{t.descripcion}</Td>
+                  <Td style={{ fontSize: 12, color: 'rgba(var(--adm-fg-rgb),.65)' }}>{(t.usuario_nombre || '—').split(' ')[0]}</Td>
+                  <Td style={{ fontWeight: 700, color: num(t.monto_neto) >= 0 ? GREEN : RED }}>{fmt(t.monto_neto || 0)}</Td>
+                  <Td><StatusBadge status={t.status} /></Td>
+                  <Td style={{ fontSize: 11, color: 'rgba(var(--adm-fg-rgb),.4)', whiteSpace: 'nowrap' }}>{fmtDate(t.created_at)}</Td>
+                </Tr>
+              ))}
+            </Table>
+          </div>
         </Panel>
 
         <Panel>
-          <PanelHeader title="Saldos en plataforma" sub={`${titulares.length} billeteras · sin contar subcuentas dos veces`} />
-          <div className="adm-barras">
-            <div className="tp-cifra-panel tp-cifra-suelta"><strong>{fmt(totalSaldo)}</strong></div>
+          <PanelTitle title="Saldos en plataforma" sub={`${titulares.length} billeteras · sin contar subcuentas dos veces`} />
+          <div style={{ padding: '10px 20px 12px' }}>
+            <div style={{ fontSize: 26, fontWeight: 900, color: 'var(--adm-text)', letterSpacing: '-.5px', marginBottom: 14 }}>{fmt(totalSaldo)}</div>
             {[...titulares].sort((a, b) => num(b.saldo) - num(a.saldo)).slice(0, 6).map((u, i) => (
-              <BarRow key={u.id} label={u.nombre?.split(' ').slice(0, 2).join(' ') || '—'} value={fmt(num(u.saldo))} pct={pct(num(u.saldo), totalSaldo)} tono={i === 0 ? 'acento' : 'neutro'} />
+              <BarRow key={u.id} label={u.nombre?.split(' ').slice(0, 2).join(' ') || '—'} value={fmt(num(u.saldo))} pct={pct(num(u.saldo), totalSaldo)}
+                color={[ACCENT_L, GREEN, BLUE, AMBER, RED, ACCENT][i % 6]} />
             ))}
           </div>
         </Panel>
       </div>
 
-      <Franja items={[
+      <StatStrip items={[
         { label: 'Saldo total en plataforma', value: fmt(totalSaldo) },
         { label: 'Ticket promedio', value: fmt(Math.round(ticket)) },
-        { label: 'Tipo con más volumen', value: topTipo && topTipo.monto > 0 ? `${topTipo.label} (${fmt(topTipo.monto)})` : '—' },
-        { label: 'Usuarios nuevos · 7 días', value: String(nuevos7d) },
+        { label: 'Tipo con más volumen', value: topTipo && topTipo.monto > 0 ? `${topTipo.label} (${fmt(topTipo.monto)})` : '—', color: ACCENT_L },
+        { label: 'Usuarios nuevos · 7 días', value: String(nuevos7d), color: GREEN },
       ]} />
     </div>
   );
@@ -307,34 +324,45 @@ function Rentabilidad({ datos, ambito, periodoLabel }: Readonly<{ datos?: DatosR
   const pctTxt = (v: number) => `${v.toLocaleString('es-CO', { maximumFractionDigits: 2 })}%`;
   const tarifaTxt = (f: FilaRent) => (f.tarifa ? `${pctTxt(f.tarifa.pct)} + ${fmt(f.tarifa.fija)}` : 'Sin tarifa');
   const margen = t && t.valor > 0 ? (t.utilidad / t.valor) * 100 : 0;
+  const color = (v: number | null) => (v === null ? 'var(--adm-muted)' : v >= 0 ? GREEN : RED);
   return (
     <Panel>
-      <PanelHeader title="Rentabilidad" sub={`${ambito} · ${periodoLabel} · comisión de TrendPay menos lo que cobra Kushki${datos?.ivaPct ? ` (con IVA ${datos.ivaPct}%)` : ''}`}
-        actions={<LinkPill href="/admin/comisiones">Tarifas de Kushki</LinkPill>} />
-      <Franja dentro items={[
-        { label: 'Valor total cobrado', value: fmt(t?.valor ?? 0), nota: `${(t?.operaciones ?? 0).toLocaleString('es-CO')} cobros` },
-        { label: 'Comisión de TrendPay', value: fmt(t?.comision ?? 0), nota: 'Lo que pagan los clientes' },
-        { label: 'Lo que cobra Kushki', value: fmt(t?.costo ?? 0), nota: datos?.sinTarifa.length ? 'Faltan tarifas (abajo)' : 'Según sus tarifas' },
-        { label: 'Rentabilidad', value: fmt(t?.utilidad ?? 0), nota: `${pctTxt(Math.round(margen * 100) / 100)} del valor cobrado`, tono: (t?.utilidad ?? 0) >= 0 ? 'bien' : 'mal' },
-      ]} />
-      <Table headers={['Canal', 'Operaciones', 'Valor', 'Comisión TrendPay', 'Tarifa Kushki', 'Cobra Kushki', 'Rentabilidad']} numericas={['Operaciones', 'Valor', 'Comisión TrendPay', 'Tarifa Kushki', 'Cobra Kushki', 'Rentabilidad']}>
-        {filas.length === 0 ? (
-          <Tr><Td className="adm-vacio" colSpan={7}>Sin operaciones en este periodo</Td></Tr>
-        ) : filas.map((f) => (
-          <Tr key={f.canal}>
-            <Td>{f.etiqueta}</Td>
-            <Td>{f.operaciones.toLocaleString('es-CO')}</Td>
-            <Td>{fmt(f.valor)}</Td>
-            <Td>{fmt(f.comision)}</Td>
-            <Td className="adm-gris">{tarifaTxt(f)}</Td>
-            <Td>{f.costo === null ? '—' : fmt(f.costo)}</Td>
-            <Td className={`adm-monto ${f.utilidad === null ? 'adm-gris' : f.utilidad < 0 ? 'tp-danger' : ''}`}>{f.utilidad === null ? 'Falta tarifa' : fmt(f.utilidad)}</Td>
-          </Tr>
+      <PanelTitle title="Rentabilidad" sub={`${ambito} · ${periodoLabel} · comisión de TrendPay menos lo que cobra Kushki${datos?.ivaPct ? ` (con IVA ${datos.ivaPct}%)` : ''}`}
+        action={<LinkPill href="/admin/comisiones">Tarifas de Kushki →</LinkPill>} />
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(170px, 1fr))', gap: 12, padding: '14px 20px 6px' }}>
+        {[
+          { l: 'Valor total cobrado', v: fmt(t?.valor ?? 0), s: `${(t?.operaciones ?? 0).toLocaleString('es-CO')} cobros`, c: 'var(--adm-text)' },
+          { l: 'Comisión de TrendPay', v: fmt(t?.comision ?? 0), s: 'Lo que pagan los clientes', c: ACCENT_L },
+          { l: 'Lo que cobra Kushki', v: fmt(t?.costo ?? 0), s: datos?.sinTarifa.length ? 'Faltan tarifas (abajo)' : 'Según sus tarifas', c: AMBER },
+          { l: 'Rentabilidad', v: fmt(t?.utilidad ?? 0), s: `${pctTxt(Math.round(margen * 100) / 100)} del valor cobrado`, c: color(t?.utilidad ?? 0) },
+        ].map((k) => (
+          <div key={k.l} style={{ background: 'rgba(var(--adm-fg-rgb),.03)', border: '1px solid rgba(242,106,27,.15)', borderRadius: 12, padding: '12px 14px' }}>
+            <div style={{ fontSize: 11, fontWeight: 600, color: 'var(--adm-muted)', textTransform: 'uppercase', letterSpacing: '.4px' }}>{k.l}</div>
+            <div style={{ fontSize: 22, fontWeight: 900, color: k.c, margin: '4px 0 2px' }}>{k.v}</div>
+            <div style={{ fontSize: 11, color: 'var(--adm-muted)' }}>{k.s}</div>
+          </div>
         ))}
-      </Table>
+      </div>
+      <div style={{ paddingTop: 6 }}>
+        <Table headers={['Canal', 'Operaciones', 'Valor', 'Comisión TrendPay', 'Tarifa Kushki', 'Cobra Kushki', 'Rentabilidad']}>
+          {filas.length === 0 ? (
+            <Tr><Td style={{ textAlign: 'center', padding: 24, color: 'rgba(var(--adm-fg-rgb),.3)' }} colSpan={7}>Sin operaciones en este periodo</Td></Tr>
+          ) : filas.map((f) => (
+            <Tr key={f.canal}>
+              <Td style={{ fontSize: 12, fontWeight: 600 }}>{f.etiqueta}</Td>
+              <Td style={{ fontSize: 12 }}>{f.operaciones.toLocaleString('es-CO')}</Td>
+              <Td style={{ fontSize: 12 }}>{fmt(f.valor)}</Td>
+              <Td style={{ fontSize: 12, color: ACCENT_L, fontWeight: 600 }}>{fmt(f.comision)}</Td>
+              <Td style={{ fontSize: 11, color: 'var(--adm-muted)', whiteSpace: 'nowrap' }}>{tarifaTxt(f)}</Td>
+              <Td style={{ fontSize: 12, color: AMBER, fontWeight: 600 }}>{f.costo === null ? '—' : fmt(f.costo)}</Td>
+              <Td style={{ fontSize: 12, fontWeight: 700, color: color(f.utilidad) }}>{f.utilidad === null ? 'Falta tarifa' : fmt(f.utilidad)}</Td>
+            </Tr>
+          ))}
+        </Table>
+      </div>
       {!!datos?.sinTarifa.length && (
-        <p className="tp-nota tp-nota-pie adm-espera">
-          Falta la tarifa de Kushki para: {datos.sinTarifa.join(', ')}. Su costo no está en el total; agrégala en Comisiones.
+        <p style={{ margin: 0, padding: '10px 20px 14px', fontSize: 12, color: AMBER }}>
+          Falta la tarifa de Kushki para: {datos.sinTarifa.join(', ')}. Su costo no está en el total; agrégala en Admin → Comisiones.
         </p>
       )}
     </Panel>
