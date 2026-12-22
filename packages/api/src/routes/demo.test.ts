@@ -154,7 +154,7 @@ describe('Cuenta demo: dinero ficticio, aislada de Kushki, de los bancos y de la
   it('eliminar: borra la demo y su tienda por completo, libera la cédula y nunca toca una cuenta real', async () => {
     const { admin, titular, centro } = await crearDemo();
     const real = await crearUsuarioDePrueba({ saldo: 80_000 });
-    const eliminar = (id: string, quien: typeof admin = admin) => request(app).delete(`/api/demo/admin/${id}`).set(auth(quien));
+    const eliminar = (id: string, quien: Parameters<typeof auth>[0] = admin) => request(app).delete(`/api/demo/admin/${id}`).set(auth(quien));
 
     expect((await eliminar(titular.id, titular)).status).toBe(403); // solo un administrador
     expect((await eliminar(real.id)).status).toBe(404);
