@@ -1131,7 +1131,7 @@ a.adm-aviso:hover { background: rgba(var(--adm-fg-rgb), .03); }
 .adm-kpis { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; }
 .adm-clasico div[style*="grid"] > * { min-width: 0; }
 @media (min-width: 1900px) { .adm-kpis { grid-template-columns: repeat(6, minmax(0, 1fr)); } }
-@media (max-width: 1000px) { .adm-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 1240px) { .adm-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (max-width: 640px) {
   .adm-kpis { grid-template-columns: minmax(0, 1fr); }
   .adm-clasico div[style*="grid-template-columns"] { grid-template-columns: minmax(0, 1fr) !important; }

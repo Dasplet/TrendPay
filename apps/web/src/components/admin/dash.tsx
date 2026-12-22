@@ -45,12 +45,13 @@ export function KpiRing({ title, value, ringPct, ringLabel, color, sub, subColor
   title: string; value: string; ringPct: number; ringLabel: string; color: string; sub: string; subColor?: string;
 }>) {
   return (
-    <div style={{ background: 'var(--adm-panel)', border: '1px solid rgba(242,106,27,.18)', borderRadius: 16, padding: '18px 20px' }}>
+    <div style={{ background: 'var(--adm-panel)', border: '1px solid rgba(242,106,27,.18)', borderRadius: 16, padding: '18px 20px', containerType: 'inline-size' }}>
       <div style={{ fontSize: 11, fontWeight: 800, letterSpacing: '.8px', textTransform: 'uppercase', color: 'var(--adm-muted)', marginBottom: 12 }}>{title}</div>
       <div style={{ display: 'flex', alignItems: 'center', gap: 16 }}>
         <Ring pct={ringPct} color={color} label={ringLabel} />
         <div style={{ minWidth: 0 }}>
-          <div style={{ fontSize: 26, fontWeight: 900, color: 'var(--adm-text)', letterSpacing: '-.5px', lineHeight: 1.1, whiteSpace: 'nowrap' }}>{value}</div>
+          {/* cqi: el número se achica con su tarjeta para que un monto largo nunca se salga */}
+          <div style={{ fontSize: 'clamp(16px, 8.4cqi, 26px)', fontWeight: 900, color: 'var(--adm-text)', letterSpacing: '-.5px', lineHeight: 1.1, whiteSpace: 'nowrap' }}>{value}</div>
           <div style={{ fontSize: 12, fontWeight: 600, color: subColor || 'var(--adm-muted)', marginTop: 4 }}>{sub}</div>
         </div>
       </div>

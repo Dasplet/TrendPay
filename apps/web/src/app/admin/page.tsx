@@ -329,7 +329,7 @@ function Rentabilidad({ datos, ambito, periodoLabel }: Readonly<{ datos?: DatosR
     <Panel>
       <PanelTitle title="Rentabilidad" sub={`${ambito} · ${periodoLabel} · comisión de TrendPay menos lo que cobra Kushki${datos?.ivaPct ? ` (con IVA ${datos.ivaPct}%)` : ''}`}
         action={<LinkPill href="/admin/comisiones">Tarifas de Kushki →</LinkPill>} />
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(170px, 1fr))', gap: 12, padding: '14px 20px 6px' }}>
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(190px, 1fr))', gap: 12, padding: '14px 20px 6px' }}>
         {[
           { l: 'Valor total cobrado', v: fmt(t?.valor ?? 0), s: `${(t?.operaciones ?? 0).toLocaleString('es-CO')} cobros`, c: 'var(--adm-text)' },
           { l: 'Comisión de TrendPay', v: fmt(t?.comision ?? 0), s: 'Lo que pagan los clientes', c: ACCENT_L },
