@@ -17,7 +17,7 @@ import { comisionDatafonoPct } from '../utils/datafonos';
 import { resumenDeCobros } from './datafonos';
 import { periodoDe, rangoDelPeriodo, filtroDeFecha, construirSerie, tipoDeCategoria } from '../utils/periodos';
 import { solicitarEliminacion, cancelarEliminacion, ErrorEliminacion } from '../utils/eliminarCuentas';
-import { filtroDeBusqueda, ticketDe } from '../utils/buscarTransacciones';
+import { listarTransacciones, listaDe, diaDeColombia, TIPOS_TX, ESTADOS_TX } from '../utils/listarTransacciones';
 import { limiteGeneral, limitesPropios, guardarLimite, retirosDeHoy, LIMITE_RETIRO_MINIMO, LIMITE_RETIRO_MAXIMO } from '../utils/limitesRetiro';
 import { comisionesDelMes, mesActual } from '../utils/facturacion';
 import { tarifasKushki, guardarTarifasKushki, costoKushki, type CanalKushki, type TarifasKushki } from '../utils/tarifasKushki';
@@ -544,21 +544,21 @@ router.post('/users/:id/cancelar-eliminacion', authenticate, requireAdmin, async
 });
 
 // ══ GET /api/admin/transactions ══
+// Los filtros se combinan: ?desde=AAAA-MM-DD&hasta=AAAA-MM-DD (días completos en hora de Colombia, los dos incluidos), ?tipo=qr,datafono,
+// ?estado=exitosa,rechazada y ?q= (número, usuario o valor exacto). ?intentos=1 suma los cobros que no se completaron (rechazados y pendientes).
 router.get('/transactions', authenticate, requireAdmin, async (req: Request, res: Response) => {
   try {
-    const limit = Number.parseInt(req.query.limit as string) || 300;
-    const rango = rangoDelPeriodo(periodoDe(req.query.periodo));
-    // ?q=: número (código o ticket de Kushki), descripción, usuario o valor exacto (209.900). Busca en todo, no solo en lo cargado
-    const TX = movimientosDe(await cuentasDelComercio(req));
-    const txs = await prisma.transaction.findMany({
-      where: { createdAt: filtroDeFecha(rango), ...TX, ...filtroDeBusqueda(typeof req.query.q === 'string' ? req.query.q : '') },
-      take: limit, orderBy: { createdAt: 'desc' },
-      include: { user: { select: { nombre: true, cedula: true } } },
+    const { desde, hasta, periodo, tipo, estado, q, intentos } = req.query;
+    const gte = diaDeColombia(desde), lt = diaDeColombia(hasta, 1);
+    if ((desde && !gte) || (hasta && !lt)) return res.status(400).json({ ok: false, mensaje: 'La fecha no es válida' });
+    if (gte && lt && gte >= lt) return res.status(400).json({ ok: false, mensaje: 'La fecha inicial debe ser anterior a la final' });
+    const r = await listarTransacciones({
+      usuario: usuariosDe(await cuentasDelComercio(req)),
+      fecha: gte || lt ? { ...(gte ? { gte } : {}), ...(lt ? { lt } : {}) } : filtroDeFecha(rangoDelPeriodo(periodoDe(periodo))),
+      tipos: listaDe(tipo, TIPOS_TX), estados: listaDe(estado, ESTADOS_TX), q: typeof q === 'string' ? q : '',
+      limite: Math.min(Math.max(Number.parseInt(req.query.limit as string) || 300, 1), 10_000), conIntentos: intentos === '1',
     });
-    res.json({
-      ok: true,
-      transacciones: txs.map(t => { const monto_neto = Number.parseFloat(t.montoNeto.toString()); const monto_bruto = Number.parseFloat(t.montoBruto.toString()); const comision_valor = Number.parseFloat(t.comisionValor.toString()); return { id: t.id, comision_pct: Number.parseFloat(t.comisionPct.toString()), codigo: t.codigo, categoria: t.categoria, descripcion: t.descripcion, monto_neto, monto_bruto, comision_valor, status: t.status, created_at: t.createdAt, usuario_nombre: t.user.nombre, usuario_cedula: t.user.cedula, ticket: ticketDe(t.metadata) }; }),
-    });
+    res.json({ ok: true, ...r });
   } catch (e: any) { res.status(500).json({ ok: false, mensaje: e.message }); }
 });
 

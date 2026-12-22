@@ -26,7 +26,7 @@ export interface PagoRevisado {
   pagadoTrasCancelar: boolean;
 }
 
-function motivoDe(metodo: string, causa: string | null, estadoKushki: string | null): string {
+export function motivoDe(metodo: string, causa: string | null, estadoKushki: string | null): string {
   if (causa === 'cancelado_tienda') return 'La tienda canceló el QR';
   if (causa === 'vencido') return 'Se venció el QR (10 minutos) sin pago';
   if (causa === 'rechazado_kushki') return `Rechazado por Kushki o el banco${estadoKushki ? ` (${estadoKushki})` : ''}`;
