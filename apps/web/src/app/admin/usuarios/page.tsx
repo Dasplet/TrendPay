@@ -2,7 +2,7 @@
 import { useEffect, useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { adminApi } from '@/lib/api';
-import { Panel, PanelHeader, Table, Tr, Td, StatusBadge, KycBadge, Avatar, Btn, SelectIcono, Etiqueta, Modal, Input, Select, fmt, fmtFecha } from '@/components/admin/ui';
+import { Panel, PanelHeader, Table, Tr, Td, StatusBadge, Avatar, Btn, SelectIcono, Etiqueta, Modal, Input, Select, fmt, fmtFecha } from '@/components/admin/ui';
 import toast from 'react-hot-toast';
 import { Download, Eye, Pencil, Lock, Trash2, Undo2, ChevronDown, ChevronRight, Search, KeyRound, ShieldCheck, Landmark, Unplug, Store } from 'lucide-react';
 import { downloadCsv } from '@/lib/exportCsv';
@@ -242,7 +242,7 @@ export default function UsuariosPage() {
           {c.comercio && <Etiqueta tono={c.comercio.dispersionModo === 'manual' ? 'neutro' : 'bien'}>{{ manual: 'Retiros a mano', trendpay: 'Retiros TrendPay', branch: 'Retiros Branch' }[c.comercio.dispersionModo]}</Etiqueta>}
         </div>
         <div className="adm-acciones">
-          <Btn icono={<KeyRound />} title="Llaves del Branch de Kushki de esta empresa" onClick={() => abrirBranch(c)}>{c.comercio ? 'Cambiar llaves' : 'Asignar Branch'}</Btn>
+          <Btn icono={<KeyRound />} title={c.comercio ? `Public Key guardada: ${c.comercio.publicTermina}` : 'Guarda las llaves de Kushki de esta empresa'} onClick={() => abrirBranch(c)}>{c.comercio ? 'Cambiar llaves' : 'Asignar Branch'}</Btn>
           {c.comercio && (
             <>
               <Btn variant="ghost" icono={<ShieldCheck />} disabled={verificarBranch.isPending} onClick={() => verificarBranch.mutate(c)}
@@ -268,7 +268,6 @@ Salen del saldo de dispersión de ${c.nombre} en Kushki (ambiente ${c.comercio!.
               </SelectIcono>
               <Btn variant="danger" icono={<Unplug />} title="Esta empresa y sus sedes dejan de cobrar con QR Bre-B" disabled={quitarBranch.isPending}
                 onClick={() => { if (window.confirm(`¿Quitar el Branch de ${c.nombre}? Sus clientes dejarán de ver Bre-B.`)) quitarBranch.mutate(c); }}>Quitar Branch</Btn>
-              <span className="adm-mono">Llave {c.comercio.publicTermina}</span>
             </>
           )}
         </div>
@@ -278,9 +277,9 @@ Salen del saldo de dispersión de ${c.nombre} en Kushki (ambiente ${c.comercio!.
 
   let filas: React.ReactNode;
   if (isLoading) {
-    filas = <Tr><Td className="adm-vacio" colSpan={7}>Cargando…</Td></Tr>;
+    filas = <Tr><Td className="adm-vacio" colSpan={5}>Cargando…</Td></Tr>;
   } else if (cuentas.length === 0) {
-    filas = <Tr><Td className="adm-vacio" colSpan={7}>No hay cuentas con ese criterio</Td></Tr>;
+    filas = <Tr><Td className="adm-vacio" colSpan={5}>No hay cuentas con ese criterio</Td></Tr>;
   } else {
     filas = cuentas.flatMap((c) => {
       const abierta = abiertas.has(c.userId) || (q !== '' && c.subcuentas.length > 0);
@@ -296,15 +295,13 @@ Salen del saldo de dispersión de ${c.nombre} en Kushki (ambiente ${c.comercio!.
               <Avatar name={c.nombre||'?'} />
               <div>
                 <strong>{c.nombre}</strong>
+                <small>CC {c.cedula}{conSedes && ` · ${c.subcuentas.length} ${c.subcuentas.length === 1 ? 'sede' : 'sedes'}`}</small>
                 <small>{c.correo}</small>
-                {conSedes && <small>{c.subcuentas.length} {c.subcuentas.length === 1 ? 'sede' : 'sedes'}</small>}
               </div>
             </div>
           </Td>
-          <Td className="adm-mono">{c.cedula}</Td>
           <Td className="adm-monto">{fmt(c.saldo||0)}</Td>
-          <Td><KycBadge nivel={c.kycNivel||1} /></Td>
-          <Td><StatusBadge status={c.bloqueado?'bloqueado':'activo'} /></Td>
+          <Td><StatusBadge status={c.bloqueado?'bloqueado':'activo'} /><small>KYC nivel {c.kycNivel||1}</small></Td>
           <Td>{celdaKushki(c)}</Td>
           <Td>
             {acciones(c)}
@@ -317,16 +314,14 @@ Salen del saldo de dispersión de ${c.nombre} en Kushki (ambiente ${c.comercio!.
           <Td>
             <div className="adm-quien">
               <Avatar name={s.nombre||'?'} size={32} />
-              <div><strong>{s.nombre}</strong><small>Sede · {s.correo}</small></div>
+              <div><strong>{s.nombre}</strong><small>Sede · CC {s.cedula}</small><small>{s.correo}</small></div>
             </div>
           </Td>
-          <Td className="adm-mono">{s.cedula}</Td>
-          <Td className="adm-gris">Saldo de la empresa</Td>
-          <Td><KycBadge nivel={s.kycNivel||1} /></Td>
-          <Td><StatusBadge status={s.bloqueado?'bloqueado':'activo'} /></Td>
+          <Td className="adm-gris">De la empresa</Td>
+          <Td><StatusBadge status={s.bloqueado?'bloqueado':'activo'} /><small>KYC nivel {s.kycNivel||1}</small></Td>
           <Td>
             {s.puedeRecargar
-              ? <span className="adm-gris">Usa el Branch de {c.nombre}</span>
+              ? <span className="adm-gris">Usa el de la empresa</span>
               : <Etiqueta tono="espera">Sin permiso de recargar</Etiqueta>}
           </Td>
           <Td>{acciones(s, c)}</Td>
@@ -355,7 +350,7 @@ Salen del saldo de dispersión de ${c.nombre} en Kushki (ambiente ${c.comercio!.
         <div className="adm-texto">
           Cada empresa (cuenta padre) muestra sus sedes al pulsar la flecha. El Branch de Kushki es de la empresa: el pago de un QR de Bre-B entra a su comercio y todas sus sedes lo usan.
         </div>
-        <Table headers={['Empresa / usuario','Cédula','Saldo','KYC','Estado','Kushki (QR Bre-B)','Acciones']} numericas={['Saldo']}>
+        <Table headers={['Empresa / usuario','Saldo','Estado','Kushki (QR Bre-B)','Acciones']} numericas={['Saldo']}>
           {filas}
         </Table>
         {paginas > 1 && (

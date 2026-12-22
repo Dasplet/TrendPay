@@ -999,8 +999,10 @@ a.adm-aviso:hover { background: rgba(var(--adm-fg-rgb), .03); }
 .adm-celda-kushki { display: grid; grid-template-columns: minmax(0, 1fr); justify-items: start; gap: 8px; padding: 4px 0; }
 .adm-celda-kushki > div { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; }
 .adm-celda-kushki > div:has(button) { gap: 4px; }
-.adm-celda-kushki .adm-mono { margin-left: 4px; }
-@media (min-width: 641px) { .adm-celda-kushki > div { flex-wrap: nowrap; white-space: nowrap; } }
+/* Pantallas medianas: los íconos bajan a otra línea antes que cortar la tabla */
+@media (min-width: 641px) and (max-width: 1240px) { .adm-table .adm-acciones { flex-wrap: wrap; min-width: 104px; } .adm-table .adm-celda-kushki .adm-acciones { flex-wrap: nowrap; } .adm-table .adm-fila-hija td:first-child { min-width: 200px; } }
+/* max-content: la columna nunca queda más angosta que su contenido (si no, se encima con Acciones) */
+@media (min-width: 641px) { .adm-celda-kushki { grid-template-columns: max-content; } .adm-celda-kushki > div { flex-wrap: nowrap; white-space: nowrap; } }
 .adm-barra-tabla { width: 176px; padding: 0; }
 .adm-fila-total td { font-weight: 600; }
 .adm-cifras-grandes strong { font-size: 32px; line-height: 40px; }
