@@ -3,7 +3,7 @@
 import type { ReactNode } from 'react';
 import Link from 'next/link';
 
-// Piezas del dashboard: barras de comparación, avisos y enlaces de panel. Un solo acento por gráfica: el morado marca
+// Piezas del dashboard: barras de comparación, avisos y enlaces de panel. Un solo acento por gráfica: el naranja marca
 // lo que manda y el resto va en gris.
 
 export function clamp(n: number, min = 0, max = 100) {

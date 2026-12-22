@@ -39,9 +39,9 @@ export function Providers({ children }: Readonly<{ children: React.ReactNode }>)
         position="bottom-center"
         toastOptions={{
           style: {
-            background: '#1e1a45',
+            background: '#26262a',
             color: '#fff',
-            border: '1px solid rgba(133,46,199,.3)',
+            border: '1px solid rgba(242,106,27,.4)',
             borderRadius: '12px',
           },
           success: { iconTheme: { primary: '#6CC998', secondary: '#fff' } },

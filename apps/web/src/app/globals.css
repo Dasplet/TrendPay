@@ -5,7 +5,7 @@
 :root {
   --brand-bg:      #252547;
   --brand-sidebar: #1a0840;
-  --brand-accent:  #852EC7;
+  --brand-accent:  #F26A1B;
   --brand-muted:   #AE93AA;
   --brand-success: #6CC998;
   --brand-danger:  #C0392B;
@@ -61,7 +61,7 @@
   --adm-muted:     #6b5b78;
   --adm-muted-rgb: 107,91,120;
 
-  --logo-color:    #852EC7;
+  --logo-color:    #000000;
 
   color-scheme: only light; /* "only" evita que Android/Chrome oscurezcan a la fuerza el modo claro */
 }
@@ -114,9 +114,9 @@ input, select, textarea {
 /* Casillas y opciones: no deben heredar el ancho ni el relleno de los campos de texto */
 input[type="checkbox"], input[type="radio"] {
   width: 18px; height: 18px; padding: 0; flex: none; margin: 0;
-  accent-color: #852EC7; cursor: pointer; border-radius: 5px;
+  accent-color: var(--brand-accent); cursor: pointer; border-radius: 5px;
 }
-input:focus, select:focus { border-color: #852EC7; }
+input:focus, select:focus { border-color: var(--brand-accent); }
 input::placeholder { color: rgba(174,147,170,.5); }
 
 .nf-swing { transform-box: view-box; animation: nf-swing 5.5s ease-in-out infinite; }
@@ -128,7 +128,7 @@ input::placeholder { color: rgba(174,147,170,.5); }
 .nf-boton:hover { transform: translateY(-2px); box-shadow: 0 20px 28px -12px rgba(133,46,199,.85); }
 
 /* ================================
-   Cuenta de usuario y panel. Superficies grises, una línea fina y un solo acento: el morado
+   Cuenta de usuario y panel. Superficies grises, una línea fina y un solo acento: el naranja
    de la marca. El bloque cuadrado del logo marca lo actual (pantalla abierta, mes en
    curso, estado en vivo). El rojo queda para lo rechazado. Medidas en múltiplos de 4.
    Los mismos colores y piezas los usa el panel de administración (.adm-shell).
@@ -144,9 +144,10 @@ input::placeholder { color: rgba(174,147,170,.5); }
   --tp-danger:     #f2666e;
   --tp-linea:      rgba(237,237,239,.09);
   --tp-alzado:     #26262a;
-  --tp-acento:     #852EC7;
-  --tp-acento-texto: #c592f2;
-  --tp-espera:     #d4a017;
+  --tp-acento:     #F26A1B;
+  --tp-sobre-acento: #1a181d; /* texto sobre el naranja: el blanco no se lee bien */
+  --tp-acento-texto: #ff9b54;
+  --tp-espera:     #e6c229;
   --tp-curva:      cubic-bezier(.22, 1, .36, 1);
   --tp-borde:      rgba(237,237,239,.16);
 }
@@ -170,12 +171,12 @@ input::placeholder { color: rgba(174,147,170,.5); }
   --tp-linea:      rgba(26,24,29,.1);
   --tp-borde:      rgba(26,24,29,.2);
   --tp-alzado:     #efeff1;
-  --tp-acento-texto: #6f22ab;
-  --tp-espera:     #9a7208;
+  --tp-acento-texto: #b04500;
+  --tp-espera:     #7d6600;
 }
 :is(.tp-user-shell, .tp-acceso, .adm-shell) :is(a, button, summary):focus-visible { outline: 2px solid var(--tp-acento-texto); outline-offset: 2px; }
 
-/* Logo de TrendPay: imagen transparente pintada con el color del tema (blanco en oscuro, morado en claro) */
+/* Logo de TrendPay: imagen transparente pintada con el color del tema (blanco en oscuro, negro en claro) */
 .tp-logo-mark {
   display: inline-block;
   flex: 0 0 auto;
@@ -360,8 +361,8 @@ input::placeholder { color: rgba(174,147,170,.5); }
 .tp-action-card svg { flex: 0 0 auto; color: var(--adm-muted); stroke-width: 1.5; }
 .tp-action-card:hover { background: var(--tp-alzado); }
 .tp-action-card:active { transform: scale(.98); }
-.tp-action-principal { background: var(--tp-acento); border-color: var(--tp-acento); color: #fff; font-weight: 600; }
-.tp-action-principal svg { color: #fff; }
+.tp-action-principal { background: var(--tp-acento); border-color: var(--tp-acento); color: var(--tp-sobre-acento); font-weight: 600; }
+.tp-action-principal svg { color: inherit; }
 .tp-action-principal:hover { background: #7527b0; }
 
 /* Gráfica de saldo mensual */
@@ -536,7 +537,7 @@ a.tp-profile-option:hover { background: rgba(var(--adm-fg-rgb), .03); }
 .tp-button:disabled, .tp-button[aria-disabled="true"] { cursor: not-allowed; opacity: .45; }
 .tp-button-row { display: flex; gap: 8px; }
 .tp-button-row > * { flex: 1; }
-.tp-button-primary { color: #fff; background: var(--tp-acento); font-weight: 600; }
+.tp-button-primary { color: var(--tp-sobre-acento); background: var(--tp-acento); font-weight: 600; }
 .tp-button-primary:hover:not(:disabled) { background: #7527b0; }
 .tp-button-secondary { color: var(--adm-text); background: transparent; border-color: var(--tp-borde); }
 :is(.tp-button-secondary, .tp-button-ghost, .tp-button-danger):hover:not(:disabled) { background: var(--tp-alzado); }
@@ -921,7 +922,7 @@ a.adm-aviso:hover { background: rgba(var(--adm-fg-rgb), .03); }
 .adm-btn:active:not(:disabled) { transform: scale(.98); }
 .adm-btn:disabled { opacity: .45; cursor: not-allowed; }
 .adm-btn-ghost { border-color: var(--tp-linea); }
-.adm-btn-primary { border-color: var(--tp-acento); background: var(--tp-acento); color: #fff; font-weight: 600; }
+.adm-btn-primary { border-color: var(--tp-acento); background: var(--tp-acento); color: var(--tp-sobre-acento); font-weight: 600; }
 .adm-btn-primary:hover:not(:disabled) { background: #7527b0; }
 .adm-btn-danger { color: var(--tp-danger); }
 .adm-btn-ancho { width: 100%; }

@@ -25,12 +25,12 @@ export function SplashScreen({ onDone }: Readonly<{ onDone: () => void }>) {
       </div>
       <div style={{ width:240, marginBottom:16 }}>
         <div style={{ height:3, background:'rgba(255,255,255,.1)', borderRadius:2, overflow:'hidden' }}>
-          <div style={{ height:'100%', borderRadius:2, background:'linear-gradient(90deg,#852EC7,#6CC998)', width:`${progress}%`, transition:'width .4s cubic-bezier(.4,0,.2,1)' }}/>
+          <div style={{ height:'100%', borderRadius:2, background:'#F26A1B', width:`${progress}%`, transition:'width .4s cubic-bezier(.4,0,.2,1)' }}/>
         </div>
       </div>
       <div style={{ fontSize:13, color:'rgba(255,255,255,.45)', height:20 }}>{phases[phase]}</div>
       <div style={{ display:'flex', gap:6, marginTop:32 }}>
-        {[0,1,2].map(i => <div key={i} style={{ width:6, height:6, borderRadius:'50%', background:'#852EC7', animation:`pulse 1.2s ease-in-out ${i*0.2}s infinite` }}/>)}
+        {[0,1,2].map(i => <div key={i} style={{ width:6, height:6, borderRadius:'50%', background:'#F26A1B', animation:`pulse 1.2s ease-in-out ${i*0.2}s infinite` }}/>)}
       </div>
       <style>{`@keyframes pulse{0%,80%,100%{opacity:.2;transform:scale(.8)}40%{opacity:1;transform:scale(1.2)}}`}</style>
     </div>

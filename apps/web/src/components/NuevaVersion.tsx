@@ -55,9 +55,9 @@ export function NuevaVersion() {
 
   if (!hayNueva) return null;
   return (
-    <div role="status" style={{ position: 'fixed', left: '50%', bottom: 20, transform: 'translateX(-50%)', zIndex: 9999, display: 'flex', alignItems: 'center', gap: 12, padding: '10px 16px', borderRadius: 14, background: '#1e1a45', color: '#fff', border: '1px solid rgba(133,46,199,.6)', boxShadow: '0 8px 30px rgba(0,0,0,.4)', fontSize: 13, maxWidth: 'calc(100vw - 32px)' }}>
+    <div role="status" style={{ position: 'fixed', left: '50%', bottom: 20, transform: 'translateX(-50%)', zIndex: 9999, display: 'flex', alignItems: 'center', gap: 12, padding: '10px 16px', borderRadius: 14, background: '#26262a', color: '#fff', border: '1px solid rgba(242,106,27,.6)', boxShadow: '0 8px 30px rgba(0,0,0,.4)', fontSize: 13, maxWidth: 'calc(100vw - 32px)' }}>
       <span>Hay una versión nueva de TrendPay. {enCobro ? 'Se actualizará cuando termines este cobro.' : `Se actualiza sola en ${segundos} s.`}</span>
-      {!enCobro && <button type="button" onClick={() => window.location.reload()} style={{ background: '#852EC7', color: '#fff', border: 'none', borderRadius: 8, padding: '6px 12px', fontWeight: 700, cursor: 'pointer' }}>Actualizar ahora</button>}
+      {!enCobro && <button type="button" onClick={() => window.location.reload()} style={{ background: '#F26A1B', color: '#1a181d', border: 'none', borderRadius: 8, padding: '6px 12px', fontWeight: 700, cursor: 'pointer' }}>Actualizar ahora</button>}
     </div>
   );
 }
