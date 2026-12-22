@@ -3,7 +3,7 @@ import { z } from 'zod';
 import { authenticate, requireAdmin } from '../middleware/auth';
 import { walletLimiter } from '../middleware/rateLimiter';
 import { conCuenta } from '../utils/cuentas';
-import { crearCuentaDemo, reiniciarCuentaDemo, listarCuentasDemo, ErrorDemo } from '../utils/demo';
+import { crearCuentaDemo, reiniciarCuentaDemo, eliminarCuentaDemo, listarCuentasDemo, ErrorDemo } from '../utils/demo';
 import { prisma } from '../index';
 import { logger } from '../utils/logger';
 
@@ -12,6 +12,7 @@ import { logger } from '../utils/logger';
 // GET  /api/demo/admin                        → empresas demo (administrador)
 // POST /api/demo/admin  { cedula, nombre, pin } → crea una empresa demo con una tienda (administrador)
 // POST /api/demo/admin/:id/reiniciar          → reinicia una empresa demo (administrador)
+// DELETE /api/demo/admin/:id                  → borra una empresa demo con todo lo suyo (administrador)
 const router = Router();
 
 const responderError = (res: Response, err: any, accion: string) => {
@@ -57,6 +58,17 @@ router.post('/admin/:id/reiniciar', authenticate, requireAdmin, async (req: Requ
     await reiniciarCuentaDemo(req.params.id);
     res.json({ ok: true, mensaje: 'Cuenta demo reiniciada', cuentas: await listarCuentasDemo() });
   } catch (err: any) { responderError(res, err, 'reiniciar'); }
+});
+
+router.delete('/admin/:id', authenticate, requireAdmin, async (req: Request, res: Response) => {
+  try {
+    const demo = await prisma.user.findUnique({ where: { id: req.params.id }, select: { cedula: true, nombre: true } });
+    await eliminarCuentaDemo(req.params.id);
+    await prisma.auditLog.create({
+      data: { userId: req.user!.id, accion: 'ELIMINAR_CUENTA_DEMO', tabla: 'users', registroId: req.params.id, ip: req.ip, datos: { cedula: demo?.cedula, nombre: demo?.nombre } },
+    }).catch(() => {});
+    res.json({ ok: true, mensaje: 'Cuenta demo eliminada', cuentas: await listarCuentasDemo() });
+  } catch (err: any) { responderError(res, err, 'eliminar'); }
 });
 
 export default router;

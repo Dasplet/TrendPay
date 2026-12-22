@@ -111,6 +111,43 @@ export async function reiniciarCuentaDemo(titularId: string): Promise<void> {
   logger.info('Cuenta demo reiniciada', { titularId });
 }
 
+// Borra la empresa demo por completo: ella, su tienda, sus datáfonos y todos sus movimientos. A diferencia de una cuenta real, aquí
+// no hay dinero ni contabilidad que conservar, así que no espera ningún plazo y la cédula queda libre para crear otra demo.
+export async function eliminarCuentaDemo(titularId: string): Promise<void> {
+  await titularDemo(titularId);
+  await prisma.$transaction(async (tx) => {
+    const sedes = await tx.user.findMany({ where: { cuentaPadreId: titularId }, select: { id: true, esDemo: true } });
+    // Por seguridad: si una cuenta real colgara de esta empresa, no se borra nada
+    if (sedes.some((s) => !s.esDemo)) throw new ErrorDemo(409, 'Esta empresa demo tiene una cuenta real asociada; no se borró nada');
+    const miembros = [titularId, ...sedes.map((s) => s.id)];
+    const deMiembros = { userId: { in: miembros } };
+    const billeteras = (await tx.wallet.findMany({ where: deMiembros, select: { id: true } })).map((w) => w.id);
+    const terminales = (await tx.terminalKushki.findMany({ where: { titularId: { in: miembros } }, select: { id: true } })).map((t) => t.id);
+
+    await tx.marcaVentaCaja.deleteMany({ where: { titularId } });
+    await tx.cobroDatafono.deleteMany({ where: { OR: [{ terminalId: { in: terminales } }, deMiembros] } });
+    await tx.terminalKushki.deleteMany({ where: { id: { in: terminales } } });
+    await tx.transaction.deleteMany({ where: { OR: [{ walletId: { in: billeteras } }, deMiembros] } });
+    await tx.qrCode.deleteMany({ where: { walletId: { in: billeteras } } });
+    await tx.kushkiPayment.deleteMany({ where: deMiembros });
+    await tx.rapydPayment.deleteMany({ where: deMiembros });
+    await tx.withdrawal.deleteMany({ where: deMiembros });
+    await tx.bankAccount.deleteMany({ where: deMiembros });
+    await tx.comercioKushki.deleteMany({ where: deMiembros });
+    await tx.comercioKushkiOne.deleteMany({ where: deMiembros });
+    await tx.userAuditLog.deleteMany({ where: deMiembros });
+    await tx.auditLog.deleteMany({ where: deMiembros });
+    await tx.referral.deleteMany({ where: { OR: [{ referidorId: { in: miembros } }, { referidoId: { in: miembros } }] } });
+    await tx.user.updateMany({ where: { referidoPorId: { in: miembros } }, data: { referidoPorId: null } });
+    await tx.config.deleteMany({ where: { clave: { in: [`comision_datafono_pct:${titularId}`, `limite_diario:${titularId}`] } } });
+    await tx.wallet.deleteMany({ where: { id: { in: billeteras } } });
+    // Sesiones, notificaciones, huellas y códigos se borran en cascada con cada usuario
+    await tx.user.deleteMany({ where: { cuentaPadreId: titularId, esDemo: true } });
+    await tx.user.deleteMany({ where: { id: titularId, esDemo: true } });
+  }, { timeout: 30_000 });
+  logger.info('Cuenta demo eliminada', { titularId });
+}
+
 // Historial de ejemplo de las últimas dos semanas: ventas con datáfono y cobros con QR en las dos tiendas y un retiro.
 // Cada movimiento lleva la comisión vigente y el saldo antes/después encadenado, igual que uno real.
 async function sembrarHistorial(titularId: string): Promise<void> {

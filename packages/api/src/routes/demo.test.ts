@@ -151,6 +151,36 @@ describe('Cuenta demo: dinero ficticio, aislada de Kushki, de los bancos y de la
     expect(await prisma.transaction.count({ where: { userId: real.id } })).toBe(1);
   });
 
+  it('eliminar: borra la demo y su tienda por completo, libera la cédula y nunca toca una cuenta real', async () => {
+    const { admin, titular, centro } = await crearDemo();
+    const real = await crearUsuarioDePrueba({ saldo: 80_000 });
+    const eliminar = (id: string, quien: typeof admin = admin) => request(app).delete(`/api/demo/admin/${id}`).set(auth(quien));
+
+    expect((await eliminar(titular.id, titular)).status).toBe(403); // solo un administrador
+    expect((await eliminar(real.id)).status).toBe(404);
+    expect((await eliminar(centro.id)).status).toBe(404); // se borra la empresa entera, no una tienda suelta
+    expect(await saldoDe(real.id)).toBe(80_000);
+
+    // Una cuenta real asociada a la demo impide borrar, y no se borra nada a medias
+    await prisma.user.update({ where: { id: real.id }, data: { cuentaPadreId: titular.id } });
+    expect((await eliminar(titular.id)).status).toBe(409);
+    expect(await prisma.transaction.count({ where: { wallet: { userId: titular.id } } })).toBeGreaterThan(0);
+    await prisma.user.update({ where: { id: real.id }, data: { cuentaPadreId: null } });
+
+    const r = await eliminar(titular.id);
+    expect(r.status).toBe(200);
+    expect(r.body.cuentas).toHaveLength(0);
+    const ids = [titular.id, centro.id];
+    expect(await prisma.user.count({ where: { id: { in: ids } } })).toBe(0);
+    expect(await prisma.transaction.count({ where: { userId: { in: ids } } })).toBe(0);
+    expect(await prisma.terminalKushki.count({ where: { titularId: titular.id } })).toBe(0);
+    expect(await prisma.user.count({ where: { id: real.id } })).toBe(1);
+    expect((await eliminar(titular.id)).status).toBe(404);
+
+    const otra = await request(app).post('/api/demo/admin').set(auth(admin)).send({ cedula: CEDULA, nombre: 'Otra demo', pin: '2468' });
+    expect(otra.status).toBe(201);
+  });
+
   it('no permite crear una demo con una cédula que ya existe', async () => {
     const { admin } = await crearDemo();
     const r = await request(app).post('/api/demo/admin').set(auth(admin)).send({ cedula: CEDULA, nombre: 'Otra demo', pin: '2468' });

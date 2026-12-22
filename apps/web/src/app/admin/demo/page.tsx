@@ -2,7 +2,7 @@
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import toast from 'react-hot-toast';
-import { RotateCcw } from 'lucide-react';
+import { RotateCcw, Trash2 } from 'lucide-react';
 import { demoApi } from '@/lib/api';
 import { Panel, PanelHeader, Btn, fmt } from '@/components/admin/ui';
 
@@ -26,6 +26,13 @@ export default function DemoPage() {
     onSuccess: (d) => { toast.success(d.mensaje); queryClient.setQueryData(['admin-demo'], d.cuentas); },
     onError: (e: any) => toast.error(e.response?.data?.mensaje || 'No se pudo reiniciar la cuenta demo'),
   });
+
+  const eliminar = useMutation({
+    mutationFn: async (id: string) => (await demoApi.eliminarAdmin(id)).data,
+    onSuccess: (d) => { toast.success(d.mensaje); queryClient.setQueryData(['admin-demo'], d.cuentas); },
+    onError: (e: any) => toast.error(e.response?.data?.mensaje || 'No se pudo eliminar la cuenta demo'),
+  });
+  const ocupado = reiniciar.isPending || eliminar.isPending;
 
   const valido = /^\d{6,18}$/.test(form.cedula) && form.nombre.trim().length >= 3 && /^\d{4}$/.test(form.pin);
 
@@ -53,9 +60,14 @@ export default function DemoPage() {
                   {c.sedes.map((s) => <small key={s.cedula}>{s.nombre}: cédula {s.cedula}</small>)}
                   <small>Las dos entran con el PIN que elegiste al crearla.</small>
                 </div>
-                <Btn disabled={reiniciar.isPending} onClick={() => { if (globalThis.confirm(`¿Reiniciar «${c.nombre}»? Se borra lo que se hizo en ella y vuelve el historial de ejemplo.`)) reiniciar.mutate(c.id); }}>
+                <div className="adm-filas-botones">
+                <Btn disabled={ocupado} onClick={() => { if (globalThis.confirm(`¿Reiniciar «${c.nombre}»? Se borra lo que se hizo en ella y vuelve el historial de ejemplo.`)) reiniciar.mutate(c.id); }}>
                   <RotateCcw size={16} /> {reiniciar.isPending && reiniciar.variables === c.id ? 'Reiniciando…' : 'Reiniciar demo'}
                 </Btn>
+                <Btn variant="danger" disabled={ocupado} onClick={() => { if (globalThis.confirm(`¿Eliminar «${c.nombre}» (cédula ${c.cedula}) y su tienda? Se borran con todos sus movimientos de ejemplo y no se puede deshacer.`)) eliminar.mutate(c.id); }}>
+                  <Trash2 size={16} /> {eliminar.isPending && eliminar.variables === c.id ? 'Eliminando…' : 'Eliminar'}
+                </Btn>
+                </div>
               </div>
             ))}
           </div>

@@ -195,6 +195,7 @@ export const demoApi = {
   cuentas:        () => api.get('/demo/admin'),
   crear:          (data: { cedula: string; nombre: string; pin: string }) => api.post('/demo/admin', data),
   reiniciarAdmin: (id: string) => api.post(`/demo/admin/${id}/reiniciar`),
+  eliminarAdmin:  (id: string) => api.delete(`/demo/admin/${id}`),
 };
 
 export const adminApi = {
