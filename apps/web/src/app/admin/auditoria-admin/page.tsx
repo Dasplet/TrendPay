@@ -33,6 +33,7 @@ const ACTION_STYLE: Record<string, { label: string; tono: Tono }> = {
   PROGRAMAR_ELIMINACION:  { label: 'Eliminación programada', tono: 'espera' },
   CANCELAR_ELIMINACION:   { label: 'Eliminación cancelada', tono: 'bien' },
   LIMPIAR_DATOS:          { label: 'Limpieza de datos de prueba', tono: 'mal' },
+  ELIMINAR_RETIROS_PRUEBA: { label: 'Retiros de prueba eliminados', tono: 'mal' },
   CREAR_TERMINAL_KUSHKI:  { label: 'Datáfono registrado', tono: 'neutro' },
   EDITAR_TERMINAL_KUSHKI: { label: 'Datáfono editado', tono: 'neutro' },
   GUARDAR_BUSINESS_CODE_KUSHKI_ONE: { label: 'Business-Code de Kushki One asignado', tono: 'neutro' },
