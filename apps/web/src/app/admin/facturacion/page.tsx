@@ -13,6 +13,8 @@ export default function FacturacionPage() {
   const [abierta, setAbierta] = useState<string | null>(null);
   const { data, isLoading } = useQuery({ queryKey: ['admin-facturacion', mes], queryFn: () => adminApi.facturacion(mes), select: (d) => d.data });
   const empresas: EmpresaComisiones[] = data?.empresas ?? [];
+  // Con una sola empresa su detalle sale abierto de una vez ('' = la cerraron a mano)
+  const visible = abierta ?? (empresas.length === 1 ? empresas[0].titularId : '');
 
   return (
     <Panel>
@@ -34,12 +36,12 @@ export default function FacturacionPage() {
       {!isLoading && empresas.length === 0 && <p className="adm-vacio">No hubo comisiones en este mes</p>}
       {empresas.map((e) => (
         <div key={e.titularId}>
-          <button type="button" className="adm-desplegar" aria-expanded={abierta === e.titularId} onClick={() => setAbierta(abierta === e.titularId ? null : e.titularId)}>
+          <button type="button" className="adm-desplegar" aria-expanded={visible === e.titularId} onClick={() => setAbierta(visible === e.titularId ? '' : e.titularId)}>
             <div><strong>{e.nombre}</strong><span className="adm-sub">{e.operaciones.toLocaleString('es-CO')} operaciones</span></div>
             <strong>{fmt(e.comision)}</strong>
             <ChevronDown size={16} />
           </button>
-          {abierta === e.titularId && <CuentaDeCobro empresa={e} mes={mes} />}
+          {visible === e.titularId && <CuentaDeCobro empresa={e} mes={mes} />}
         </div>
       ))}
     </Panel>

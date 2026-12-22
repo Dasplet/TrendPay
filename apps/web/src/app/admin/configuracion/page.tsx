@@ -20,7 +20,7 @@ export default function ConfiguracionPage() {
     <div className="adm-pila">
       <Panel>
         <PanelHeader title="Seguridad de credenciales y archivos" />
-        <div className="adm-filas">
+        <div className="adm-filas adm-filas-doble">
           <EstadoFila ok={seg?.secretosAws?.activo} titulo="Credenciales en AWS Secrets Manager"
             detalle={seg?.secretosAws?.activo ? `${seg.secretosAws.cargados} credenciales cargadas desde AWS al arrancar` : 'Siguen en las variables de Railway'} />
           <EstadoFila ok={seg?.llaveKms} titulo="Llave de cifrado protegida por AWS KMS"

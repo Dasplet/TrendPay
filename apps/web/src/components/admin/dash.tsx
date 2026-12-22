@@ -51,7 +51,7 @@ export function KpiRing({ title, value, ringPct, ringLabel, color, sub, subColor
         <Ring pct={ringPct} color={color} label={ringLabel} />
         <div style={{ minWidth: 0 }}>
           {/* cqi: el número se achica con su tarjeta para que un monto largo nunca se salga */}
-          <div style={{ fontSize: 'clamp(16px, 8.4cqi, 26px)', fontWeight: 900, color: 'var(--adm-text)', letterSpacing: '-.5px', lineHeight: 1.1, whiteSpace: 'nowrap' }}>{value}</div>
+          <div style={{ fontSize: 'clamp(16px, 8cqi, 26px)', fontWeight: 900, color: 'var(--adm-text)', letterSpacing: '-.5px', lineHeight: 1.1, whiteSpace: 'nowrap' }}>{value}</div>
           <div style={{ fontSize: 12, fontWeight: 600, color: subColor || 'var(--adm-muted)', marginTop: 4 }}>{sub}</div>
         </div>
       </div>
@@ -122,7 +122,7 @@ export function AlertItem({ nivel, titulo, detalle, href }: Readonly<{ nivel: Ni
 // ── Franja inferior de cifras ──
 export function StatStrip({ items }: Readonly<{ items: Array<{ label: string; value: string; color?: string }> }>) {
   return (
-    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(190px, 1fr))', background: 'var(--adm-panel)', border: '1px solid rgba(242,106,27,.18)', borderRadius: 16 }}>
+    <div className="adm-dash-4" style={{ background: 'var(--adm-panel)', border: '1px solid rgba(242,106,27,.18)', borderRadius: 16 }}>
       {items.map((it, i) => (
         <div key={it.label} style={{ padding: '16px 22px', borderLeft: i ? '1px solid rgba(var(--adm-fg-rgb),.07)' : 'none' }}>
           <div style={{ fontSize: 10.5, fontWeight: 800, letterSpacing: '.8px', textTransform: 'uppercase', color: 'var(--adm-muted)', marginBottom: 6 }}>{it.label}</div>

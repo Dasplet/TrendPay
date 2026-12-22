@@ -136,7 +136,7 @@ export default function ReportesPage() {
   );
 
   return (
-    <div className="adm-grid-1-1">
+    <div className="adm-grid-1-1 adm-parejo">
       <Panel>
         <PanelHeader title="Exportación de datos" />
         {filas(EXPORTS)}

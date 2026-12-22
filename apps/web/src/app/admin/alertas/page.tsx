@@ -34,7 +34,7 @@ export default function AlertasPage() {
   const alertas = data?.alertas ?? [];
 
   return (
-    <div className="adm-pila">
+    <div className="adm-grid-2-1 adm-parejo">
       <Panel>
         <PanelHeader title={alertas.length ? `Alertas de riesgo activas (${alertas.length})` : 'Alertas de riesgo'} />
         {isLoading && <div className="adm-vacio">Cargando…</div>}

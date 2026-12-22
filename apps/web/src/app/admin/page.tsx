@@ -166,8 +166,6 @@ export default function AdminDashboard() {
   const nuevos7d = users.filter((u) => u.createdAt && Date.now() - new Date(u.createdAt).getTime() < 7 * 86_400_000).length;
   const ticket = cobrosExitosos ? volumen / cobrosExitosos : 0; // promedio por cobro
 
-  const grid = (min: number) => ({ display: 'grid', gridTemplateColumns: `repeat(auto-fit, minmax(${min}px, 1fr))`, gap: 14 } as const);
-
   return (
     <div className="adm-clasico" style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10 }}>
@@ -210,7 +208,7 @@ export default function AdminDashboard() {
       <Rentabilidad datos={rentData} ambito={ambito} periodoLabel={periodoLabel} />
 
       {/* Operaciones, gráfica y canales */}
-      <div style={grid(320)}>
+      <div className="adm-dash-1-2">
         <Panel>
           <PanelTitle title="Operaciones por tipo" sub={`${porTipo.reduce((s, t) => s + t.cantidad, 0).toLocaleString("es-CO")} operaciones · ${periodoLabel}`} />
           <div style={{ padding: '14px 20px 8px' }}>
@@ -221,9 +219,11 @@ export default function AdminDashboard() {
           </div>
         </Panel>
 
-        <Panel style={{ gridColumn: 'span 2', minWidth: 0 }}>
+        <Panel style={{ display: 'flex', flexDirection: 'column', minWidth: 0 }}>
           <PanelTitle title="Volumen vs comisiones" sub={`Dinero movido y comisiones cobradas · ${periodoLabel} · por ${agrupadoPor[chartData?.granularidad] ?? "día"}`} />
-          <div style={{ padding: '8px 14px 10px', height: 300 }}>
+          {/* La gráfica ocupa todo el alto que deja el panel de al lado */}
+          <div style={{ position: 'relative', flex: 1, minHeight: 300 }}>
+            <div style={{ position: 'absolute', inset: '8px 14px 10px' }}>
             <ResponsiveContainer width="100%" height="100%">
               <AreaChart data={serie} margin={{ top: 10, right: 16, left: 6, bottom: 4 }}>
                 <defs>
@@ -239,11 +239,12 @@ export default function AdminDashboard() {
                 <Area type="monotone" dataKey="com" name="Comisiones" stroke={GREEN} strokeWidth={2} fill="url(#gCom)" connectNulls={false} />
               </AreaChart>
             </ResponsiveContainer>
+            </div>
           </div>
         </Panel>
       </div>
 
-      <div style={grid(320)}>
+      <div className="adm-dash-1-1">
         <Panel>
           <PanelTitle title="Cobros por canal" sub={`${ambito} · ${periodoLabel}`} action={<LinkPill href="/admin/datafonos">Ver ventas →</LinkPill>} />
           <div style={{ padding: '14px 20px 8px' }}>
@@ -262,17 +263,10 @@ export default function AdminDashboard() {
             <BarRow label="Rechazados" value={`${Math.round(pct(kRech.cantidad, totalKushki))}%`} pct={pct(kRech.cantidad, totalKushki)} color={RED} sub={`${kRech.cantidad} pagos`} />
           </div>
         </Panel>
-
-        <Panel>
-          <PanelTitle title="Alertas" sub="Calculadas con los datos de ahora" />
-          <div style={{ padding: '4px 20px 10px' }}>
-            {alertas.map((a) => <AlertItem key={a.titulo} {...a} />)}
-          </div>
-        </Panel>
       </div>
 
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(340px, 1fr))', gap: 14 }}>
-        <Panel style={{ gridColumn: 'span 2', minWidth: 0 }}>
+      <div className="adm-dash-2-1">
+        <Panel style={{ minWidth: 0 }}>
           <PanelTitle title="Transacciones recientes" sub={`Los últimos movimientos ${nombreComercio ? `de ${nombreComercio}` : "de la plataforma"} · ${periodoLabel}`} action={<LinkPill href="/admin/transacciones">Ver todas →</LinkPill>} />
           <div style={{ paddingTop: 8 }}>
             <Table headers={['Referencia', 'Descripción', 'Usuario', 'Monto', 'Estado', 'Fecha']}>
@@ -292,16 +286,25 @@ export default function AdminDashboard() {
           </div>
         </Panel>
 
-        <Panel>
-          <PanelTitle title="Saldos en plataforma" sub={`${titulares.length} billeteras · sin contar subcuentas dos veces`} />
-          <div style={{ padding: '10px 20px 12px' }}>
-            <div style={{ fontSize: 26, fontWeight: 900, color: 'var(--adm-text)', letterSpacing: '-.5px', marginBottom: 14 }}>{fmt(totalSaldo)}</div>
-            {[...titulares].sort((a, b) => num(b.saldo) - num(a.saldo)).slice(0, 6).map((u, i) => (
-              <BarRow key={u.id} label={u.nombre?.split(' ').slice(0, 2).join(' ') || '—'} value={fmt(num(u.saldo))} pct={pct(num(u.saldo), totalSaldo)}
-                color={[ACCENT_L, GREEN, BLUE, AMBER, RED, ACCENT][i % 6]} />
-            ))}
-          </div>
-        </Panel>
+        <div className="adm-dash-lado">
+          <Panel>
+            <PanelTitle title="Saldos en plataforma" sub={`${titulares.length} billeteras · sin contar subcuentas dos veces`} />
+            <div style={{ padding: '10px 20px 12px' }}>
+              <div style={{ fontSize: 26, fontWeight: 900, color: 'var(--adm-text)', letterSpacing: '-.5px', marginBottom: 14 }}>{fmt(totalSaldo)}</div>
+              {[...titulares].sort((a, b) => num(b.saldo) - num(a.saldo)).slice(0, 6).map((u, i) => (
+                <BarRow key={u.id} label={u.nombre?.split(' ').slice(0, 2).join(' ') || '—'} value={fmt(num(u.saldo))} pct={pct(num(u.saldo), totalSaldo)}
+                  color={[ACCENT_L, GREEN, BLUE, AMBER, RED, ACCENT][i % 6]} />
+              ))}
+            </div>
+          </Panel>
+
+          <Panel>
+            <PanelTitle title="Alertas" sub="Calculadas con los datos de ahora" />
+            <div style={{ padding: '4px 20px 10px' }}>
+              {alertas.map((a) => <AlertItem key={a.titulo} {...a} />)}
+            </div>
+          </Panel>
+        </div>
       </div>
 
       <StatStrip items={[
@@ -329,7 +332,7 @@ function Rentabilidad({ datos, ambito, periodoLabel }: Readonly<{ datos?: DatosR
     <Panel>
       <PanelTitle title="Rentabilidad" sub={`${ambito} · ${periodoLabel} · comisión de TrendPay menos lo que cobra Kushki${datos?.ivaPct ? ` (con IVA ${datos.ivaPct}%)` : ''}`}
         action={<LinkPill href="/admin/comisiones">Tarifas de Kushki →</LinkPill>} />
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(190px, 1fr))', gap: 12, padding: '14px 20px 6px' }}>
+      <div className="adm-dash-4" style={{ gap: 12, padding: '14px 20px 6px' }}>
         {[
           { l: 'Valor total cobrado', v: fmt(t?.valor ?? 0), s: `${(t?.operaciones ?? 0).toLocaleString('es-CO')} cobros`, c: 'var(--adm-text)' },
           { l: 'Comisión de TrendPay', v: fmt(t?.comision ?? 0), s: 'Lo que pagan los clientes', c: ACCENT_L },

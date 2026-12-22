@@ -48,7 +48,8 @@ export default function ComisionesPage() {
         <Cifra label="Volumen base para la comisión" value={fmt(m.total_volumen||0)} />
       </div>
 
-      <div className="adm-grid-1-1">
+      <div className="adm-grid-1-1 adm-parejo">
+        <div className="adm-pila">
         <Panel>
           <PanelHeader title="Comisión por categoría" />
           <div className="adm-filas">
@@ -89,9 +90,10 @@ export default function ComisionesPage() {
             <p className="adm-suave" style={{ marginTop: 12 }}>Aplica a las operaciones nuevas; las ya hechas conservan la comisión con la que se cobraron.</p>
           </div>
         </Panel>
-      </div>
+        </div>
 
-      <TarifasKushki />
+        <TarifasKushki />
+      </div>
     </div>
   );
 }
