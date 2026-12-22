@@ -143,6 +143,39 @@ describe('Bre-B: token, init y disponibilidad', () => {
     });
   });
 
+  describe('reintento cuando Kushki falla al crear el QR', () => {
+    const FALLA = { message: 'x', response: { status: 400, data: { code: 'T999', message: 'Ha ocurrido un error obteniendo el QR en el init.' } } };
+    const conFallas = (fallas: any[]) => {
+      let n = 0;
+      http.get.mockResolvedValue(CONFIG);
+      http.post.mockImplementation(async (url: string) => {
+        if (String(url).endsWith('/tokens')) { n += 1; return { data: { token: `tok_${n}` } }; }
+        if (fallas[n - 1]) throw fallas[n - 1];
+        return { data: { qr: QR } };
+      });
+    };
+    const inits = () => posts().filter(([u]) => String(u).endsWith('/init'));
+
+    it('pide otro QR con un token nuevo y lo entrega', async () => {
+      conFallas([FALLA]);
+      expect((await iniciarPagoBreB(104_200)).token).toBe('tok_2');
+      expect(inits().map(([, c]) => c.token)).toEqual(['tok_1', 'tok_2']);
+    });
+
+    it('también si Kushki responde 500 o no responde', async () => {
+      conFallas([{ message: 'x', response: { status: 500, data: {} } }]);
+      expect((await iniciarPagoBreB(10_000)).qr).toBe(QR);
+      conFallas([new Error('socket hang up')]);
+      expect((await iniciarPagoBreB(10_000)).qr).toBe(QR);
+    });
+
+    it('si vuelve a fallar se rinde: solo dos intentos', async () => {
+      conFallas([FALLA, FALLA, FALLA]);
+      await expect(iniciarPagoBreB(10_000)).rejects.toMatchObject({ codigo: 'T999' });
+      expect(inits()).toHaveLength(2);
+    });
+  });
+
   it('rechaza un "qr" que no sea una imagen en data URI (va a un atributo src)', async () => {
     http.get.mockResolvedValue(CONFIG);
     http.post.mockImplementation(async (url: string) => String(url).endsWith('/tokens')

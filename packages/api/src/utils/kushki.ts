@@ -256,7 +256,32 @@ export function webhooksTransferIn(): { webhooks?: { events: string[]; urls: str
   return { webhooks: [{ events: EVENTOS_WEBHOOK_DISPERSION, urls: [url] }] };
 }
 
+// ¿Kushki falló por dentro (y no por nuestros datos, llaves o configuración)? Volver a pedir el QR puede funcionar.
+// "Ha ocurrido un error obteniendo el QR en el init" es la falla del procesador de Bre-B, venga con el estado que venga.
+export function esFallaPasajeraDeQR(err: unknown): boolean {
+  return err instanceof KushkiError && (err.status >= 500 || /error obteniendo el QR/i.test(err.message));
+}
+
+const ESPERA_REINTENTO_QR_MS = 700;
+const LIMITE_PARA_REINTENTAR_MS = 10_000; // si el primer intento ya tardó más, no se hace esperar otra vez al cajero
+
+// Si Kushki falla al crear el QR se pide uno nuevo una sola vez (token nuevo: el anterior pudo quedar usado). No hay riesgo de
+// cobro doble: el QR del intento fallido nunca se le mostró a nadie.
 export async function iniciarPagoBreB(montoCop: number, cred: CredencialesKushki = credencialesGlobales()): Promise<PagoBreB> {
+  const inicio = Date.now();
+  try {
+    return await pedirQrBreB(montoCop, cred);
+  } catch (err: any) {
+    if (!esFallaPasajeraDeQR(err) || Date.now() - inicio > LIMITE_PARA_REINTENTAR_MS) throw err;
+    logger.warn('Kushki falló al crear el QR de Bre-B; se pide otro', { status: err.status, codigo: err.codigo, mensaje: err.message, respuesta: err.respuesta });
+    await new Promise((r) => setTimeout(r, ESPERA_REINTENTO_QR_MS));
+    const pago = await pedirQrBreB(montoCop, cred);
+    logger.info('El segundo intento de QR de Bre-B funcionó', { transactionReference: pago.transactionReference });
+    return pago;
+  }
+}
+
+async function pedirQrBreB(montoCop: number, cred: CredencialesKushki): Promise<PagoBreB> {
   const t = await solicitarTokenBreB(montoCop, cred);
   if (!t.token) throw new KushkiError('Kushki no entregó el token de Bre-B', 502, { respuesta: { etapa: 'token-bre-b', data: t.respuesta } });
   const cuerpoBase = { token: t.token, amount: { subtotalIva: 0, subtotalIva0: montoCop, iva: 0 } };

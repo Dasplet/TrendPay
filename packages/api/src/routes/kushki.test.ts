@@ -495,6 +495,10 @@ describe('Kushki routes', () => {
     it('si el Branch no tiene Bre-B devuelve el motivo y no deja un pago pendiente', async () => {
       const user = await crearUsuarioDePrueba();
       await crearBranch(user.id);
+      (iniciarPagoBreB as jest.Mock).mockRejectedValueOnce(new KushkiError('Ha ocurrido un error obteniendo el QR en el init.', 400));
+      const falla = await request(app).post('/api/kushki/consignar/breb/iniciar').set('Authorization', `Bearer ${tokenPara(user)}`).send({ monto: 30000 });
+      expect(falla.status).toBe(502);
+      expect(falla.body.mensaje).toBe('Kushki no pudo crear el QR. Inténtalo de nuevo o cobra con tarjeta');
       (iniciarPagoBreB as jest.Mock).mockRejectedValue(new KushkiError('Tu comercio no tiene Bre-B (canal QR) habilitado en Kushki', 422));
       const res = await request(app).post('/api/kushki/consignar/breb/iniciar').set('Authorization', `Bearer ${tokenPara(user)}`).send({ monto: 30000 });
       expect(res.status).toBe(422);

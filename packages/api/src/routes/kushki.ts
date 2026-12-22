@@ -5,7 +5,7 @@ import { authenticate } from '../middleware/auth';
 import { walletLimiter, webhookLimiter, consultaPagoLimiter } from '../middleware/rateLimiter';
 import { registrarWebhook } from '../utils/kushkiWebhookLog';
 import { genCodigo } from '../utils/security';
-import { chargeCardToken, initTransfer, iniciarPagoBreB, cancelarPagoBreB, getTransferStatus, brebHabilitado, credencialesGlobales, AMBIENTES_KUSHKI, KushkiError } from '../utils/kushki';
+import { chargeCardToken, initTransfer, iniciarPagoBreB, esFallaPasajeraDeQR, cancelarPagoBreB, getTransferStatus, brebHabilitado, credencialesGlobales, AMBIENTES_KUSHKI, KushkiError } from '../utils/kushki';
 import { resolverPagoPse } from '../utils/kushkiPayments';
 import { comercioDeTitular, credencialesDePago, secretosDeWebhook } from '../utils/comerciosKushki';
 import { anexarRespuesta, resolverRetiroEnProceso } from '../utils/retiros';
@@ -380,7 +380,8 @@ router.post('/consignar/breb/iniciar', authenticate, walletLimiter, conCuenta('r
     res.json({ ok: true, qr: pago.qr, token: pago.token, expiraEnSegundos: 600, comision, neto: monto - comision });
   } catch (err: any) {
     if (err instanceof KushkiError) {
-      logger.warn('No se pudo iniciar Bre-B', { status: err.status, mensaje: err.message, userId: req.user?.id });
+      logger.warn('No se pudo iniciar Bre-B', { status: err.status, codigo: err.codigo, mensaje: err.message, respuesta: err.respuesta, userId: req.user?.id });
+      if (esFallaPasajeraDeQR(err)) return res.status(502).json({ ok: false, mensaje: 'Kushki no pudo crear el QR. Inténtalo de nuevo o cobra con tarjeta' });
       return res.status(err.status === 422 ? 422 : 402).json({ ok: false, mensaje: err.message });
     }
     logger.error('Error iniciando Bre-B', { err: err.message, userId: req.user?.id });
