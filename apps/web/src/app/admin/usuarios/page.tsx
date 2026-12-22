@@ -2,9 +2,9 @@
 import { useEffect, useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { adminApi } from '@/lib/api';
-import { Panel, PanelHeader, Table, Tr, Td, StatusBadge, KycBadge, Avatar, Btn, Etiqueta, Modal, Input, Select, fmt, fmtFecha } from '@/components/admin/ui';
+import { Panel, PanelHeader, Table, Tr, Td, StatusBadge, KycBadge, Avatar, Btn, SelectIcono, Etiqueta, Modal, Input, Select, fmt, fmtFecha } from '@/components/admin/ui';
 import toast from 'react-hot-toast';
-import { Download, Eye, Pencil, Lock, Trash2, Undo2, ChevronDown, ChevronRight, Search } from 'lucide-react';
+import { Download, Eye, Pencil, Lock, Trash2, Undo2, ChevronDown, ChevronRight, Search, KeyRound, ShieldCheck, Landmark, Unplug, Store } from 'lucide-react';
 import { downloadCsv } from '@/lib/exportCsv';
 
 // Una empresa (cuenta padre) con sus sedes (cuentas hijo) debajo, y el estado de su Branch de Kushki.
@@ -214,17 +214,18 @@ export default function UsuariosPage() {
 
   const acciones = (u: Cuenta | Sede, empresa?: Cuenta) => (
     <div className="adm-acciones">
-      <Btn variant="ghost" title="Ver detalle" onClick={() => setSelected(u)}><Eye size={16} /></Btn>
-      <Btn variant="ghost" title="Editar" onClick={() => { setShowEdit({...u, esSede: !!empresa}); setEmpresaEdit(empresa ? { id: empresa.id, nombre: empresa.nombre } : null); }}><Pencil size={16} /></Btn>
-      <Btn variant="ghost" title={u.bloqueado ? 'Desbloquear' : 'Bloquear'} onClick={() => updateMut.mutate({ id:u.id, data:{ bloqueado: !u.bloqueado } })}><Lock size={16} /></Btn>
+      <Btn variant="ghost" icono={<Eye />} onClick={() => setSelected(u)}>Ver detalle</Btn>
+      <Btn variant="ghost" icono={<Pencil />} onClick={() => { setShowEdit({...u, esSede: !!empresa}); setEmpresaEdit(empresa ? { id: empresa.id, nombre: empresa.nombre } : null); }}>Editar</Btn>
+      <Btn variant="ghost" icono={<Lock />} title={u.bloqueado ? undefined : 'No podrá entrar a TrendPay hasta que la desbloquees'} onClick={() => updateMut.mutate({ id:u.id, data:{ bloqueado: !u.bloqueado } })}>{u.bloqueado ? 'Desbloquear' : 'Bloquear'}</Btn>
       {u.eliminacionProgramadaAt ? (
         <>
           <Etiqueta tono="espera">Se elimina el {new Date(u.eliminacionProgramadaAt).toLocaleDateString('es-CO', { day: 'numeric', month: 'short' })}</Etiqueta>
-          <Btn variant="ghost" title="Cancelar la eliminación" onClick={() => cancelarEliminacion.mutate(u.id)}><Undo2 size={16} /></Btn>
+          <Btn variant="ghost" icono={<Undo2 />} onClick={() => cancelarEliminacion.mutate(u.id)}>Cancelar la eliminación</Btn>
         </>
       ) : (
-        <Btn variant="danger" title="Eliminar" onClick={() => setShowDel(u)}><Trash2 size={16} /></Btn>
+        <Btn variant="danger" icono={<Trash2 />} onClick={() => setShowDel(u)}>Eliminar</Btn>
       )}
+      {!empresa && u.rol !== 'admin' && <Btn icono={<Store />} title={`Crea una sede dentro de ${u.nombre}`} onClick={() => abrirNuevo({ id: u.userId, nombre: u.nombre })}>Nueva sede</Btn>}
     </div>
   );
 
@@ -238,23 +239,23 @@ export default function UsuariosPage() {
             ? <Etiqueta tono={c.comercio.activo ? 'bien' : 'espera'}>{c.comercio.activo ? 'Branch activo' : 'Desactivado'}</Etiqueta>
             : <Etiqueta>Sin Branch</Etiqueta>}
           {v !== undefined && <Etiqueta tono={v ? 'bien' : 'espera'}>{v ? 'Bre-B activo' : 'Sin Bre-B'}</Etiqueta>}
-          {c.comercio && <Etiqueta tono={c.comercio.dispersionModo === 'manual' ? 'neutro' : 'bien'}>{{ manual: 'Retiros a mano', trendpay: 'Retiros por Kushki · cuenta TrendPay', branch: 'Retiros por Kushki · Branch propio' }[c.comercio.dispersionModo]}</Etiqueta>}
+          {c.comercio && <Etiqueta tono={c.comercio.dispersionModo === 'manual' ? 'neutro' : 'bien'}>{{ manual: 'Retiros a mano', trendpay: 'Retiros: cuenta TrendPay', branch: 'Retiros: Branch propio' }[c.comercio.dispersionModo]}</Etiqueta>}
         </div>
         {c.comercio && (
           <span className="adm-mono">
             Public Key {c.comercio.publicTermina}
           </span>
         )}
-        <div>
-          <Btn variant="default" onClick={() => abrirBranch(c)}>{c.comercio ? 'Cambiar llaves' : 'Asignar Branch'}</Btn>
+        <div className="adm-acciones">
+          <Btn icono={<KeyRound />} title="Llaves del Branch de Kushki de esta empresa" onClick={() => abrirBranch(c)}>{c.comercio ? 'Cambiar llaves' : 'Asignar Branch'}</Btn>
           {c.comercio && (
             <>
-              <Btn variant="ghost" disabled={verificarBranch.isPending} onClick={() => verificarBranch.mutate(c)}
+              <Btn variant="ghost" icono={<ShieldCheck />} disabled={verificarBranch.isPending} onClick={() => verificarBranch.mutate(c)}
                 title="Pregunta a Kushki qué métodos tiene activos este Branch">Verificar</Btn>
-              <select value={c.comercio.dispersionModo} disabled={dispersionBranch.isPending} aria-label={`Cómo salen los retiros de ${c.nombre}`}
-                title="Cómo salen los retiros de este cliente"
-                onChange={(e) => {
-                  const modo = e.target.value as 'manual' | 'trendpay' | 'branch';
+              <SelectIcono icono={<Landmark />} nombre="Cómo salen los retiros" value={c.comercio.dispersionModo} disabled={dispersionBranch.isPending}
+                detalle={`Ahora: ${{ manual: 'a mano', trendpay: 'directos por Kushki, cuenta de TrendPay', branch: 'directos por Kushki, Branch propio' }[c.comercio.dispersionModo]}. Pulsa para cambiarlo`}
+                onChange={(valor) => {
+                  const modo = valor as 'manual' | 'trendpay' | 'branch';
                   const aviso = {
                     manual: `¿Volver a transferir a mano los retiros de ${c.nombre}?`,
                     trendpay: `¿Enviar los retiros de ${c.nombre} directo por Kushki con la cuenta de payouts de TrendPay?
@@ -269,9 +270,9 @@ Salen del saldo de dispersión de ${c.nombre} en Kushki (ambiente ${c.comercio!.
                 <option value="manual">Retiros a mano</option>
                 <option value="trendpay">Retiros directos · cuenta TrendPay</option>
                 <option value="branch">Retiros directos · Branch propio</option>
-              </select>
-              <Btn variant="danger" disabled={quitarBranch.isPending}
-                onClick={() => { if (window.confirm(`¿Quitar el Branch de ${c.nombre}? Sus clientes dejarán de ver Bre-B.`)) quitarBranch.mutate(c); }}>Quitar</Btn>
+              </SelectIcono>
+              <Btn variant="danger" icono={<Unplug />} title="Esta empresa y sus sedes dejan de cobrar con QR Bre-B" disabled={quitarBranch.isPending}
+                onClick={() => { if (window.confirm(`¿Quitar el Branch de ${c.nombre}? Sus clientes dejarán de ver Bre-B.`)) quitarBranch.mutate(c); }}>Quitar Branch</Btn>
             </>
           )}
         </div>
@@ -310,10 +311,7 @@ Salen del saldo de dispersión de ${c.nombre} en Kushki (ambiente ${c.comercio!.
           <Td><StatusBadge status={c.bloqueado?'bloqueado':'activo'} /></Td>
           <Td>{celdaKushki(c)}</Td>
           <Td>
-            <div className="adm-celda-kushki">
-              {acciones(c)}
-              {c.rol !== 'admin' && <Btn variant="default" onClick={() => abrirNuevo({ id: c.userId, nombre: c.nombre })} title={`Crear una sede dentro de ${c.nombre}`}>+ Sede</Btn>}
-            </div>
+            {acciones(c)}
           </Td>
         </Tr>
       );

@@ -82,8 +82,8 @@
 }
 :root[data-theme="light"] .tp-login-card {
   background: rgba(255,255,255,.82);
-  border: 1px solid rgba(133,46,199,.16);
-  box-shadow: 0 24px 60px rgba(88,30,140,.1);
+  border: 1px solid rgba(26,24,29,.12);
+  box-shadow: 0 24px 60px rgba(26,24,29,.1);
 }
 
 body {
@@ -363,7 +363,7 @@ input::placeholder { color: rgba(174,147,170,.5); }
 .tp-action-card:active { transform: scale(.98); }
 .tp-action-principal { background: var(--tp-acento); border-color: var(--tp-acento); color: var(--tp-sobre-acento); font-weight: 600; }
 .tp-action-principal svg { color: inherit; }
-.tp-action-principal:hover { background: #7527b0; }
+.tp-action-principal:hover { background: #dd5a10; }
 
 /* Gráfica de saldo mensual */
 .tp-panel-grafica { display: flex; flex-direction: column; }
@@ -538,7 +538,7 @@ a.tp-profile-option:hover { background: rgba(var(--adm-fg-rgb), .03); }
 .tp-button-row { display: flex; gap: 8px; }
 .tp-button-row > * { flex: 1; }
 .tp-button-primary { color: var(--tp-sobre-acento); background: var(--tp-acento); font-weight: 600; }
-.tp-button-primary:hover:not(:disabled) { background: #7527b0; }
+.tp-button-primary:hover:not(:disabled) { background: #dd5a10; }
 .tp-button-secondary { color: var(--adm-text); background: transparent; border-color: var(--tp-borde); }
 :is(.tp-button-secondary, .tp-button-ghost, .tp-button-danger):hover:not(:disabled) { background: var(--tp-alzado); }
 .tp-button-danger { color: var(--tp-danger); background: transparent; border-color: var(--tp-danger); }
@@ -914,7 +914,6 @@ a.adm-aviso:hover { background: rgba(var(--adm-fg-rgb), .03); }
 .adm-nowrap, .adm-table .adm-nowrap { white-space: nowrap; }
 .adm-table .adm-fila-hija td:first-child { padding-left: 52px; min-width: 240px; }
 .adm-acciones { display: flex; align-items: center; gap: 4px; }
-.adm-acciones-varias { flex-wrap: wrap; min-width: 280px; }
 
 /* Botones y campos */
 .adm-btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 36px; padding: 0 12px; border: 1px solid var(--tp-borde); border-radius: 8px; background: transparent; color: var(--adm-text); font: inherit; font-size: 13px; line-height: 16px; white-space: nowrap; cursor: pointer; text-decoration: none; transition: background-color .15s var(--tp-curva), transform .15s var(--tp-curva); }
@@ -923,10 +922,22 @@ a.adm-aviso:hover { background: rgba(var(--adm-fg-rgb), .03); }
 .adm-btn:disabled { opacity: .45; cursor: not-allowed; }
 .adm-btn-ghost { border-color: var(--tp-linea); }
 .adm-btn-primary { border-color: var(--tp-acento); background: var(--tp-acento); color: var(--tp-sobre-acento); font-weight: 600; }
-.adm-btn-primary:hover:not(:disabled) { background: #7527b0; }
+.adm-btn-primary:hover:not(:disabled) { background: #dd5a10; }
 .adm-btn-danger { color: var(--tp-danger); }
 .adm-btn-ancho { width: 100%; }
 .adm-table .adm-btn { min-height: 32px; padding: 0 8px; }
+/* Botón de solo ícono: el texto sale al pasar el mouse (en el celular se queda visible, ver más abajo) */
+.adm-table .adm-btn-icono { width: 32px; padding: 0; flex: none; }
+.adm-btn-icono > svg { width: 16px; height: 16px; flex: none; }
+.adm-btn-texto { display: none; }
+.adm-select-icono { position: relative; }
+.adm-shell .adm-table .adm-select-icono select { position: absolute; inset: 0; width: 100%; max-width: none; height: 100%; padding: 0; opacity: 0; }
+.adm-select-icono:focus-within { outline: 2px solid var(--tp-acento-texto); outline-offset: 2px; }
+.adm-ayuda-flotante { position: fixed; z-index: 60; width: max-content; max-width: 248px; padding: 8px 12px; border: 1px solid var(--tp-borde); border-radius: 8px; background: var(--tp-alzado); color: var(--adm-text); font-size: 12px; line-height: 16px; font-weight: 400; text-align: left; white-space: normal; transform: translate(-50%, -100%); pointer-events: none; }
+.adm-ayuda-abajo { transform: translate(-50%, 0); }
+.adm-ayuda-flotante > * { display: block; }
+.adm-ayuda-flotante strong { font-weight: 600; }
+.adm-ayuda-flotante strong + span { margin-top: 4px; color: var(--adm-muted); }
 .adm-pie-botones { display: flex; justify-content: flex-end; gap: 8px; }
 .adm-pie-botones-iguales > * { flex: 1; }
 .adm-shell :is(input:not([type="checkbox"], [type="radio"]), select) { width: 100%; height: 40px; padding: 0 12px; border: 1px solid var(--tp-borde); border-radius: 8px; background: var(--adm-bg); color: var(--adm-text); font: inherit; font-size: 14px; outline: none; }
@@ -988,7 +999,6 @@ a.adm-aviso:hover { background: rgba(var(--adm-fg-rgb), .03); }
 .adm-celda-kushki { display: grid; grid-template-columns: minmax(0, 1fr); justify-items: start; gap: 8px; padding: 4px 0; }
 .adm-celda-kushki > div { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; }
 .adm-celda-kushki > div:has(button) { gap: 4px; }
-.adm-acciones-columna { flex-direction: column; align-items: stretch; padding: 4px 0; }
 .adm-barra-tabla { width: 176px; padding: 0; }
 .adm-fila-total td { font-weight: 600; }
 .adm-cifras-grandes strong { font-size: 32px; line-height: 40px; }
@@ -1106,6 +1116,8 @@ a.adm-aviso:hover { background: rgba(var(--adm-fg-rgb), .03); }
   .adm-table td[data-ancha] { display: block; text-align: center; }
   .adm-table td > * { min-width: 0; }
   .adm-table .adm-acciones { flex-wrap: wrap; min-width: 0; gap: 8px; }
+  .adm-table .adm-btn-icono { width: auto; padding-inline: 12px; }
+  .adm-btn-texto { display: inline; }
   .adm-dialog { padding: 20px 16px; max-height: 88dvh; }
   .adm-dialog .adm-filas { margin-inline: -16px; }
   .adm-dialog .adm-filas > div { padding-inline: 16px; }

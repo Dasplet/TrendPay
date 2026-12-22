@@ -2,7 +2,7 @@
 import { useState } from 'react';
 import toast from 'react-hot-toast';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Copy, FileUp, Plus, RefreshCw, Search } from 'lucide-react';
+import { Calculator, Copy, FileUp, History, KeyRound, Percent, Plus, Power, RefreshCw, ScanSearch, Search, Unplug, Wifi } from 'lucide-react';
 import { adminApi, datafonosApi } from '@/lib/api';
 import { ResumenVentas } from '@/components/datafonos/ResumenVentas';
 import { Panel, PanelHeader, Table, Tr, Td, Btn, Etiqueta, Modal, Input, Select, fmt, fmtFecha, type Tono } from '@/components/admin/ui';
@@ -215,7 +215,7 @@ export default function DatafonosAdminPage() {
           actions={<><Btn title="Recalcula la comisión de las ventas ya hechas de todas las empresas (primero muestra una vista previa)" onClick={() => abrirPrevia('')}>Comisión de ventas anteriores</Btn><Btn onClick={() => { setImportCuenta(''); setImportArchivo(null); setImportarModal(true); }}><FileUp size={16} /> Importar reporte de Kushki</Btn><Btn variant="primary" onClick={() => { setFirma(''); setCodigo(''); setLlaveOne(''); setCodigoModal({ titularId: '' }); }}><Plus size={16} /> Asignar firma de webhooks</Btn></>}
         />
         <div className="adm-texto adm-guia">
-          <strong>Cómo se conectan los datáfonos.</strong> El cajero digita el valor en el aparato; TrendPay no le manda nada. Las ventas llegan de dos formas que pueden convivir: <strong>(1) sincronización</strong> — TrendPay le pregunta a Kushki cada 2 minutos con la llave privada de la empresa (columna Business-Code; basta con asignarla), y <strong>(2) webhook</strong> — Kushki avisa al instante, si te activan los webhooks de card present. Para el webhook, en la consola de la cuenta de <strong>card present</strong>:
+          <strong>Cómo se conectan los datáfonos.</strong> El cajero digita el valor en el aparato; TrendPay no le manda nada. Las ventas llegan de dos formas que pueden convivir: <strong>(1) sincronización</strong> — TrendPay le pregunta a Kushki cada 2 minutos con la llave privada de la empresa (columna Llave privada; basta con asignarla), y <strong>(2) webhook</strong> — Kushki avisa al instante, si te activan los webhooks de card present. Para el webhook, en la consola de la cuenta de <strong>card present</strong>:
           <ol>
             <li>Entra a <strong>Desarrolladores → Webhooks</strong> y crea un webhook con esta dirección, marcando las transacciones aprobadas y las devoluciones:</li>
           </ol>
@@ -235,7 +235,7 @@ export default function DatafonosAdminPage() {
             <input placeholder="Buscar empresa, tienda, datáfono o serial" aria-label="Buscar empresa, tienda, datáfono o serial" value={buscar} onChange={(e) => setBuscar(e.target.value)} style={{ width: 360 }} />
           </div>
         </div>
-        <Table headers={['Empresa', 'Datáfonos', 'Comisión datáfonos', 'Firma de webhooks (opcional)', 'Llave privada (Business-Code)', 'Acciones']} numericas={['Datáfonos']} empty={terminalesQ.data && 'Aún no hay empresas con datáfonos'}>
+        <Table headers={['Empresa', 'Datáfonos', 'Comisión datáfonos', 'Firma webhooks', 'Llave privada', 'Acciones']} numericas={['Datáfonos']} empty={terminalesQ.data && 'Aún no hay empresas con datáfonos'}>
           {empresasCodigo.flatMap((e) => [
             <Tr key={e.titularId}>
               <Td><strong>{e.nombre}</strong></Td>
@@ -249,14 +249,14 @@ export default function DatafonosAdminPage() {
                 <small>Kushki One: {e.kushkiOne ? 'guardada' : 'falta'}</small>
               </Td>
               <Td>
-                <div className="adm-acciones adm-acciones-varias">
-                  {e.configurado && <Btn disabled={sincronizar.isPending} title="Vuelve a mirar las ventas de los últimos 7 días (las ya registradas no se duplican) y muestra qué campos trae Kushki" onClick={() => sincronizar.mutate({ titularId: e.titularId, nombre: e.nombre, desde: new Date(Date.now() - 7 * 86_400_000).toISOString() })}>Revisar últimos 7 días</Btn>}
-                  {e.configurado && <Btn disabled={sincronizar.isPending} title="Trae ahora las ventas del datáfono desde Kushki (se hace solo cada 2 minutos)" onClick={() => sincronizar.mutate(e)}>{sincronizar.isPending && sincronizar.variables?.titularId === e.titularId ? 'Sincronizando…' : 'Sincronizar ahora'}</Btn>}
-                  {e.configurado && <Btn disabled={identificar.isPending} title="Le pregunta a cada datáfono, por su serial, qué ventas hizo en los últimos 30 días y pasa las que están sin identificar a su datáfono y a su tienda (no mueve dinero)" onClick={() => identificar.mutate({ titularId: e.titularId, nombre: e.nombre })}>{identificar.isPending && identificar.variables?.titularId === e.titularId ? 'Identificando…' : 'Identificar datáfonos'}</Btn>}
-                  <Btn title="Comisión de datáfonos de esta empresa" onClick={() => { setComisionEmpresaTexto(e.comisionPropia != null ? String(e.comisionPropia) : ''); setComisionEmpresa({ titularId: e.titularId, nombre: e.nombre }); }}>Comisión</Btn>
-                  <Btn title="Simula qué pasaría con la comisión de las ventas ya hechas con la tarifa vigente (no cambia nada)" onClick={() => abrirPrevia(e.titularId)}>Comisión de ventas anteriores</Btn>
-                  <Btn onClick={() => { setFirma(''); setCodigo(''); setLlaveOne(''); setCodigoModal({ titularId: e.titularId }); }}>{e.firma ? 'Cambiar' : 'Asignar'}</Btn>
-                  {(e.firma || e.configurado) && <Btn variant="danger" disabled={quitarCodigo.isPending} onClick={() => { if (window.confirm(`¿Quitar las credenciales de ${e.nombre}? Sus datáfonos dejarán de reflejarse en TrendPay.`)) quitarCodigo.mutate(e.titularId); }}>Quitar</Btn>}
+                <div className="adm-acciones">
+                  {e.configurado && <Btn icono={<History />} disabled={sincronizar.isPending} title="Vuelve a mirar las ventas de los últimos 7 días (las ya registradas no se duplican) y muestra qué campos trae Kushki" onClick={() => sincronizar.mutate({ titularId: e.titularId, nombre: e.nombre, desde: new Date(Date.now() - 7 * 86_400_000).toISOString() })}>Revisar últimos 7 días</Btn>}
+                  {e.configurado && <Btn icono={<RefreshCw className={sincronizar.isPending && sincronizar.variables?.titularId === e.titularId ? 'tp-gira' : undefined} />} disabled={sincronizar.isPending} title="Trae ahora las ventas del datáfono desde Kushki (se hace solo cada 2 minutos)" onClick={() => sincronizar.mutate(e)}>{sincronizar.isPending && sincronizar.variables?.titularId === e.titularId ? 'Sincronizando…' : 'Sincronizar ahora'}</Btn>}
+                  {e.configurado && <Btn icono={<ScanSearch />} disabled={identificar.isPending} title="Le pregunta a cada datáfono, por su serial, qué ventas hizo en los últimos 30 días y pasa las que están sin identificar a su datáfono y a su tienda (no mueve dinero)" onClick={() => identificar.mutate({ titularId: e.titularId, nombre: e.nombre })}>{identificar.isPending && identificar.variables?.titularId === e.titularId ? 'Identificando…' : 'Identificar datáfonos'}</Btn>}
+                  <Btn icono={<Percent />} title="Comisión de datáfonos de esta empresa" onClick={() => { setComisionEmpresaTexto(e.comisionPropia != null ? String(e.comisionPropia) : ''); setComisionEmpresa({ titularId: e.titularId, nombre: e.nombre }); }}>Comisión</Btn>
+                  <Btn icono={<Calculator />} title="Simula qué pasaría con la comisión de las ventas ya hechas con la tarifa vigente (no cambia nada)" onClick={() => abrirPrevia(e.titularId)}>Comisión de ventas anteriores</Btn>
+                  <Btn icono={<KeyRound />} title="Firma de webhooks, llave privada y llave Kushki One" onClick={() => { setFirma(''); setCodigo(''); setLlaveOne(''); setCodigoModal({ titularId: e.titularId }); }}>Llaves de Kushki</Btn>
+                  {(e.firma || e.configurado) && <Btn variant="danger" icono={<Unplug />} title="Sus ventas dejan de reflejarse en TrendPay" disabled={quitarCodigo.isPending} onClick={() => { if (window.confirm(`¿Quitar las credenciales de ${e.nombre}? Sus datáfonos dejarán de reflejarse en TrendPay.`)) quitarCodigo.mutate(e.titularId); }}>Quitar llaves</Btn>}
                 </div>
               </Td>
             </Tr>,
@@ -268,11 +268,11 @@ export default function DatafonosAdminPage() {
                 <Td className="adm-gris">—</Td>
                 <Td>{s.configurado ? <Etiqueta tono="bien">Guardada</Etiqueta> : <Etiqueta>Sin llave propia</Etiqueta>}</Td>
                 <Td>
-                  <div className="adm-acciones adm-acciones-varias">
-                    {s.configurado && s.canal === 'web' && <Btn disabled={sincronizar.isPending} title="Vuelve a mirar los pagos en línea de los últimos 7 días (los ya registrados no se duplican). Sirve para comprobar que la conexión con Kushki trae datos" onClick={() => sincronizar.mutate({ titularId: s.id, nombre: `${e.nombre} · ${s.nombre}`, desde: new Date(Date.now() - 7 * 86_400_000).toISOString() })}>Revisar últimos 7 días</Btn>}
-                    {s.configurado && <Btn disabled={sincronizar.isPending} title="Trae ahora las ventas de esta tienda desde Kushki (se hace solo cada 2 minutos)" onClick={() => sincronizar.mutate({ titularId: s.id, nombre: `${e.nombre} · ${s.nombre}` })}>{sincronizar.isPending && sincronizar.variables?.titularId === s.id ? 'Sincronizando…' : 'Sincronizar ahora'}</Btn>}
-                    <Btn onClick={() => { setFirma(''); setCodigo(''); setLlaveOne(''); setCanal(s.canal ?? 'datafono'); setCanalOriginal(s.canal ?? 'datafono'); setCodigoModal({ titularId: s.id }); }}>{s.configurado ? 'Cambiar' : 'Asignar llave'}</Btn>
-                    {s.configurado && <Btn variant="danger" disabled={quitarCodigo.isPending} onClick={() => { if (window.confirm(`¿Quitar la llave de ${s.nombre}? Sus ventas dejarán de reflejarse en esa tienda por esta vía.`)) quitarCodigo.mutate(s.id); }}>Quitar</Btn>}
+                  <div className="adm-acciones">
+                    {s.configurado && s.canal === 'web' && <Btn icono={<History />} disabled={sincronizar.isPending} title="Vuelve a mirar los pagos en línea de los últimos 7 días (los ya registrados no se duplican). Sirve para comprobar que la conexión con Kushki trae datos" onClick={() => sincronizar.mutate({ titularId: s.id, nombre: `${e.nombre} · ${s.nombre}`, desde: new Date(Date.now() - 7 * 86_400_000).toISOString() })}>Revisar últimos 7 días</Btn>}
+                    {s.configurado && <Btn icono={<RefreshCw className={sincronizar.isPending && sincronizar.variables?.titularId === s.id ? 'tp-gira' : undefined} />} disabled={sincronizar.isPending} title="Trae ahora las ventas de esta tienda desde Kushki (se hace solo cada 2 minutos)" onClick={() => sincronizar.mutate({ titularId: s.id, nombre: `${e.nombre} · ${s.nombre}` })}>{sincronizar.isPending && sincronizar.variables?.titularId === s.id ? 'Sincronizando…' : 'Sincronizar ahora'}</Btn>}
+                    <Btn icono={<KeyRound />} onClick={() => { setFirma(''); setCodigo(''); setLlaveOne(''); setCanal(s.canal ?? 'datafono'); setCanalOriginal(s.canal ?? 'datafono'); setCodigoModal({ titularId: s.id }); }}>{s.configurado ? 'Cambiar llave' : 'Asignar llave'}</Btn>
+                    {s.configurado && <Btn variant="danger" icono={<Unplug />} title="Sus ventas dejan de reflejarse en TrendPay" disabled={quitarCodigo.isPending} onClick={() => { if (window.confirm(`¿Quitar la llave de ${s.nombre}? Sus ventas dejarán de reflejarse en esa tienda por esta vía.`)) quitarCodigo.mutate(s.id); }}>Quitar llave</Btn>}
                   </div>
                 </Td>
               </Tr>
@@ -320,8 +320,8 @@ export default function DatafonosAdminPage() {
               <Td><Etiqueta tono={t.activo ? 'bien' : 'neutro'}>{t.activo ? 'Activo' : 'Desactivado'}</Etiqueta></Td>
               <Td>
                 <div className="adm-acciones">
-                  <Btn disabled={probar.isPending} title="Comprueba que TrendPay alcanza este datáfono por Kushki One (no mueve dinero)" onClick={() => probar.mutate({ id: t.id, alias: t.alias })}>{probar.isPending && probar.variables?.id === t.id ? 'Probando…' : 'Probar'}</Btn>
-                  <Btn variant={t.activo ? 'danger' : 'default'} disabled={editar.isPending} onClick={() => editar.mutate({ id: t.id, data: { activo: !t.activo } })}>
+                  <Btn icono={<Wifi />} disabled={probar.isPending} title="Comprueba que TrendPay alcanza este datáfono por Kushki One (no mueve dinero)" onClick={() => probar.mutate({ id: t.id, alias: t.alias })}>{probar.isPending && probar.variables?.id === t.id ? 'Probando…' : 'Probar'}</Btn>
+                  <Btn icono={<Power />} variant={t.activo ? 'danger' : 'default'} disabled={editar.isPending} onClick={() => editar.mutate({ id: t.id, data: { activo: !t.activo } })}>
                     {t.activo ? 'Desactivar' : 'Activar'}
                   </Btn>
                 </div>

@@ -1,8 +1,8 @@
 'use client';
 
 import { X } from 'lucide-react';
-import { useEffect, useId, useRef } from 'react';
-import type { CSSProperties, ReactNode } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
+import type { CSSProperties, FocusEvent, MouseEvent, ReactNode } from 'react';
 
 // Piezas del panel de administración. Los estilos están en globals.css: las clases .adm-* son solo del panel y las .tp-*
 // se comparten con la cuenta de usuario.
@@ -140,10 +140,69 @@ export function Avatar({ name, size = 36 }: Readonly<{ name: string; size?: numb
   return <div className="tp-avatar" style={{ width: size, height: size, fontSize: size > 40 ? 16 : 12 }}>{initials}</div>;
 }
 
-// ── Botón ──
-export function Btn({ children, onClick, variant = 'default', disabled, style, title }:
-  Readonly<{ children: ReactNode; onClick?: () => void; variant?: 'default' | 'primary' | 'danger' | 'ghost'; disabled?: boolean; style?: CSSProperties; title?: string }>) {
-  return <button type="button" className={`adm-btn adm-btn-${variant}`} onClick={onClick} disabled={disabled} title={title} style={style}>{children}</button>;
+// ── Ayuda al pasar el mouse ── Se ubica con position: fixed para que la tabla (que se desplaza a los lados) no la recorte
+function useAyuda() {
+  const [pos, setPos] = useState<{ x: number; y: number; abajo: boolean } | null>(null);
+  useEffect(() => {
+    if (!pos) return;
+    const cerrar = () => setPos(null);
+    window.addEventListener('scroll', cerrar, true);
+    window.addEventListener('resize', cerrar);
+    return () => { window.removeEventListener('scroll', cerrar, true); window.removeEventListener('resize', cerrar); };
+  }, [pos]);
+  const mostrar = (el: Element) => {
+    const r = el.getBoundingClientRect();
+    const abajo = r.top < 120;
+    setPos({ x: Math.min(Math.max(r.left + r.width / 2, 132), window.innerWidth - 132), y: abajo ? r.bottom + 8 : r.top - 8, abajo });
+  };
+  const ocultar = () => setPos(null);
+  return {
+    ocultar,
+    eventos: {
+      onMouseEnter: (e: MouseEvent) => { if (window.matchMedia('(hover: hover)').matches) mostrar(e.currentTarget); },
+      onMouseLeave: ocultar,
+      onFocus: (e: FocusEvent) => { if (e.target.matches(':focus-visible')) mostrar(e.currentTarget); },
+      onBlur: ocultar,
+    },
+    burbuja: (nombre: ReactNode, detalle?: string) => pos && (
+      <span role="tooltip" className={`adm-ayuda-flotante ${pos.abajo ? 'adm-ayuda-abajo' : ''}`} style={{ left: pos.x, top: pos.y }}>
+        {nombre && <strong>{nombre}</strong>}
+        {detalle && <span>{detalle}</span>}
+      </span>
+    ),
+  };
+}
+
+// ── Botón ── Con `icono` es un botón pequeño de solo imagen: el texto sale al pasar el mouse. En el celular, donde no hay
+// mouse, el texto se queda al lado del ícono.
+export function Btn({ children, onClick, variant = 'default', disabled, style, title, icono }:
+  Readonly<{ children?: ReactNode; onClick?: () => void; variant?: 'default' | 'primary' | 'danger' | 'ghost'; disabled?: boolean; style?: CSSProperties; title?: string; icono?: ReactNode }>) {
+  const ayuda = useAyuda();
+  const conAyuda = !!icono || !!title;
+  const nombre = icono && typeof children === 'string' ? children : undefined;
+  return (
+    <>
+      <button type="button" className={`adm-btn adm-btn-${variant} ${icono ? 'adm-btn-icono' : ''}`} disabled={disabled} style={style}
+        aria-label={nombre ?? (typeof children === 'object' ? title : undefined)}
+        onClick={() => { ayuda.ocultar(); onClick?.(); }} {...(conAyuda ? ayuda.eventos : {})}>
+        {icono}{icono ? <span className="adm-btn-texto">{children}</span> : children}
+      </button>
+      {conAyuda && ayuda.burbuja(icono ? children : undefined, title)}
+    </>
+  );
+}
+
+// ── Lista de opciones en un botón de ícono ── El <select> real queda encima, transparente: abre su lista normal
+export function SelectIcono({ icono, nombre, detalle, value, disabled, onChange, children }:
+  Readonly<{ icono: ReactNode; nombre: string; detalle?: string; value: string; disabled?: boolean; onChange: (valor: string) => void; children: ReactNode }>) {
+  const ayuda = useAyuda();
+  return (
+    <span className="adm-btn adm-btn-default adm-btn-icono adm-select-icono" onMouseDown={ayuda.ocultar} {...ayuda.eventos}>
+      {icono}<span className="adm-btn-texto">{nombre}</span>
+      <select value={value} disabled={disabled} aria-label={nombre} onChange={(e) => { ayuda.ocultar(); onChange(e.target.value); }}>{children}</select>
+      {ayuda.burbuja(nombre, detalle)}
+    </span>
+  );
 }
 
 // ── Filtros: una sola opción activa ──

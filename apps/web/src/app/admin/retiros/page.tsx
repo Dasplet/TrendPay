@@ -4,7 +4,7 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { adminApi } from '@/lib/api';
 import { Panel, PanelHeader, Table, Tr, Td, StatusBadge, Btn, Modal, Input, fmt, fmtDate, fmtFecha } from '@/components/admin/ui';
 import toast from 'react-hot-toast';
-import { Check, X, Download, RefreshCw, FileText } from 'lucide-react';
+import { Check, X, Download, RefreshCw, FileText, Send } from 'lucide-react';
 import { LimitesRetiro } from '@/components/admin/LimitesRetiro';
 import { downloadCsv } from '@/lib/exportCsv';
 
@@ -104,10 +104,13 @@ export default function RetirosPage() {
         <Td className="adm-monto">−{fmt(w.monto)}</Td>
         <Td className="adm-gris adm-nowrap">{fmtFecha(w.created_at)}</Td>
         <Td>
-          <div className="adm-acciones adm-acciones-columna">
-            <Btn variant="primary" onClick={() => approveMut.mutate({ id: w.id })} disabled={approveMut.isPending}><Check size={16} /> {w.ach ? (w.via_branch ? 'Enviar por ACH (Branch del cliente)' : 'Enviar por ACH') : 'Transferido'}</Btn>
-            {w.ach && <Btn variant="ghost" onClick={() => approveMut.mutate({ id: w.id, manual: true })} disabled={approveMut.isPending}>Ya lo transferí a mano</Btn>}
-            <Btn variant="danger"  onClick={() => { setShowReject(w); setMotivo(''); }}><X size={14} /> Rechazar</Btn>
+          <div className="adm-acciones">
+            <Btn variant="primary" icono={w.ach ? <Send /> : <Check />} disabled={approveMut.isPending}
+              title={w.ach ? 'El dinero sale por Kushki a esta cuenta' : 'Marca que ya hiciste la transferencia'}
+              onClick={() => { if (window.confirm(`${w.ach ? '¿Enviar' : '¿Marcar como transferidos'} ${fmt(w.monto)} a ${w.nombre_titular || w.usuario_nombre} (${w.banco_nombre})?`)) approveMut.mutate({ id: w.id }); }}>{w.ach ? (w.via_branch ? 'Enviar por ACH (Branch del cliente)' : 'Enviar por ACH') : 'Transferido'}</Btn>
+            {w.ach && <Btn variant="ghost" icono={<Check />} title="No sale nada por Kushki: solo lo marca como transferido" disabled={approveMut.isPending}
+              onClick={() => { if (window.confirm(`¿Marcar como transferidos a mano ${fmt(w.monto)} a ${w.nombre_titular || w.usuario_nombre}?`)) approveMut.mutate({ id: w.id, manual: true }); }}>Ya lo transferí a mano</Btn>}
+            <Btn variant="danger" icono={<X />} title="Devuelve el saldo a la empresa" onClick={() => { setShowReject(w); setMotivo(''); }}>Rechazar</Btn>
           </div>
         </Td>
       </Tr>

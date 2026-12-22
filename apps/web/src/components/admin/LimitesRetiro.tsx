@@ -67,7 +67,7 @@ export function LimitesRetiro() {
               <Td><strong>{fmt(limite)}</strong><small>{e.limite === null ? 'General' : 'Propio'}</small></Td>
               <Td>{fmt(e.retiradoHoy)}</Td>
               <Td>{fmt(Math.max(0, limite - e.retiradoHoy))}</Td>
-              <Td><Btn variant="ghost" onClick={() => setEditando({ id: e.id, nombre: e.nombre, valor: String(limite), propio: e.limite !== null })}><Pencil size={16} /> Cambiar</Btn></Td>
+              <Td><Btn variant="ghost" icono={<Pencil />} onClick={() => setEditando({ id: e.id, nombre: e.nombre, valor: String(limite), propio: e.limite !== null })}>Cambiar límite</Btn></Td>
             </Tr>
           );
         })}

@@ -96,7 +96,7 @@ export default function PagosKushkiPage() {
         <Td className="adm-mono">{p.ticketNumber || '—'}</Td>
         <Td>
           {(p.metodo === 'breb' || p.metodo === 'pse') && p.estado !== 'completado' && (
-            <Btn variant="ghost" disabled={revisar.isPending} onClick={() => revisar.mutate(p.id)} title="Pregunta otra vez a Kushki por este pago y lo acredita si está pagado">
+            <Btn variant="ghost" icono={<RefreshCw className={revisar.isPending && revisar.variables === p.id ? 'tp-gira' : undefined} />} disabled={revisar.isPending} onClick={() => revisar.mutate(p.id)} title="Pregunta otra vez a Kushki por este pago y lo acredita si está pagado">
               Revisar en Kushki
             </Btn>
           )}
