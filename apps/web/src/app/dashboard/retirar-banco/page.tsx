@@ -24,12 +24,15 @@ export default function RetirarBancoPage() {
   const [pin, setPin] = useState('');
 
   // Si el retiro de esta cuenta sale directo por Kushki (sin aprobación de TrendPay) se pide el PIN para confirmarlo
-  const { data: directo } = useQuery({
+  const { data: modo } = useQuery({
     queryKey: ['retiro-modo', user?.id],
     queryFn: () => withdrawalsApi.modo(),
-    select: (res) => !!res.data.directo,
+    select: (res) => res.data,
     staleTime: 60_000,
   });
+  const directo = !!modo?.directo;
+  // Tope diario de la empresa (la cuenta demo no tiene)
+  const disponibleHoy: number | undefined = modo?.disponibleHoy;
 
   const { data: bancos } = useBanksList();
 
@@ -48,6 +51,7 @@ export default function RetirarBancoPage() {
     onSuccess: async ({ data }) => {
       setPin('');
       await refreshUser();
+      queryClient.invalidateQueries({ queryKey: ['retiro-modo'] });
       queryClient.invalidateQueries({ queryKey: ['wallet-history-home'] });
       queryClient.invalidateQueries({ queryKey: ['wallet-history-full'] });
       toast.success(data.mensaje || 'Solicitud de retiro creada');
@@ -67,6 +71,7 @@ export default function RetirarBancoPage() {
     if (!cedulaTitular) return toast.error('Ingresa la cédula del titular');
     if (!amount) return toast.error('Selecciona un monto');
     if (typeof user?.saldo === 'number' && amount > user.saldo) return toast.error('Saldo insuficiente');
+    if (disponibleHoy !== undefined && amount > disponibleHoy) return toast.error(`Hoy puedes retirar hasta ${fmtCOP(disponibleHoy)}: el límite diario es ${fmtCOP(modo.limiteDiario)}`);
     if (directo && !/^\d{4}$/.test(pin)) return toast.error('Ingresa tu PIN de 4 dígitos');
     withdrawMutation.mutate();
   }
@@ -79,7 +84,7 @@ export default function RetirarBancoPage() {
   return (
     <UserModal title="Retirar a banco" subtitle={directo ? 'Sale de inmediato por transferencia ACH · el banco puede tardar hasta 72 h hábiles' : 'Se envía por transferencia ACH · puede tardar hasta 72 h hábiles según tu banco'} size="lg">
       <div className="tp-modal-content">
-        <div className="tp-balance-alert"><Building2 size={20} /><div><strong>Saldo disponible: {fmtCOP(user?.saldo)}</strong><small>Sin comisión</small></div></div>
+        <div className="tp-balance-alert"><Building2 size={20} /><div><strong>Saldo disponible: {fmtCOP(user?.saldo)}</strong><small>Sin comisión{disponibleHoy !== undefined && ` · Hoy puedes retirar hasta ${fmtCOP(disponibleHoy)} (límite diario ${fmtCOP(modo.limiteDiario)})`}</small></div></div>
 
         <BankAccountFields
           bancos={bancos || []}

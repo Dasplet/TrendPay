@@ -19,6 +19,7 @@ import { periodoDe, rangoDelPeriodo, filtroDeFecha, construirSerie, tipoDeCatego
 import { contarDatos, limpiarDatos, limpiezaPermitida, FRASE_LIMPIEZA } from '../utils/limpiarDatos';
 import { solicitarEliminacion, cancelarEliminacion, ErrorEliminacion } from '../utils/eliminarCuentas';
 import { filtroDeBusqueda, ticketDe } from '../utils/buscarTransacciones';
+import { limiteGeneral, limitesPropios, guardarLimite, retirosDeHoy, LIMITE_RETIRO_MINIMO, LIMITE_RETIRO_MAXIMO } from '../utils/limitesRetiro';
 import { comisionesDelMes, mesActual } from '../utils/facturacion';
 import { tarifasKushki, guardarTarifasKushki, costoKushki, type CanalKushki, type TarifasKushki } from '../utils/tarifasKushki';
 import type { Prisma } from '@prisma/client';
@@ -431,6 +432,51 @@ router.put('/comision', authenticate, requireAdmin, async (req: Request, res: Re
   const despues = await estadoComision();
   await prisma.auditLog.create({ data: { userId: req.user!.id, accion: 'COMISION_MODIFICADA', tabla: 'configs', registroId: 'comision_pct', ip: req.ip, datos: { antes: { comision: antes.comisionPct, breb: antes.comisionBrebPct, fija: antes.comisionFija }, despues: { comision: despues.comisionPct, breb: despues.comisionBrebPct, fija: despues.comisionFija } } } }).catch(() => {});
   res.json({ ok: true, ...despues });
+});
+
+// ══ GET/PUT /api/admin/limites-retiro ══
+// Tope diario de retiros: el general y el propio de cada empresa (null = usa el general).
+router.get('/limites-retiro', authenticate, requireAdmin, async (_req: Request, res: Response) => {
+  try {
+    const [general, propios, empresas, retiros] = await Promise.all([
+      limiteGeneral(),
+      limitesPropios(),
+      prisma.user.findMany({
+        where: { rol: 'usuario', cuentaPadreId: null, eliminadoAt: null, esDemo: false },
+        orderBy: { nombre: 'asc' }, select: { id: true, nombre: true, cedula: true, subcuentas: { select: { id: true } } },
+      }),
+      prisma.withdrawal.groupBy({ by: ['userId'], where: retirosDeHoy(), _sum: { monto: true } }),
+    ]);
+    const hoyDe = new Map(retiros.map((r) => [r.userId, Number(r._sum.monto ?? 0)]));
+    res.json({
+      ok: true, general, minimo: LIMITE_RETIRO_MINIMO, maximo: LIMITE_RETIRO_MAXIMO,
+      empresas: empresas.map((e) => ({
+        id: e.id, nombre: e.nombre, cedula: e.cedula, limite: propios.get(e.id) ?? null,
+        retiradoHoy: [e.id, ...e.subcuentas.map((s) => s.id)].reduce((suma, id) => suma + (hoyDe.get(id) ?? 0), 0),
+      })),
+    });
+  } catch (e: any) { res.status(500).json({ ok: false, mensaje: e.message }); }
+});
+
+router.put('/limites-retiro', authenticate, requireAdmin, async (req: Request, res: Response) => {
+  const parse = z.object({
+    titularId: z.string().min(1).optional(),
+    limite: z.number().int().min(LIMITE_RETIRO_MINIMO).max(LIMITE_RETIRO_MAXIMO).nullable(),
+  }).safeParse(req.body);
+  if (!parse.success || (parse.data.limite === null && !parse.data.titularId)) {
+    return res.status(400).json({ ok: false, mensaje: `El límite debe estar entre $${LIMITE_RETIRO_MINIMO.toLocaleString('es-CO')} y $${LIMITE_RETIRO_MAXIMO.toLocaleString('es-CO')}` });
+  }
+  const { titularId, limite } = parse.data;
+  try {
+    if (titularId) {
+      const empresa = await prisma.user.findFirst({ where: { id: titularId, rol: 'usuario', cuentaPadreId: null, eliminadoAt: null }, select: { id: true } });
+      if (!empresa) return res.status(404).json({ ok: false, mensaje: 'Empresa no encontrada (el límite se pone en la cuenta principal, no en una tienda)' });
+    }
+    const antes = titularId ? (await limitesPropios()).get(titularId) ?? null : await limiteGeneral();
+    await guardarLimite(limite, titularId);
+    await prisma.auditLog.create({ data: { userId: req.user!.id, accion: 'LIMITE_RETIRO_MODIFICADO', tabla: 'configs', registroId: titularId ?? 'limite_diario', ip: req.ip, datos: { antes, despues: limite } } }).catch(() => {});
+    res.json({ ok: true, limite });
+  } catch (e: any) { res.status(500).json({ ok: false, mensaje: e.message }); }
 });
 
 // ══ GET /api/admin/alertas ══

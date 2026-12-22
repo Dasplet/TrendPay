@@ -351,7 +351,7 @@ describe('Withdrawals API', () => {
           const user = await crearUsuarioDePrueba({ saldo: 100000 });
           const branch = await crearBranch(user.id, true);
 
-          expect((await request(app).get('/api/withdrawals/modo').set('Authorization', `Bearer ${tokenPara(user)}`)).body).toEqual({ ok: true, directo: true });
+          expect((await request(app).get('/api/withdrawals/modo').set('Authorization', `Bearer ${tokenPara(user)}`)).body).toMatchObject({ ok: true, directo: true });
           const res = await pedir(user, { pin: '1234' });
 
           expect(res.status).toBe(201);

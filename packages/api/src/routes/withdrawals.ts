@@ -14,6 +14,7 @@ import { pinValido } from './auth';
 import { rangoHistorial, PERIODOS_HISTORIAL, type PeriodoHistorial } from './wallet';
 import { destinoDeDispersion, credencialesDePago, esDirecto } from '../utils/comerciosKushki';
 import { completarRetiro, revertirRetiro, EstadoRetiro } from '../utils/retiros';
+import { limiteDe, retiradoHoy } from '../utils/limitesRetiro';
 import { retiroDemo, ErrorDemo } from '../utils/demo';
 
 const router = Router();
@@ -74,25 +75,20 @@ router.post('/', authenticate, walletLimiter, conCuenta('retirar'), exigir2fa, a
 
     const [minimo, limiteDiario] = await Promise.all([
       getConfigNumber('monto_minimo_retiro', 5000),
-      getConfigNumber('limite_diario', 3000000),
+      limiteDe(req.cuenta!.titularId),
     ]);
 
     if (monto < minimo) {
       return res.status(400).json({ ok: false, mensaje: `El monto mínimo de retiro es ${minimo.toLocaleString('es-CO')} COP` });
     }
 
-    const hoy = new Date();
-    hoy.setHours(0, 0, 0, 0);
     // El límite diario es por billetera: cuenta los retiros de todas las
     // subcuentas que la comparten.
     const miembros = await miembrosDe(req.cuenta!.titularId);
-    const retiradoHoy = await prisma.withdrawal.aggregate({
-      where: { userId: { in: miembros }, createdAt: { gte: hoy }, status: { in: ['pendiente', 'en_proceso', 'procesado'] } },
-      _sum: { monto: true },
-    });
-    const totalHoy = Number.parseFloat(retiradoHoy._sum.monto?.toString() || '0') + monto;
-    if (totalHoy > limiteDiario) {
-      return res.status(400).json({ ok: false, mensaje: `Superas el límite diario de retiro (${limiteDiario.toLocaleString('es-CO')} COP)` });
+    const yaRetirado = await retiradoHoy(miembros);
+    if (yaRetirado + monto > limiteDiario) {
+      const queda = Math.max(0, limiteDiario - yaRetirado);
+      return res.status(400).json({ ok: false, mensaje: `Superas el límite diario de retiro (${limiteDiario.toLocaleString('es-CO')} COP). Hoy puedes retirar ${queda.toLocaleString('es-CO')} COP más` });
     }
 
     const { saldo: nuevoSaldo, retiro } = await prisma.$transaction(async (tx) => {
@@ -176,7 +172,12 @@ router.post('/', authenticate, walletLimiter, conCuenta('retirar'), exigir2fa, a
 // Le dice a la pantalla de retiro si el retiro de esta cuenta sale directo por Kushki (pide PIN) o espera la aprobación de TrendPay.
 router.get('/modo', authenticate, conCuenta(), async (req: Request, res: Response) => {
   try {
-    res.json({ ok: true, directo: esDirecto(await destinoDeDispersion(req.user!.id)) });
+    const directo = esDirecto(await destinoDeDispersion(req.user!.id));
+    // El tope diario solo se le muestra a quien puede retirar (las demás tiendas no ven los retiros); la cuenta demo no tiene tope
+    if (!req.cuenta!.permisos.retirar || req.cuenta!.esDemo) return res.json({ ok: true, directo });
+    const { titularId } = req.cuenta!;
+    const [limiteDiario, retirado] = await Promise.all([limiteDe(titularId), miembrosDe(titularId).then(retiradoHoy)]);
+    res.json({ ok: true, directo, limiteDiario, disponibleHoy: Math.max(0, limiteDiario - retirado) });
   } catch (err: any) {
     logger.error('Error consultando el modo de retiro', { err: err.message, userId: req.user?.id });
     res.status(500).json({ ok: false, mensaje: 'Error consultando el modo de retiro' });

@@ -5,6 +5,7 @@ import { adminApi } from '@/lib/api';
 import { Panel, PanelHeader, Table, Tr, Td, StatusBadge, Btn, Modal, Input, fmt, fmtDate } from '@/components/admin/ui';
 import toast from 'react-hot-toast';
 import { Clock, CheckCircle2, Check, X, Download, RefreshCw, FileText } from 'lucide-react';
+import { LimitesRetiro } from '@/components/admin/LimitesRetiro';
 import { downloadCsv } from '@/lib/exportCsv';
 
 export default function RetirosPage() {
@@ -141,6 +142,8 @@ export default function RetirosPage() {
           {pendRows}
         </Table>
       </Panel>
+
+      <LimitesRetiro />
 
       {/* History */}
       <Panel>
