@@ -250,6 +250,4 @@ export const adminApi = {
   tarifasKushki: () => api.get('/admin/tarifas-kushki'),
   facturacion: (mes: string) => api.get('/admin/facturacion', { params: { mes } }),
   guardarTarifasKushki: (tarifas: unknown) => api.put('/admin/tarifas-kushki', tarifas),
-  limpiezaEstado: () => api.get('/admin/limpieza'),
-  limpiarDatos:   (frase: string, incluirVinculaciones = false) => api.post('/admin/limpieza', { frase, incluirVinculaciones }),
 };

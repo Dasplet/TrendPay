@@ -16,7 +16,6 @@ import { comisionGeneralPct, guardarComisionGeneralPct, comisionBrebPct, guardar
 import { comisionDatafonoPct } from '../utils/datafonos';
 import { resumenDeCobros } from './datafonos';
 import { periodoDe, rangoDelPeriodo, filtroDeFecha, construirSerie, tipoDeCategoria } from '../utils/periodos';
-import { contarDatos, limpiarDatos, limpiezaPermitida, FRASE_LIMPIEZA } from '../utils/limpiarDatos';
 import { solicitarEliminacion, cancelarEliminacion, ErrorEliminacion } from '../utils/eliminarCuentas';
 import { filtroDeBusqueda, ticketDe } from '../utils/buscarTransacciones';
 import { limiteGeneral, limitesPropios, guardarLimite, retirosDeHoy, LIMITE_RETIRO_MINIMO, LIMITE_RETIRO_MAXIMO } from '../utils/limitesRetiro';
@@ -530,29 +529,6 @@ router.get('/alertas', authenticate, requireAdmin, async (_req: Request, res: Re
 
     alertas.sort((a, b) => ORDEN_NIVEL[a.nivel] - ORDEN_NIVEL[b.nivel] || b.fecha.getTime() - a.fecha.getTime());
     res.json({ ok: true, alertas, reglas: { umbralRetiro: UMBRAL_RETIRO_ALERTA, intentosPin: 5, bloqueoMinutos: 30 } });
-  } catch (e: any) { res.status(500).json({ ok: false, mensaje: e.message }); }
-});
-
-// ══ Limpieza de datos de prueba ══
-// Borra el historial financiero y deja las billeteras en $0 (ver utils/limpiarDatos.ts). Irreversible: solo funciona si el
-// servidor tiene PERMITIR_LIMPIEZA=1 y se escribe la frase de confirmación.
-router.get('/limpieza', authenticate, requireAdmin, async (_req: Request, res: Response) => {
-  try {
-    res.json({ ok: true, habilitada: limpiezaPermitida(), frase: FRASE_LIMPIEZA, ...(await contarDatos()) });
-  } catch (e: any) { res.status(500).json({ ok: false, mensaje: e.message }); }
-});
-
-router.post('/limpieza', authenticate, requireAdmin, async (req: Request, res: Response) => {
-  if (!limpiezaPermitida()) {
-    return res.status(403).json({ ok: false, mensaje: 'La limpieza está desactivada en el servidor. Activa la variable PERMITIR_LIMPIEZA=1 en Railway' });
-  }
-  if (req.body?.frase !== FRASE_LIMPIEZA) return res.status(400).json({ ok: false, mensaje: `Escribe exactamente "${FRASE_LIMPIEZA}" para confirmar` });
-  try {
-    const antes = await contarDatos();
-    const despues = await limpiarDatos({ incluirVinculaciones: req.body?.incluirVinculaciones === true });
-    // La auditoría queda vacía, como se pide para el lanzamiento; la constancia de quién la ejecutó queda en el registro del servidor
-    logger.warn('Limpieza de datos ejecutada desde el panel', { adminId: req.user!.id, ip: req.ip, saldoBorrado: antes.saldoTotal });
-    res.json({ ok: true, mensaje: 'Datos de prueba eliminados. Todas las billeteras quedaron en $0', antes, despues });
   } catch (e: any) { res.status(500).json({ ok: false, mensaje: e.message }); }
 });
 

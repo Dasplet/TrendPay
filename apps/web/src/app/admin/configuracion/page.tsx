@@ -2,7 +2,6 @@
 import { useQuery } from '@tanstack/react-query';
 import { adminApi } from '@/lib/api';
 import { Panel, PanelHeader, Etiqueta } from '@/components/admin/ui';
-import { LimpiezaDatos } from '@/components/admin/LimpiezaDatos';
 
 function EstadoFila({ ok, titulo, detalle }: { ok?: boolean; titulo: string; detalle: string }) {
   return (
@@ -37,8 +36,6 @@ export default function ConfiguracionPage() {
           </div>
         )}
       </Panel>
-
-      <LimpiezaDatos />
     </div>
   );
 }
