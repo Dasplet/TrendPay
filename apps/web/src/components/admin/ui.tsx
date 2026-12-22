@@ -2,47 +2,57 @@
 
 import { X } from 'lucide-react';
 import { useEffect, useId, useRef } from 'react';
-import type { ReactNode } from 'react';
+import type { CSSProperties, ReactNode } from 'react';
 
-// ── Metric card ──
-export function MetricCard({ icon, value, label, color = '#852EC7', bg = 'rgba(133,46,199,.15)' }:
-  Readonly<{ icon: ReactNode; value: string; label: string; color?: string; bg?: string }>) {
+// Piezas del panel de administración. Los estilos están en globals.css: las clases .adm-* son solo del panel y las .tp-*
+// se comparten con la cuenta de usuario.
+
+// ── Cifra destacada ──
+export function Cifra({ label, value, nota, tono }: Readonly<{ label: string; value: string; nota?: ReactNode; tono?: 'bien' | 'mal' }>) {
   return (
-    <div style={{ background:'var(--adm-panel)', border:'1px solid rgba(133,46,199,.18)', borderRadius:16, padding:'24px 24px', position:'relative', overflow:'hidden' }}>
-      <div style={{ position:'absolute', top:-20, right:-20, width:100, height:100, borderRadius:'50%', background: bg, opacity:.4 }} />
-      <div style={{ width:44, height:44, borderRadius:12, background:bg, display:'flex', alignItems:'center', justifyContent:'center', marginBottom:16, color }}>
-        {icon}
+    <div className="tp-kpi">
+      <span>{label}</span>
+      <strong className={tono === 'bien' ? 'tp-success' : tono === 'mal' ? 'tp-danger' : undefined}>{value}</strong>
+      {nota && <small>{nota}</small>}
+    </div>
+  );
+}
+
+// ── Franja de cifras secundarias ──
+export function Franja({ items, dentro }: Readonly<{ items: { label: string; value: string; nota?: string; tono?: 'bien' | 'mal' }[]; dentro?: boolean }>) {
+  return (
+    <dl className={`adm-franja ${dentro ? 'adm-franja-dentro' : ''}`}>
+      {items.map((it) => (
+        <div key={it.label}>
+          <dt>{it.label}</dt>
+          <dd className={it.tono === 'bien' ? 'tp-success' : it.tono === 'mal' ? 'tp-danger' : undefined}>{it.value}</dd>
+          {it.nota && <dd>{it.nota}</dd>}
+        </div>
+      ))}
+    </dl>
+  );
+}
+
+// ── Panel ──
+export function Panel({ children, style }: Readonly<{ children: ReactNode; style?: CSSProperties }>) {
+  return <section className="tp-panel" style={style}>{children}</section>;
+}
+
+// ── Encabezado de panel ──
+export function PanelHeader({ title, sub, actions }: Readonly<{ title: string; sub?: ReactNode; actions?: ReactNode }>) {
+  return (
+    <div className="tp-ph adm-ph">
+      <div>
+        <h2>{title}</h2>
+        {sub && <p>{sub}</p>}
       </div>
-      <div style={{ fontSize:28, fontWeight:900, color:'var(--adm-text)', letterSpacing:'-.5px', marginBottom:4 }}>{value}</div>
-      <div style={{ fontSize:12, color:'var(--adm-muted)' }}>{label}</div>
+      {actions && <div className="tp-ph-actions">{actions}</div>}
     </div>
   );
 }
 
-// ── Panel wrapper ──
-export function Panel({ children, style }: Readonly<{ children: React.ReactNode; style?: React.CSSProperties }>) {
-  return (
-    <div style={{ background:'var(--adm-panel)', border:'1px solid rgba(133,46,199,.18)', borderRadius:16, overflow:'hidden', ...style }}>
-      {children}
-    </div>
-  );
-}
-
-// ── Panel header ──
-export function PanelHeader({ title, icon, actions }: Readonly<{ title: string; icon?: ReactNode; actions?: React.ReactNode }>) {
-  return (
-    <div className="tp-ph" style={{ display:'flex', alignItems:'center', justifyContent:'space-between', padding:'16px 20px', borderBottom:'1px solid rgba(133,46,199,.12)' }}>
-      <div style={{ display:'flex', alignItems:'center', gap:8, fontSize:14, fontWeight:700, color:'var(--adm-text)' }}>
-        {icon && <span style={{ color:'#852EC7', display:'inline-flex' }}>{icon}</span>}
-        {title}
-      </div>
-      {actions && <div className="tp-ph-actions" style={{ display:'flex', gap:8, alignItems:'center' }}>{actions}</div>}
-    </div>
-  );
-}
-
-// ── Table ──
-export function Table({ headers, children, empty }: Readonly<{ headers: string[]; children: React.ReactNode; empty?: string }>) {
+// ── Tabla ── numericas: nombres de las columnas de cifras, que se alinean a la derecha
+export function Table({ headers, children, empty, numericas = [] }: Readonly<{ headers: string[]; children: ReactNode; empty?: string; numericas?: string[] }>) {
   // Cada celda guarda el nombre de su columna: en el celular la tabla se muestra como tarjetas "Columna: valor"
   const tablaRef = useRef<HTMLTableElement>(null);
   useEffect(() => {
@@ -50,116 +60,105 @@ export function Table({ headers, children, empty }: Readonly<{ headers: string[]
       let col = 0;
       Array.from(fila.children).forEach((celda) => {
         const td = celda as HTMLTableCellElement;
+        const nombre = headers[col] ?? '';
         if (td.colSpan > 1) td.setAttribute('data-ancha', '');
-        else td.setAttribute('data-label', headers[col] ?? '');
+        else {
+          td.setAttribute('data-label', nombre);
+          td.toggleAttribute('data-num', numericas.includes(nombre));
+        }
         col += td.colSpan || 1;
       });
     });
   });
+  const sinFilas = Array.isArray(children) && children.length === 0;
   return (
-    <div className="adm-table-wrap" style={{ overflowX:'auto' }}>
-      <table ref={tablaRef} className="adm-table" style={{ width:'100%', borderCollapse:'collapse', fontSize:13 }}>
+    <div className="adm-table-wrap">
+      <table ref={tablaRef} className="adm-table">
         <thead>
           <tr>
-            {headers.map(h => (
-              <th key={h} style={{ padding:'10px 16px', textAlign:'left', fontSize:11, fontWeight:700, color:'rgba(var(--adm-muted-rgb),.8)', textTransform:'uppercase', letterSpacing:'.5px', borderBottom:'1px solid rgba(var(--adm-fg-rgb),.06)' }}>
-                {h}
-              </th>
-            ))}
+            {headers.map((h) => <th key={h} data-num={numericas.includes(h) ? '' : undefined}>{h}</th>)}
           </tr>
         </thead>
-        <tbody>{children}</tbody>
+        <tbody>
+          {children}
+          {empty && sinFilas && <tr><td colSpan={headers.length} className="adm-vacio">{empty}</td></tr>}
+        </tbody>
       </table>
     </div>
   );
 }
 
-// ── Table row ──
-export function Tr({ children }: Readonly<{ children: React.ReactNode }>) {
-  return (
-    <tr className="adm-table-row" style={{ borderBottom:'1px solid rgba(var(--adm-fg-rgb),.04)' }}>
-      {children}
-    </tr>
-  );
+export function Tr({ children, className = '' }: Readonly<{ children: ReactNode; className?: string }>) {
+  return <tr className={className || undefined}>{children}</tr>;
 }
 
-// ── Td ──
-export function Td({ children, style, colSpan }: Readonly<{ children: React.ReactNode; style?: React.CSSProperties; colSpan?: number }>) {
-  return <td colSpan={colSpan} style={{ padding:'12px 16px', color:'rgba(var(--adm-fg-rgb),.85)', verticalAlign:'middle', ...style }}>{children}</td>;
+export function Td({ children, style, colSpan, className }: Readonly<{ children: ReactNode; style?: CSSProperties; colSpan?: number; className?: string }>) {
+  return <td colSpan={colSpan} className={className} style={style}><div>{children}</div></td>;
 }
 
-// ── Status badge ──
+// ── Estados: un punto de color y el texto. El rojo queda para lo rechazado o bloqueado ──
+export type Tono = 'bien' | 'espera' | 'mal' | 'neutro';
+
+export function Etiqueta({ children, tono = 'neutro' }: Readonly<{ children: ReactNode; tono?: Tono }>) {
+  return <span className={`tp-estado tp-estado-${tono}`}>{children}</span>;
+}
+
+const ESTADOS: Record<string, [string, Tono]> = {
+  exitosa: ['Exitosa', 'bien'],
+  pendiente: ['Pendiente', 'espera'],
+  procesado: ['Procesado', 'bien'],
+  en_proceso: ['En proceso', 'espera'],
+  rechazada: ['Rechazada', 'mal'],
+  completado: ['Completado', 'bien'],
+  rechazado: ['Rechazado', 'mal'],
+  pagado: ['Pagado', 'bien'],
+  activo: ['Activo', 'bien'],
+  bloqueado: ['Bloqueado', 'mal'],
+  invitada: ['Invitada', 'neutro'],
+  en_revision: ['En revisión', 'espera'],
+  requiere_correccion: ['Con correcciones', 'espera'],
+  aprobada: ['Docs aprobados', 'bien'],
+  completada: ['Completada', 'bien'],
+  enviado: ['Enviado', 'espera'],
+  firmado: ['Firmado', 'espera'],
+  ninguno: ['Sin contrato', 'neutro'],
+  aprobado: ['Aprobado', 'bien'],
+};
+
 export function StatusBadge({ status }: Readonly<{ status: string }>) {
-  const map: Record<string, { label: string; color: string; bg: string }> = {
-    exitosa:   { label:'Exitosa',   color:'#6CC998', bg:'rgba(108,201,152,.15)' },
-    pendiente: { label:'Pendiente', color:'#d4a017', bg:'rgba(212,160,23,.15)'  },
-    procesado: { label:'Procesado', color:'#852EC7', bg:'rgba(133,46,199,.15)'  },
-    en_proceso: { label:'En proceso', color:'#4a90d9', bg:'rgba(74,144,217,.15)' },
-    rechazada: { label:'Rechazada', color:'#C0392B', bg:'rgba(192,57,43,.15)'   },
-    completado: { label:'Completado', color:'#6CC998', bg:'rgba(108,201,152,.15)' },
-    rechazado:  { label:'Rechazado',  color:'#C0392B', bg:'rgba(192,57,43,.15)'   },
-    pagado:    { label:'Pagado',    color:'#6CC998', bg:'rgba(108,201,152,.15)' },
-    activo:    { label:'Activo',    color:'#6CC998', bg:'rgba(108,201,152,.15)' },
-    bloqueado: { label:'Bloqueado', color:'#C0392B', bg:'rgba(192,57,43,.15)'   },
-    invitada:  { label:'Invitada',  color:'#AE93AA', bg:'rgba(174,147,170,.15)' },
-    en_revision: { label:'En revisión', color:'#4a90d9', bg:'rgba(74,144,217,.15)' },
-    requiere_correccion: { label:'Con correcciones', color:'#d4a017', bg:'rgba(212,160,23,.15)' },
-    aprobada:  { label:'Docs aprobados', color:'#6CC998', bg:'rgba(108,201,152,.15)' },
-    completada: { label:'Completada', color:'#6CC998', bg:'rgba(108,201,152,.15)' },
-    enviado:   { label:'Enviado',   color:'#4a90d9', bg:'rgba(74,144,217,.15)'  },
-    firmado:   { label:'Firmado',   color:'#d4a017', bg:'rgba(212,160,23,.15)'  },
-    ninguno:   { label:'Sin contrato', color:'#AE93AA', bg:'rgba(174,147,170,.15)' },
-    aprobado:  { label:'Aprobado',  color:'#6CC998', bg:'rgba(108,201,152,.15)' },
-  };
-  const s = map[status?.toLowerCase()] || { label: status, color:'#AE93AA', bg:'rgba(174,147,170,.15)' };
-  return (
-    <span style={{ background:s.bg, color:s.color, padding:'3px 10px', borderRadius:20, fontSize:11, fontWeight:600, whiteSpace:'nowrap' }}>
-      {s.label}
-    </span>
-  );
+  const [texto, tono] = ESTADOS[status?.toLowerCase()] ?? [status, 'neutro' as Tono];
+  return <Etiqueta tono={tono}>{texto}</Etiqueta>;
 }
 
-// ── KYC badge ──
 export function KycBadge({ nivel }: Readonly<{ nivel: number }>) {
-  const colors = ['#d4a017','#6CC998','#852EC7'];
-  return (
-    <span style={{ background:`${colors[nivel]||'#AE93AA'}22`, color:colors[nivel]||'#AE93AA', padding:'3px 10px', borderRadius:20, fontSize:11, fontWeight:600, whiteSpace:'nowrap', display:'inline-block' }}>
-      Nivel {nivel}
-    </span>
-  );
+  return <span className="adm-suave adm-nowrap">Nivel {nivel}</span>;
 }
 
-// ── Avatar ──
+// ── Iniciales ──
 export function Avatar({ name, size = 36 }: Readonly<{ name: string; size?: number }>) {
-  const initials = name.split(' ').slice(0,2).map((w:string) => w[0]||'').join('').toUpperCase();
-  const colors = ['#852EC7','#6CC998','#AE93AA','#C0392B','#d4a017'];
-  const color  = colors[(name.codePointAt(0) ?? 0) % colors.length];
+  const initials = name.split(' ').slice(0, 2).map((w: string) => w[0] || '').join('').toUpperCase();
+  return <div className="tp-avatar" style={{ width: size, height: size, fontSize: size > 40 ? 16 : 12 }}>{initials}</div>;
+}
+
+// ── Botón ──
+export function Btn({ children, onClick, variant = 'default', disabled, style, title }:
+  Readonly<{ children: ReactNode; onClick?: () => void; variant?: 'default' | 'primary' | 'danger' | 'ghost'; disabled?: boolean; style?: CSSProperties; title?: string }>) {
+  return <button type="button" className={`adm-btn adm-btn-${variant}`} onClick={onClick} disabled={disabled} title={title} style={style}>{children}</button>;
+}
+
+// ── Filtros: una sola opción activa ──
+export function Filtros({ nombre, opciones, activa, onElegir }: Readonly<{ nombre: string; opciones: readonly { clave: string; etiqueta: string }[]; activa: string; onElegir: (clave: string) => void }>) {
   return (
-    <div style={{ width:size, height:size, borderRadius:size/3, background:`${color}33`, border:`1px solid ${color}55`, display:'flex', alignItems:'center', justifyContent:'center', fontSize:size*0.33, fontWeight:700, color, flexShrink:0 }}>
-      {initials}
+    <div className="tp-opciones" role="group" aria-label={nombre}>
+      <div>
+        {opciones.map((o) => <button key={o.clave} type="button" aria-pressed={activa === o.clave} onClick={() => onElegir(o.clave)}>{o.etiqueta}</button>)}
+      </div>
     </div>
   );
 }
 
-// ── Button ──
-export function Btn({ children, onClick, variant = 'default', disabled, style, title }:
-  Readonly<{ children: React.ReactNode; onClick?: () => void; variant?: 'default'|'primary'|'danger'|'ghost'; disabled?: boolean; style?: React.CSSProperties; title?: string }>) {
-  const variants = {
-    default: { background:'rgba(133,46,199,.1)', border:'1px solid rgba(133,46,199,.25)', color:'#c088f0' },
-    primary: { background:'#852EC7', border:'1px solid #852EC7', color:'#fff' },
-    danger:  { background:'rgba(192,57,43,.1)', border:'1px solid rgba(192,57,43,.3)', color:'#C0392B' },
-    ghost:   { background:'transparent', border:'1px solid rgba(var(--adm-fg-rgb),.15)', color:'rgba(var(--adm-fg-rgb),.65)' },
-  };
-  return (
-    <button onClick={onClick} disabled={disabled} title={title}
-      style={{ padding:'7px 14px', borderRadius:9, fontSize:12, fontWeight:600, cursor:disabled?'not-allowed':'pointer', display:'inline-flex', alignItems:'center', gap:6, transition:'all .15s', opacity:disabled?.4:1, ...variants[variant], ...style }}>
-      {children}
-    </button>
-  );
-}
-
-// ── Modal ──
-export function Modal({ open, onClose, title, children, wide }: Readonly<{ open:boolean; onClose:()=>void; title:string; children:React.ReactNode; wide?:boolean }>) {
+// ── Ventana ──
+export function Modal({ open, onClose, title, children, wide }: Readonly<{ open: boolean; onClose: () => void; title: string; children: ReactNode; wide?: boolean }>) {
   const dialogRef = useRef<HTMLDialogElement>(null);
 
   useEffect(() => {
@@ -175,41 +174,39 @@ export function Modal({ open, onClose, title, children, wide }: Readonly<{ open:
     // as interactive, but Escape/focus-trap are handled natively.
     <dialog // NOSONAR
       ref={dialogRef}
-      className="adm-dialog"
+      className={`adm-dialog ${wide ? 'adm-dialog-ancha' : ''}`}
       aria-label={title}
       onClose={onClose}
       onClick={e => { if (e.target === dialogRef.current) onClose(); }}
-      style={{ background:'var(--adm-panel)', border:'1px solid rgba(133,46,199,.3)', borderRadius:20, width:'100%', maxWidth:`min(${wide ? 780 : 480}px, calc(100vw - 32px))`, maxHeight:'90vh', overflowY:'auto', padding:28, color:'inherit' }}
     >
-      <button onClick={onClose} style={{ position:'absolute', top:16, right:16, width:28, height:28, borderRadius:8, background:'rgba(133,46,199,.12)', border:'none', color:'var(--adm-text)', cursor:'pointer', display:'flex', alignItems:'center', justifyContent:'center' }}><X size={16} /></button>
-      <div style={{ fontSize:18, fontWeight:800, color:'var(--adm-text)', marginBottom:20 }}>{title}</div>
+      <div className="adm-dialog-head">
+        <h2>{title}</h2>
+        <button type="button" className="tp-panel-close adm-dialog-cerrar" onClick={onClose} aria-label="Cerrar"><X size={16} strokeWidth={1.5} /></button>
+      </div>
       {children}
     </dialog>
   );
 }
 
-// ── Input ──
+// ── Campos ──
 export function Input({ label, id, ...props }: Readonly<{ label?: string } & React.InputHTMLAttributes<HTMLInputElement>>) {
   const generatedId = useId();
   const inputId = id || generatedId;
   return (
-    <div style={{ marginBottom:14 }}>
-      {label && <label htmlFor={inputId} style={{ display:'block', fontSize:11, fontWeight:600, color:'var(--adm-muted)', textTransform:'uppercase', letterSpacing:'.5px', marginBottom:6 }}>{label}</label>}
-      <input id={inputId} {...props} style={{ width:'100%', background:'rgba(var(--adm-card-rgb),.7)', border:'1.5px solid rgba(133,46,199,.25)', borderRadius:10, padding:'10px 12px', fontSize:13, color:'var(--adm-text)', outline:'none', fontFamily:'inherit', boxSizing:'border-box', ...props.style }} />
+    <div className="adm-campo">
+      {label && <label htmlFor={inputId}>{label}</label>}
+      <input id={inputId} {...props} />
     </div>
   );
 }
 
-// ── Select ──
-export function Select({ label, children, id, ...props }: Readonly<{ label?: string; children: React.ReactNode } & React.SelectHTMLAttributes<HTMLSelectElement>>) {
+export function Select({ label, children, id, ...props }: Readonly<{ label?: string; children: ReactNode } & React.SelectHTMLAttributes<HTMLSelectElement>>) {
   const generatedId = useId();
   const selectId = id || generatedId;
   return (
-    <div style={{ marginBottom:14 }}>
-      {label && <label htmlFor={selectId} style={{ display:'block', fontSize:11, fontWeight:600, color:'var(--adm-muted)', textTransform:'uppercase', letterSpacing:'.5px', marginBottom:6 }}>{label}</label>}
-      <select id={selectId} {...props} style={{ width:'100%', background:'rgba(var(--adm-card-rgb),.7)', border:'1.5px solid rgba(133,46,199,.25)', borderRadius:10, padding:'10px 12px', fontSize:13, color:'var(--adm-text)', outline:'none', fontFamily:'inherit', boxSizing:'border-box', cursor:'pointer', ...props.style }}>
-        {children}
-      </select>
+    <div className="adm-campo">
+      {label && <label htmlFor={selectId}>{label}</label>}
+      <select id={selectId} {...props}>{children}</select>
     </div>
   );
 }
@@ -219,10 +216,15 @@ export function fmt(n: number | string) {
   return new Intl.NumberFormat('es-CO', { style:'currency', currency:'COP', minimumFractionDigits:0 }).format(Number(n)||0);
 }
 
-// ── Format date ──
+// ── Fecha para los CSV ──
 export function fmtDate(d: string) {
   if (!d) return '—';
   const dt = new Date(d);
   const m = ['ene','feb','mar','abr','may','jun','jul','ago','sep','oct','nov','dic'];
   return `${String(dt.getDate()).padStart(2,'0')}-${m[dt.getMonth()]}-${dt.getFullYear()} | ${String(dt.getHours()).padStart(2,'0')}:${String(dt.getMinutes()).padStart(2,'0')}`;
+}
+
+// ── La misma fecha para leer en pantalla: «21 dic 2026, 17:42» ──
+export function fmtFecha(d: string) {
+  return fmtDate(d).replaceAll('-', ' ').replace(' | ', ', ');
 }

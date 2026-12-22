@@ -2,7 +2,6 @@
 import { useState } from 'react';
 import toast from 'react-hot-toast';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { AlertTriangle } from 'lucide-react';
 import { adminApi } from '@/lib/api';
 import { Panel, PanelHeader, Btn, fmt } from '@/components/admin/ui';
 
@@ -38,29 +37,29 @@ export function LimpiezaDatos() {
   const lista = (data?.filas ?? []).filter((f) => f.cantidad > 0);
 
   return (
-    <Panel style={{ gridColumn: '1 / -1', borderColor: 'rgba(192,57,43,.45)' }}>
-      <PanelHeader title="Limpiar datos de prueba" icon={<AlertTriangle size={16} />} />
-      <div style={{ padding: 20, display: 'grid', gap: 14, fontSize: 13 }}>
-        <p style={{ margin: 0, lineHeight: 1.6, color: 'rgba(var(--adm-fg-rgb),.75)' }}>
+    <Panel style={{ borderColor: 'var(--tp-danger)' }}>
+      <PanelHeader title="Limpiar datos de prueba" />
+      <div className="adm-cuerpo">
+        <p className="adm-nota">
           Borra <strong>todo el historial</strong> (movimientos, retiros, consignaciones, cobros de datáfono, avisos, notificaciones y auditoría) y deja <strong>todas las billeteras en $0</strong>.
-          Se conservan las cuentas, los bancos, el Branch de Kushki, los datáfonos, las comisiones y los QR personales. Las <strong>vinculaciones</strong> (documentos y contratos de clientes) solo se borran si marcas la casilla de abajo. <strong style={{ color: '#C0392B' }}>No se puede deshacer.</strong>
+          Se conservan las cuentas, los bancos, el Branch de Kushki, los datáfonos, las comisiones y los QR personales. Las <strong>vinculaciones</strong> (documentos y contratos de clientes) solo se borran si marcas la casilla de abajo. <span className="tp-danger">No se puede deshacer.</span>
         </p>
 
         {data && (
-          <div style={{ background: 'rgba(var(--adm-card-rgb),.5)', borderRadius: 10, padding: '12px 14px' }}>
+          <div className="adm-caja" style={{ marginBottom: 16 }}>
             {total === 0 && data.saldoTotal === 0 && data.vinculaciones === 0
               ? 'No hay nada que limpiar: no hay historial, ni vinculaciones, y todas las billeteras están en $0.'
               : (
                 <>
-                  <div style={{ fontWeight: 700, marginBottom: 6 }}>Se borraría ahora:</div>
+                  <strong>Se borraría ahora:</strong>
                   {lista.map((f) => <div key={f.nombre}>{f.cantidad} · {f.nombre}</div>)}
                   {data.vinculaciones > 0 && (
-                    <label style={{ display: 'flex', alignItems: 'flex-start', gap: 8, marginTop: 10, cursor: 'pointer' }}>
-                      <input type="checkbox" checked={incluirVinculaciones} onChange={(e) => setIncluirVinculaciones(e.target.checked)} style={{ marginTop: 3 }} />
-                      <span>También borrar las <strong>{data.vinculaciones} vinculación{data.vinculaciones === 1 ? '' : 'es'}</strong> con sus documentos y contratos. <span style={{ color: '#d4a017' }}>Márcala solo si son de prueba: pueden ser documentos reales de un cliente.</span></span>
+                    <label className="adm-casilla" style={{ margin: '12px 0' }}>
+                      <input type="checkbox" checked={incluirVinculaciones} onChange={(e) => setIncluirVinculaciones(e.target.checked)} />
+                      <span>También borrar las <strong>{data.vinculaciones} {data.vinculaciones === 1 ? 'vinculación' : 'vinculaciones'}</strong> con sus documentos y contratos. <span className="adm-espera">Márcala solo si son de prueba: pueden ser documentos reales de un cliente.</span></span>
                     </label>
                   )}
-                  <div style={{ marginTop: 8, color: '#d4a017' }}>
+                  <div className="adm-espera">
                     {data.walletsConSaldo} billetera{data.walletsConSaldo === 1 ? '' : 's'} con saldo quedarían en $0: {fmt(data.saldoTotal)} desaparecen.
                   </div>
                 </>
@@ -69,21 +68,21 @@ export function LimpiezaDatos() {
         )}
 
         {data && !data.habilitada && (
-          <div style={{ color: '#d4a017', lineHeight: 1.6 }}>
+          <p className="adm-nota">
             <strong>Desactivada en el servidor.</strong> Para usarla, agrega en Railway (servicio del API → Variables) la variable <code>PERMITIR_LIMPIEZA</code> con el valor <code>1</code>, espera el redespliegue y vuelve aquí. Cuando termines, quítala.
-          </div>
+          </p>
         )}
 
         {data?.habilitada && (
-          <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', alignItems: 'center' }}>
+          <div className="adm-filas-botones">
             <input
               value={frase}
               onChange={(e) => setFrase(e.target.value)}
               placeholder={`Escribe ${data.frase} para confirmar`}
               aria-label="Frase de confirmación"
-              style={{ flex: '1 1 260px', background: 'rgba(var(--adm-card-rgb),.7)', border: '1.5px solid rgba(192,57,43,.5)', borderRadius: 10, padding: '10px 12px', fontSize: 13, color: 'var(--adm-text)', outline: 'none' }}
+              style={{ flex: '1 1 260px', width: 'auto' }}
             />
-            <Btn variant="danger" disabled={frase !== data.frase || limpiar.isPending} onClick={() => limpiar.mutate()}>
+            <Btn variant="danger" disabled={frase !== data.frase || limpiar.isPending} onClick={() => limpiar.mutate()} style={{ minHeight: 40 }}>
               {limpiar.isPending ? 'Limpiando…' : 'Borrar todo y poner saldos en $0'}
             </Btn>
           </div>

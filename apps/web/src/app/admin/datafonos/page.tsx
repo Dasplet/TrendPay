@@ -2,10 +2,10 @@
 import { useState } from 'react';
 import toast from 'react-hot-toast';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Copy, FileUp, KeyRound, Plus, RefreshCw, Smartphone } from 'lucide-react';
+import { Copy, FileUp, Plus, RefreshCw, Search } from 'lucide-react';
 import { adminApi, datafonosApi } from '@/lib/api';
 import { ResumenVentas } from '@/components/datafonos/ResumenVentas';
-import { Panel, PanelHeader, Table, Tr, Td, Btn, Modal, Input, Select, fmt, fmtDate } from '@/components/admin/ui';
+import { Panel, PanelHeader, Table, Tr, Td, Btn, Etiqueta, Modal, Input, Select, fmt, fmtFecha, type Tono } from '@/components/admin/ui';
 
 interface Terminal {
   id: string; serial: string; alias: string; modelo: string; activo: boolean;
@@ -19,12 +19,8 @@ interface Empresa { userId: string; nombre: string; subcuentas: { id: string; no
 interface SedeLlave { id: string; nombre: string; configurado: boolean; termina: string; terminales: number; canal: 'datafono' | 'web' }
 interface EmpresaCodigo { titularId: string; nombre: string; configurado: boolean; termina: string; firma: boolean; kushkiOne?: boolean; terminales: number; sedes: SedeLlave[]; comisionPropia?: number | null }
 
-const COLOR_ESTADO: Record<string, string> = { aprobado: '#6CC998', pendiente: '#d4a017', expirado: '#d4a017', revision: '#d4a017', reembolsando: '#d4a017', reembolsado: '#C0392B', rechazado: '#C0392B', cancelado: '#C0392B', error: '#C0392B' };
+const TONO_ESTADO: Record<string, Tono> = { aprobado: 'bien', pendiente: 'espera', expirado: 'espera', revision: 'espera', reembolsando: 'espera', reembolsado: 'neutro', rechazado: 'mal', cancelado: 'mal', error: 'mal' };
 const NUEVO = { serial: '', alias: '', titularId: '', sedeId: '' };
-
-function Etiqueta({ texto, color }: Readonly<{ texto: string; color: string }>) {
-  return <span style={{ background: `${color}26`, color, padding: '3px 10px', borderRadius: 20, fontSize: 11, fontWeight: 600, whiteSpace: 'nowrap' }}>{texto}</span>;
-}
 
 export default function DatafonosAdminPage() {
   const queryClient = useQueryClient();
@@ -199,58 +195,61 @@ export default function DatafonosAdminPage() {
   const pctEditado = comision ?? String(configQ.data ?? 0);
 
   return (
-    <div style={{ display: 'grid', gap: 20 }}>
+    <div className="adm-pila">
       {terminalesQ.data && !terminalesQ.data.urlPublica && (
-        <Panel style={{ padding: '14px 20px', borderColor: 'rgba(212,160,23,.45)' }}>
-          <strong style={{ color: '#d4a017' }}>Falta la dirección pública del API.</strong>{' '}
+        <div className="adm-alerta">
+          <strong>Falta la dirección pública del API.</strong>{' '}
           Agrega en Railway la variable <code>KUSHKI_ONE_WEBHOOK_URL</code> con la dirección del API; sin ella Kushki no sabe a dónde avisar.
-        </Panel>
+        </div>
       )}
       {sinFirma.length > 0 && (
-        <Panel style={{ padding: '14px 20px', borderColor: 'rgba(212,160,23,.45)' }}>
-          <strong style={{ color: '#d4a017' }}>Falta la firma de webhooks de Kushki</strong> para: {sinFirma.slice(0, 6).map((e) => e.nombre).join(', ')}{sinFirma.length > 6 ? ` y ${sinFirma.length - 6} más` : ''}. Sin ella, las ventas que se hagan en sus datáfonos no se reflejan en TrendPay (Kushki las reintenta unas horas y luego las descarta).
-        </Panel>
+        <div className="adm-alerta">
+          <strong>Falta la firma de webhooks de Kushki</strong> para: {sinFirma.slice(0, 6).map((e) => e.nombre).join(', ')}{sinFirma.length > 6 ? ` y ${sinFirma.length - 6} más` : ''}. Sin ella, las ventas que se hagan en sus datáfonos no se reflejan en TrendPay (Kushki las reintenta unas horas y luego las descarta).
+        </div>
       )}
 
       <Panel>
         <PanelHeader
           title="Conexión con Kushki por empresa"
-          icon={<KeyRound size={16} />}
-          actions={<div style={{ display: 'flex', gap: 8 }}><Btn title="Recalcula la comisión de las ventas ya hechas de todas las empresas (primero muestra una vista previa)" onClick={() => abrirPrevia('')}>Comisión de ventas anteriores</Btn><Btn onClick={() => { setImportCuenta(''); setImportArchivo(null); setImportarModal(true); }}><FileUp size={14} /> Importar reporte de Kushki</Btn><Btn variant="primary" onClick={() => { setFirma(''); setCodigo(''); setLlaveOne(''); setCodigoModal({ titularId: '' }); }}><Plus size={14} /> Asignar firma de webhooks</Btn></div>}
+         
+          actions={<><Btn title="Recalcula la comisión de las ventas ya hechas de todas las empresas (primero muestra una vista previa)" onClick={() => abrirPrevia('')}>Comisión de ventas anteriores</Btn><Btn onClick={() => { setImportCuenta(''); setImportArchivo(null); setImportarModal(true); }}><FileUp size={16} /> Importar reporte de Kushki</Btn><Btn variant="primary" onClick={() => { setFirma(''); setCodigo(''); setLlaveOne(''); setCodigoModal({ titularId: '' }); }}><Plus size={16} /> Asignar firma de webhooks</Btn></>}
         />
-        <div style={{ padding: '12px 20px 4px', fontSize: 12, lineHeight: 1.7, opacity: 0.85 }}>
+        <div className="adm-texto adm-guia">
           <strong>Cómo se conectan los datáfonos.</strong> El cajero digita el valor en el aparato; TrendPay no le manda nada. Las ventas llegan de dos formas que pueden convivir: <strong>(1) sincronización</strong> — TrendPay le pregunta a Kushki cada 2 minutos con la llave privada de la empresa (columna Business-Code; basta con asignarla), y <strong>(2) webhook</strong> — Kushki avisa al instante, si te activan los webhooks de card present. Para el webhook, en la consola de la cuenta de <strong>card present</strong>:
-          <ol style={{ margin: '6px 0 0', paddingLeft: 18 }}>
+          <ol>
             <li>Entra a <strong>Desarrolladores → Webhooks</strong> y crea un webhook con esta dirección, marcando las transacciones aprobadas y las devoluciones:</li>
           </ol>
           {urlWebhook ? (
-            <div style={{ display: 'flex', alignItems: 'center', gap: 8, margin: '8px 0', flexWrap: 'wrap' }}>
-              <code style={{ background: 'rgba(var(--adm-card-rgb),.7)', padding: '6px 10px', borderRadius: 8, fontSize: 12, wordBreak: 'break-all' }}>{urlWebhook}</code>
-              <Btn onClick={() => { navigator.clipboard.writeText(urlWebhook); toast.success('Dirección copiada'); }}><Copy size={13} /> Copiar</Btn>
+            <div className="adm-direccion">
+              <code>{urlWebhook}</code>
+              <Btn onClick={() => { navigator.clipboard.writeText(urlWebhook); toast.success('Dirección copiada'); }}><Copy size={16} /> Copiar</Btn>
             </div>
-          ) : <div style={{ color: '#d4a017', margin: '6px 0' }}>Falta la dirección pública del API (arriba).</div>}
-          <ol start={2} style={{ margin: 0, paddingLeft: 18 }}>
+          ) : <div className="adm-espera">Falta la dirección pública del API (arriba).</div>}
+          <ol start={2}>
             <li>Copia la <strong>Webhook signature</strong> que sale arriba de esa misma página y pégala aquí para la empresa (se guarda cifrada y no se vuelve a mostrar).</li>
           </ol>
         </div>
-        <div style={{ padding: '4px 20px 12px' }}>
-          <Input label="" placeholder="Buscar empresa, tienda, datáfono o serial…" value={buscar} onChange={(e) => setBuscar(e.target.value)} style={{ maxWidth: 360 }} />
+        <div className="adm-filtros">
+          <div className="adm-buscar">
+            <Search size={16} />
+            <input placeholder="Buscar empresa, tienda, datáfono o serial" aria-label="Buscar empresa, tienda, datáfono o serial" value={buscar} onChange={(e) => setBuscar(e.target.value)} style={{ width: 360 }} />
+          </div>
         </div>
-        <Table headers={['Empresa', 'Datáfonos', 'Comisión datáfonos', 'Firma de webhooks (opcional)', 'Llave privada (Business-Code)', '']} empty="Aún no hay empresas con datáfonos">
+        <Table headers={['Empresa', 'Datáfonos', 'Comisión datáfonos', 'Firma de webhooks (opcional)', 'Llave privada (Business-Code)', 'Acciones']} numericas={['Datáfonos']} empty={terminalesQ.data && 'Aún no hay empresas con datáfonos'}>
           {empresasCodigo.flatMap((e) => [
             <Tr key={e.titularId}>
               <Td><strong>{e.nombre}</strong></Td>
               <Td>{e.terminales}</Td>
               <Td>
-                {e.comisionPropia != null ? <Etiqueta texto={`${e.comisionPropia}% propia`} color="#c088f0" /> : <span style={{ fontSize: 12, opacity: 0.7 }}>General ({configQ.data ?? 0}%)</span>}
+                {e.comisionPropia != null ? <>{e.comisionPropia}% propia</> : <span className="adm-gris">General ({configQ.data ?? 0}%)</span>}
               </Td>
-              <Td><Etiqueta texto={e.firma ? 'Configurada' : 'Falta'} color={e.firma ? '#6CC998' : '#d4a017'} /></Td>
+              <Td><Etiqueta tono={e.firma ? 'bien' : 'espera'}>{e.firma ? 'Configurada' : 'Falta'}</Etiqueta></Td>
               <Td>
-                {e.configurado ? <Etiqueta texto="Guardada" color="#6CC998" /> : <Etiqueta texto="Falta" color="#d4a017" />}
-                <div style={{ fontSize: 11, opacity: 0.7, marginTop: 4 }}>Kushki One: {e.kushkiOne ? 'guardada' : 'falta'}</div>
+                {e.configurado ? <Etiqueta tono="bien">Guardada</Etiqueta> : <Etiqueta tono="espera">Falta</Etiqueta>}
+                <small>Kushki One: {e.kushkiOne ? 'guardada' : 'falta'}</small>
               </Td>
               <Td>
-                <div style={{ display: 'flex', gap: 6 }}>
+                <div className="adm-acciones adm-acciones-varias">
                   {e.configurado && <Btn disabled={sincronizar.isPending} title="Vuelve a mirar las ventas de los últimos 7 días (las ya registradas no se duplican) y muestra qué campos trae Kushki" onClick={() => sincronizar.mutate({ titularId: e.titularId, nombre: e.nombre, desde: new Date(Date.now() - 7 * 86_400_000).toISOString() })}>Revisar últimos 7 días</Btn>}
                   {e.configurado && <Btn disabled={sincronizar.isPending} title="Trae ahora las ventas del datáfono desde Kushki (se hace solo cada 2 minutos)" onClick={() => sincronizar.mutate(e)}>{sincronizar.isPending && sincronizar.variables?.titularId === e.titularId ? 'Sincronizando…' : 'Sincronizar ahora'}</Btn>}
                   {e.configurado && <Btn disabled={identificar.isPending} title="Le pregunta a cada datáfono, por su serial, qué ventas hizo en los últimos 30 días y pasa las que están sin identificar a su datáfono y a su tienda (no mueve dinero)" onClick={() => identificar.mutate({ titularId: e.titularId, nombre: e.nombre })}>{identificar.isPending && identificar.variables?.titularId === e.titularId ? 'Identificando…' : 'Identificar datáfonos'}</Btn>}
@@ -262,14 +261,14 @@ export default function DatafonosAdminPage() {
               </Td>
             </Tr>,
             ...e.sedes.map((s) => (
-              <Tr key={s.id}>
-                <Td style={{ paddingLeft: 28 }}>↳ {s.nombre}<div style={{ fontSize: 11, opacity: 0.6 }}>{s.canal === 'web' ? 'Pagos de la página web (en línea)' : 'Llave propia de esta tienda (datáfonos)'}</div></Td>
+              <Tr key={s.id} className="adm-fila-hija">
+                <Td>{s.nombre}<small>{s.canal === 'web' ? 'Pagos de la página web (en línea)' : 'Llave propia de esta tienda (datáfonos)'}</small></Td>
                 <Td>{s.terminales}</Td>
-                <Td><span style={{ opacity: 0.5 }}>—</span></Td>
-                <Td><span style={{ opacity: 0.5 }}>—</span></Td>
-                <Td>{s.configurado ? <Etiqueta texto="Guardada" color="#6CC998" /> : <Etiqueta texto="Sin llave propia" color="#888" />}</Td>
+                <Td className="adm-gris">—</Td>
+                <Td className="adm-gris">—</Td>
+                <Td>{s.configurado ? <Etiqueta tono="bien">Guardada</Etiqueta> : <Etiqueta>Sin llave propia</Etiqueta>}</Td>
                 <Td>
-                  <div style={{ display: 'flex', gap: 6 }}>
+                  <div className="adm-acciones adm-acciones-varias">
                     {s.configurado && s.canal === 'web' && <Btn disabled={sincronizar.isPending} title="Vuelve a mirar los pagos en línea de los últimos 7 días (los ya registrados no se duplican). Sirve para comprobar que la conexión con Kushki trae datos" onClick={() => sincronizar.mutate({ titularId: s.id, nombre: `${e.nombre} · ${s.nombre}`, desde: new Date(Date.now() - 7 * 86_400_000).toISOString() })}>Revisar últimos 7 días</Btn>}
                     {s.configurado && <Btn disabled={sincronizar.isPending} title="Trae ahora las ventas de esta tienda desde Kushki (se hace solo cada 2 minutos)" onClick={() => sincronizar.mutate({ titularId: s.id, nombre: `${e.nombre} · ${s.nombre}` })}>{sincronizar.isPending && sincronizar.variables?.titularId === s.id ? 'Sincronizando…' : 'Sincronizar ahora'}</Btn>}
                     <Btn onClick={() => { setFirma(''); setCodigo(''); setLlaveOne(''); setCanal(s.canal ?? 'datafono'); setCanalOriginal(s.canal ?? 'datafono'); setCodigoModal({ titularId: s.id }); }}>{s.configurado ? 'Cambiar' : 'Asignar llave'}</Btn>
@@ -283,31 +282,27 @@ export default function DatafonosAdminPage() {
       </Panel>
 
       <Panel>
-        <PanelHeader title="Comisión de TrendPay por cobro con datáfono" icon={<Smartphone size={16} />} />
-        <div style={{ padding: 20, display: 'flex', alignItems: 'flex-end', gap: 12, flexWrap: 'wrap' }}>
-          <div style={{ width: 160 }}>
-            <Input label="Comisión (%)" type="number" min={0} max={20} step={0.1} value={pctEditado} onChange={(e) => setComision(e.target.value)} />
-          </div>
-          <div style={{ marginBottom: 14 }}>
-            <Btn variant="primary" disabled={comision === null || guardarComision.isPending || Number.isNaN(Number(comision)) || comision.trim() === ''} onClick={() => guardarComision.mutate(Number(comision))}>Guardar</Btn>
-          </div>
-          <p style={{ margin: '0 0 16px', fontSize: 12, opacity: 0.7, maxWidth: 420 }}>
-            Se descuenta del cobro antes de acreditar a la empresa, y a este porcentaje se le suma la parte fija en pesos de Admin → Comisiones. Aplica a los cobros nuevos; los ya hechos no cambian.
-          </p>
+        <PanelHeader title="Comisión de TrendPay por cobro con datáfono" />
+        <p className="adm-texto">
+          Se descuenta del cobro antes de acreditar a la empresa, y a este porcentaje se le suma la parte fija en pesos de Comisiones. Aplica a los cobros nuevos; los ya hechos no cambian.
+        </p>
+        <div className="adm-cuerpo adm-tarifa">
+          <input type="number" aria-label="Comisión de datáfono (%)" className="adm-cifra" min={0} max={20} step={0.1} value={pctEditado} onChange={(e) => setComision(e.target.value)} /> %
+          <Btn variant="primary" disabled={comision === null || guardarComision.isPending || Number.isNaN(Number(comision)) || comision.trim() === ''} onClick={() => guardarComision.mutate(Number(comision))}>Guardar</Btn>
         </div>
       </Panel>
 
       <Panel>
         <PanelHeader
           title={`Datáfonos (${terminales.length})`}
-          icon={<Smartphone size={16} />}
-          actions={<Btn variant="primary" onClick={() => setModal(true)}><Plus size={14} /> Registrar datáfono</Btn>}
+         
+          actions={<Btn variant="primary" onClick={() => setModal(true)}><Plus size={16} /> Registrar datáfono</Btn>}
         />
-        <Table headers={['Nombre', 'Serial', 'Empresa', 'Sede', 'Cobros', 'Estado', '']} empty="Aún no hay datáfonos registrados">
+        <Table headers={['Nombre', 'Serial', 'Empresa', 'Sede', 'Cobros', 'Estado', 'Acciones']} numericas={['Cobros']} empty={terminalesQ.data && 'Aún no hay datáfonos registrados'}>
           {terminales.map((t) => (
             <Tr key={t.id}>
-              <Td><strong>{t.alias}</strong><div style={{ fontSize: 11, opacity: 0.6 }}>{t.modelo}</div></Td>
-              <Td style={{ fontFamily: 'monospace', fontSize: 12 }}>{t.serial}</Td>
+              <Td><strong>{t.alias}</strong><small>{t.modelo}</small></Td>
+              <Td className="adm-mono">{t.serial}</Td>
               <Td>{t.titular}</Td>
               <Td>
                 {/* Cambiar la tienda a la que pertenece el datáfono */}
@@ -316,16 +311,15 @@ export default function DatafonosAdminPage() {
                   value={t.sedeId ?? ''}
                   disabled={editar.isPending}
                   onChange={(e) => editar.mutate({ id: t.id, data: { sedeId: e.target.value || null } })}
-                  style={{ background: 'rgba(var(--adm-card-rgb),.7)', border: '1.5px solid rgba(133,46,199,.25)', borderRadius: 8, padding: '6px 8px', fontSize: 12, color: 'var(--adm-text)', maxWidth: 200 }}
                 >
                   <option value="">Toda la empresa</option>
                   {(empresasQ.data?.find((e) => e.userId === t.titularId)?.subcuentas ?? []).map((s) => <option key={s.id} value={s.id}>{s.nombre}</option>)}
                 </select>
               </Td>
               <Td>{t.cobros}</Td>
-              <Td><Etiqueta texto={t.activo ? 'Activo' : 'Desactivado'} color={t.activo ? '#6CC998' : '#888'} /></Td>
+              <Td><Etiqueta tono={t.activo ? 'bien' : 'neutro'}>{t.activo ? 'Activo' : 'Desactivado'}</Etiqueta></Td>
               <Td>
-                <div style={{ display: 'flex', gap: 6 }}>
+                <div className="adm-acciones">
                   <Btn disabled={probar.isPending} title="Comprueba que TrendPay alcanza este datáfono por Kushki One (no mueve dinero)" onClick={() => probar.mutate({ id: t.id, alias: t.alias })}>{probar.isPending && probar.variables?.id === t.id ? 'Probando…' : 'Probar'}</Btn>
                   <Btn variant={t.activo ? 'danger' : 'default'} disabled={editar.isPending} onClick={() => editar.mutate({ id: t.id, data: { activo: !t.activo } })}>
                     {t.activo ? 'Desactivar' : 'Activar'}
@@ -338,22 +332,22 @@ export default function DatafonosAdminPage() {
       </Panel>
 
       <Panel>
-        <PanelHeader title="Ventas por tienda y datáfono" icon={<Smartphone size={16} />} />
-        <div style={{ padding: 20 }}><ResumenVentas admin /></div>
+        <PanelHeader title="Ventas por tienda y datáfono" />
+        <ResumenVentas admin />
       </Panel>
 
       <Panel>
-        <PanelHeader title="Últimos cobros" actions={<Btn onClick={refrescar}><RefreshCw size={14} /> Actualizar</Btn>} />
-        <Table headers={['Fecha', 'Empresa', 'Datáfono', 'Movimiento', 'Monto', 'Estado', 'Detalle']} empty="Todavía no hay cobros con datáfono">
+        <PanelHeader title="Últimos cobros" actions={<Btn onClick={refrescar}><RefreshCw size={16} /> Actualizar</Btn>} />
+        <Table headers={['Fecha', 'Empresa', 'Datáfono', 'Movimiento', 'Monto', 'Estado', 'Detalle']} numericas={['Monto']} empty={cobrosQ.data && 'Todavía no hay cobros con datáfono'}>
           {(cobrosQ.data ?? []).map((c) => (
             <Tr key={c.id}>
-              <Td>{fmtDate(c.creado)}</Td>
+              <Td className="adm-gris adm-nowrap">{fmtFecha(c.creado)}</Td>
               <Td>{c.empresa}</Td>
               <Td>{c.terminal}</Td>
-              <Td><Etiqueta texto={c.tipo === 'reembolso' ? 'Reembolso' : 'Venta'} color={c.tipo === 'reembolso' ? '#C0392B' : '#852EC7'} /><div style={{ fontSize: 11, opacity: 0.6, marginTop: 2 }}>{c.cajero}</div></Td>
-              <Td>{c.tipo === 'reembolso' ? '−' : ''}{fmt(c.monto)}{(c.comisionPct > 0 || (c.comisionFija ?? 0) > 0) && <div style={{ fontSize: 11, opacity: 0.6 }}>comisión {c.comisionPct}%{(c.comisionFija ?? 0) > 0 ? ` + $${c.comisionFija!.toLocaleString('es-CO')}` : ''}</div>}</Td>
-              <Td><Etiqueta texto={c.estado.charAt(0).toUpperCase() + c.estado.slice(1)} color={COLOR_ESTADO[c.estado] ?? '#888'} /></Td>
-              <Td style={{ fontSize: 12, opacity: 0.8 }}>{c.detalle ?? (c.ticketNumber ? `Ticket ${c.ticketNumber}` : c.estadoTerminal ?? '')}</Td>
+              <Td>{c.tipo === 'reembolso' ? 'Reembolso' : 'Venta'}<small>{c.cajero}</small></Td>
+              <Td className="adm-monto"><span className={/^(rechazado|cancelado|error)$/.test(c.estado) ? 'tp-monto-rechazado' : undefined}>{c.tipo === 'reembolso' ? '−' : ''}{fmt(c.monto)}</span>{(c.comisionPct > 0 || (c.comisionFija ?? 0) > 0) && <small>comisión {c.comisionPct}%{(c.comisionFija ?? 0) > 0 ? ` + $${c.comisionFija!.toLocaleString('es-CO')}` : ''}</small>}</Td>
+              <Td><Etiqueta tono={TONO_ESTADO[c.estado]}>{c.estado.charAt(0).toUpperCase() + c.estado.slice(1)}</Etiqueta></Td>
+              <Td className="adm-gris">{c.detalle ?? (c.ticketNumber ? `Ticket ${c.ticketNumber}` : c.estadoTerminal ?? '')}</Td>
             </Tr>
           ))}
         </Table>
@@ -364,17 +358,17 @@ export default function DatafonosAdminPage() {
           <option value="">Elige una empresa…</option>
           {(empresasQ.data ?? []).flatMap((e) => [
             <option key={e.userId} value={e.userId}>{e.nombre}</option>,
-            ...(e.subcuentas ?? []).map((s) => <option key={s.id} value={s.id}>↳ {e.nombre} · {s.nombre} (llave propia de la tienda)</option>),
+            ...(e.subcuentas ?? []).map((s) => <option key={s.id} value={s.id}>· {e.nombre} · {s.nombre} (llave propia de la tienda)</option>),
           ])}
         </Select>
         {!esTienda && (
           <>
             <Input label="Firma de webhooks (opcional: solo si Kushki te activa los webhooks)" type="password" autoComplete="off" value={firma} onChange={(e) => setFirma(e.target.value)} />
-            {!firmaOk && <p style={{ color: '#C0392B', fontSize: 12, marginTop: -8 }}>Sin espacios, de 8 a 300 caracteres.</p>}
-            <p style={{ fontSize: 12, opacity: 0.7, marginTop: -6 }}>Consola de Kushki, cuenta de card present → Desarrolladores → Webhooks: aparece arriba de la página. No se vuelve a mostrar.</p>
+            {!firmaOk && <p className="adm-error adm-ayuda">Sin espacios, de 8 a 300 caracteres.</p>}
+            <p className="adm-nota adm-ayuda">Consola de Kushki, cuenta de card present → Desarrolladores → Webhooks: aparece arriba de la página. No se vuelve a mostrar.</p>
             <Input label="Llave Kushki One (opcional: para saber en qué datáfono se hizo cada venta)" type="password" autoComplete="off" value={llaveOne} onChange={(e) => setLlaveOne(e.target.value)} />
-            {!llaveOneOk && <p style={{ color: '#C0392B', fontSize: 12, marginTop: -8 }}>Solo letras, números, guion y guion bajo (8 a 128 caracteres).</p>}
-            <p style={{ fontSize: 12, opacity: 0.7, marginTop: -6 }}>Consola de Kushki, cuenta de card present → Desarrolladores → Branches: la llave privada de la credencial con la etiqueta “Kushki One”. Déjala vacía para conservar la guardada.</p>
+            {!llaveOneOk && <p className="adm-error adm-ayuda">Solo letras, números, guion y guion bajo (8 a 128 caracteres).</p>}
+            <p className="adm-nota adm-ayuda">Consola de Kushki, cuenta de card present → Desarrolladores → Branches: la llave privada de la credencial con la etiqueta “Kushki One”. Déjala vacía para conservar la guardada.</p>
           </>
         )}
         {esTienda && (
@@ -383,7 +377,7 @@ export default function DatafonosAdminPage() {
               <option value="datafono">Datáfonos de la tienda (tarjeta presente)</option>
               <option value="web">Página web (pagos en línea: tarjeta, PSE, efectivo)</option>
             </Select>
-            <p style={{ fontSize: 12, opacity: 0.7, marginTop: -6 }}>
+            <p className="adm-nota adm-ayuda">
               {canal === 'web'
                 ? 'Cada pago aprobado en ese Branch de pagos en línea queda en esta cuenta con la comisión de datáfonos; los reembolsos se descuentan completos.'
                 : 'Todo lo que Kushki registre en el Branch de esta tienda queda en esta tienda, sin importar el datáfono.'}
@@ -391,20 +385,20 @@ export default function DatafonosAdminPage() {
           </>
         )}
         <Input label={esTienda ? 'Llave privada del Branch de esta tienda (Private Merchant ID) — déjala vacía para conservar la que ya está guardada' : 'Llave privada de la Branch de card present (Business-Code): para la sincronización cada 2 minutos'} type="password" autoComplete="off" value={codigo} onChange={(e) => setCodigo(e.target.value)} />
-        {!codigoOk && <p style={{ color: '#C0392B', fontSize: 12, marginTop: -8 }}>Solo letras, números, guion y guion bajo (8 a 128 caracteres).</p>}
-        <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end' }}>
+        {!codigoOk && <p className="adm-error adm-ayuda">Solo letras, números, guion y guion bajo (8 a 128 caracteres).</p>}
+        <div className="adm-pie-botones">
           <Btn variant="ghost" onClick={() => { setCodigoModal(null); setFirma(''); setCodigo(''); setLlaveOne(''); }}>Cancelar</Btn>
           <Btn variant="primary" disabled={!codigoModal?.titularId || !hayAlgo || !firmaOk || !codigoOk || !llaveOneOk || guardarCredenciales.isPending} onClick={() => guardarCredenciales.mutate()}>{guardarCredenciales.isPending ? 'Guardando…' : 'Guardar'}</Btn>
         </div>
       </Modal>
 
       <Modal open={!!comisionEmpresa} onClose={() => setComisionEmpresa(null)} title={`Comisión de datáfonos · ${comisionEmpresa?.nombre ?? ''}`}>
-        <p style={{ fontSize: 12, opacity: 0.75, marginTop: 0 }}>
+        <p className="adm-nota">
           Es lo que TrendPay descuenta a esta empresa en cada venta de datáfono o de su página web. Si la dejas vacía usa la comisión general (<strong>{configQ.data ?? 0}%</strong>).
           Aplica a las ventas nuevas; las ya registradas no cambian.
         </p>
         <Input label="Comisión propia (%)" type="number" min={0} max={20} step={0.1} placeholder={`Vacío = general (${configQ.data ?? 0}%)`} value={comisionEmpresaTexto} onChange={(e) => setComisionEmpresaTexto(e.target.value)} />
-        <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end' }}>
+        <div className="adm-pie-botones">
           <Btn variant="ghost" onClick={() => setComisionEmpresa(null)}>Cancelar</Btn>
           <Btn variant="primary" disabled={guardarComisionEmpresa.isPending || (comisionEmpresaTexto.trim() !== '' && (Number.isNaN(Number(comisionEmpresaTexto)) || Number(comisionEmpresaTexto) < 0 || Number(comisionEmpresaTexto) > 20))}
             onClick={() => guardarComisionEmpresa.mutate({ titularId: comisionEmpresa!.titularId, pct: comisionEmpresaTexto.trim() === '' ? null : Number(comisionEmpresaTexto) })}>
@@ -414,7 +408,7 @@ export default function DatafonosAdminPage() {
       </Modal>
 
       <Modal open={!!previa} onClose={() => setPrevia(null)} title="Cambiar la comisión de ventas anteriores">
-        <p style={{ fontSize: 12, opacity: 0.75, marginTop: 0 }}>
+        <p className="adm-nota">
           Vuelve a calcular la comisión de las ventas de datáfono y de la página web ya hechas con otra tarifa. <strong>Primero se calcula una vista previa que no cambia nada.</strong> Si la confirmas,
           cada venta pasa a la tarifa nueva (una sola vez), la diferencia se suma o se resta a la billetera de la empresa con un movimiento de ajuste, y se avisa a la empresa.
           Si algún ajuste dejaría una billetera en negativo, a esa empresa no se le aplica. Las ventas reembolsadas desde TrendPay no se tocan.
@@ -423,34 +417,34 @@ export default function DatafonosAdminPage() {
           <option value="">Todas las empresas</option>
           {(empresasQ.data ?? []).map((e) => <option key={e.userId} value={e.userId}>{e.nombre}</option>)}
         </Select>
-        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
+        <div className="adm-dos">
           <Input label="Desde" type="date" value={previaDesde} onChange={(e) => setPreviaDesde(e.target.value)} />
           <Input label="Hasta" type="date" value={previaHasta} onChange={(e) => setPreviaHasta(e.target.value)} />
           <Input label="Tarifa nueva: %" type="number" min={0} max={20} step={0.1} value={previaPct} onChange={(e) => setPreviaPct(e.target.value)} />
           <Input label="Tarifa nueva: parte fija $" type="number" min={0} step={50} value={previaFija} onChange={(e) => setPreviaFija(e.target.value)} />
         </div>
-        <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end', margin: '8px 0 14px' }}>
+        <div className="adm-pie-botones">
           <Btn variant="ghost" onClick={() => setPrevia(null)}>Cerrar</Btn>
           <Btn variant="primary" disabled={!previaDesde || !previaHasta || !tarifaValida || calcularPrevia.isPending} onClick={() => calcularPrevia.mutate()}>{calcularPrevia.isPending ? 'Calculando…' : 'Calcular vista previa'}</Btn>
         </div>
         {calcularPrevia.data && calculada === clavePrevia && (() => {
           const r = calcularPrevia.data;
           return (
-            <div style={{ fontSize: 13, display: 'grid', gap: 6 }}>
+            <div className="adm-seccion adm-previa">
               <div><strong>{r.ventas}</strong> ventas por <strong>{fmt(r.bruto)}</strong> · tarifa nueva: {r.tarifaNueva.pct}% + {fmt(r.tarifaNueva.fija)}</div>
               <div>Comisión cobrada hasta hoy: <strong>{fmt(r.comisionActual)}</strong> ({r.tarifasActuales.map((t) => `${t.ventas} a ${t.tarifa}`).join(', ') || '—'})</div>
               <div>Comisión con la tarifa nueva: <strong>{fmt(r.comisionNueva)}</strong></div>
-              <div style={{ color: r.diferencia >= 0 ? '#6CC998' : '#C0392B', fontWeight: 700 }}>
-                {r.diferencia > 0 ? `Las empresas recibirían ${fmt(r.diferencia)} MÁS en total` : r.diferencia < 0 ? `Las empresas recibirían ${fmt(-r.diferencia)} MENOS en total` : 'Sin diferencia en total'}
+              <div className={r.diferencia >= 0 ? 'tp-success' : 'tp-danger'} style={{ fontWeight: 600 }}>
+                {r.diferencia > 0 ? `Las empresas recibirían ${fmt(r.diferencia)} más en total` : r.diferencia < 0 ? `Las empresas recibirían ${fmt(-r.diferencia)} menos en total` : 'Sin diferencia en total'}
               </div>
-              <div style={{ opacity: 0.75 }}>{r.ventasQueBajan} ventas pagarían menos comisión · {r.ventasQueSuben} pagarían más · {r.ventasIguales} igual</div>
+              <div className="adm-suave">{r.ventasQueBajan} ventas pagarían menos comisión · {r.ventasQueSuben} pagarían más · {r.ventasIguales} igual</div>
               {r.porEmpresa.length > 0 && (
-                <div style={{ display: 'grid', gap: 2, opacity: 0.9 }}>
-                  {r.porEmpresa.map((e) => <div key={e.titularId}>· {e.nombre}: {e.ventas} ventas · {e.diferencia >= 0 ? 'recibe' : 'paga'} {fmt(Math.abs(e.diferencia))} {e.diferencia >= 0 ? 'más' : 'más de comisión'}</div>)}
+                <div>
+                  {r.porEmpresa.map((e) => <div key={e.titularId}>{e.nombre}: {e.ventas} ventas · {e.diferencia >= 0 ? 'recibe' : 'paga'} {fmt(Math.abs(e.diferencia))} {e.diferencia >= 0 ? 'más' : 'más de comisión'}</div>)}
                 </div>
               )}
               {r.ventas > 0 && (
-                <div style={{ marginTop: 6 }}>
+                <div style={{ marginTop: 8 }}>
                   <Btn variant="danger" disabled={aplicarPrevia.isPending}
                     onClick={() => { if (window.confirm(`¿Aplicar ${r.tarifaNueva.pct}% + ${fmt(r.tarifaNueva.fija)} a ${r.ventas} ventas anteriores?\n\nEsto SÍ cambia saldos: ${r.diferencia >= 0 ? 'se acreditan' : 'se descuentan'} ${fmt(Math.abs(r.diferencia))} en total a las billeteras. Queda registrado y no se puede deshacer desde aquí.`)) aplicarPrevia.mutate(); }}>
                     {aplicarPrevia.isPending ? 'Aplicando…' : 'Aplicar a estas ventas'}
@@ -461,15 +455,15 @@ export default function DatafonosAdminPage() {
           );
         })()}
         {aplicarPrevia.data && (
-          <div style={{ fontSize: 13, display: 'grid', gap: 4, marginTop: 10, padding: 10, borderRadius: 10, background: 'rgba(108,201,152,.12)' }}>
+          <div className="adm-caja adm-previa" style={{ marginTop: 16 }}>
             <strong>Aplicado: {aplicarPrevia.data.ventasActualizadas} ventas ajustadas · diferencia total {fmt(aplicarPrevia.data.diferenciaTotal)}</strong>
-            {aplicarPrevia.data.empresas.map((e) => <div key={e.nombre} style={{ color: e.error ? '#C0392B' : undefined }}>· {e.nombre}: {e.error ? `NO se aplicó (${e.error})` : `${e.ventas} ventas · ${e.diferencia >= 0 ? 'se acreditaron' : 'se descontaron'} ${fmt(Math.abs(e.diferencia))}`}</div>)}
+            {aplicarPrevia.data.empresas.map((e) => <div key={e.nombre} className={e.error ? 'tp-danger' : undefined}>{e.nombre}: {e.error ? `no se aplicó (${e.error})` : `${e.ventas} ventas · ${e.diferencia >= 0 ? 'se acreditaron' : 'se descontaron'} ${fmt(Math.abs(e.diferencia))}`}</div>)}
           </div>
         )}
       </Modal>
 
       <Modal open={importarModal} onClose={() => setImportarModal(false)} title="Importar reporte de Kushki">
-        <p style={{ fontSize: 12, opacity: 0.75, marginTop: 0 }}>
+        <p className="adm-nota">
           Sube el archivo .csv de transacciones de la consola de Kushki. Las filas de datáfono y las de pagos en línea (tarjeta no presente, PSE, efectivo) se reconocen solas.
           Se acredita con la comisión de datáfonos de esa empresa (la propia, o la general de <strong>{configQ.data ?? 0}%</strong>) y cada movimiento conserva su fecha real. Lo que ya esté registrado no se duplica; los rechazados no se cuentan.
         </p>
@@ -477,12 +471,11 @@ export default function DatafonosAdminPage() {
           <option value="">Elige la cuenta…</option>
           {(empresasQ.data ?? []).flatMap((e) => [
             <option key={e.userId} value={e.userId}>{e.nombre} (cuenta principal)</option>,
-            ...(e.subcuentas ?? []).map((s) => <option key={s.id} value={s.id}>↳ {e.nombre} · {s.nombre}</option>),
+            ...(e.subcuentas ?? []).map((s) => <option key={s.id} value={s.id}>· {e.nombre} · {s.nombre}</option>),
           ])}
         </Select>
-        <label style={{ display: 'block', fontSize: 12, fontWeight: 600, margin: '4px 0 6px' }}>Archivo .csv</label>
-        <input type="file" accept=".csv,text/csv,text/plain" onChange={(e) => setImportArchivo(e.target.files?.[0] ?? null)} style={{ marginBottom: 14, fontSize: 12 }} />
-        <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end' }}>
+        <Input label="Archivo .csv" type="file" accept=".csv,text/csv,text/plain" onChange={(e) => setImportArchivo(e.target.files?.[0] ?? null)} />
+        <div className="adm-pie-botones">
           <Btn variant="ghost" onClick={() => setImportarModal(false)}>Cancelar</Btn>
           <Btn variant="primary" disabled={!importCuenta || !importArchivo || importar.isPending} onClick={() => importar.mutate()}>{importar.isPending ? 'Importando…' : 'Importar'}</Btn>
         </div>
@@ -490,8 +483,8 @@ export default function DatafonosAdminPage() {
 
       <Modal open={modal} onClose={() => setModal(false)} title="Registrar datáfono">
         <Input label="Número de serie del terminal" placeholder="Ej. TJ54241P20911" value={form.serial} onChange={(e) => setForm({ ...form, serial: e.target.value })} />
-        {form.serial.trim() !== '' && !serialOk && <p style={{ color: '#C0392B', fontSize: 12, marginTop: -8 }}>Solo letras, números, guion y guion bajo (4 a 64 caracteres).</p>}
-        <p style={{ fontSize: 12, opacity: 0.7, marginTop: -6 }}>Es el serial del aparato (va impreso atrás, como “SN”), no el código de terminal ni el Merchant ID.</p>
+        {form.serial.trim() !== '' && !serialOk && <p className="adm-error adm-ayuda">Solo letras, números, guion y guion bajo (4 a 64 caracteres).</p>}
+        <p className="adm-nota adm-ayuda">Es el serial del aparato (va impreso atrás, como “SN”), no el código de terminal ni el Merchant ID.</p>
         <Input label="Nombre (cómo lo verá el cajero)" placeholder="Ej. Caja 1" value={form.alias} onChange={(e) => setForm({ ...form, alias: e.target.value })} />
         <Select label="Empresa dueña de la billetera" value={form.titularId} onChange={(e) => setForm({ ...form, titularId: e.target.value, sedeId: '' })}>
           <option value="">Elige una empresa…</option>
@@ -501,7 +494,7 @@ export default function DatafonosAdminPage() {
           <option value="">Toda la empresa</option>
           {(empresa?.subcuentas ?? []).map((s) => <option key={s.id} value={s.id}>{s.nombre}</option>)}
         </Select>
-        <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end' }}>
+        <div className="adm-pie-botones">
           <Btn variant="ghost" onClick={() => setModal(false)}>Cancelar</Btn>
           <Btn variant="primary" disabled={!puedeCrear} onClick={() => crear.mutate()}>{crear.isPending ? 'Guardando…' : 'Registrar'}</Btn>
         </div>

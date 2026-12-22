@@ -2,9 +2,9 @@
 import { useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { adminApi } from '@/lib/api';
-import { Panel, PanelHeader, Table, Tr, Td, StatusBadge, Btn, Modal, Input, fmt, fmtDate } from '@/components/admin/ui';
+import { Panel, PanelHeader, Table, Tr, Td, StatusBadge, Btn, Modal, Input, fmt, fmtDate, fmtFecha } from '@/components/admin/ui';
 import toast from 'react-hot-toast';
-import { Clock, CheckCircle2, Check, X, Download, RefreshCw, FileText } from 'lucide-react';
+import { Check, X, Download, RefreshCw, FileText } from 'lucide-react';
 import { downloadCsv } from '@/lib/exportCsv';
 
 export default function RetirosPage() {
@@ -80,47 +80,31 @@ export default function RetirosPage() {
 
   let pendRows: React.ReactNode;
   if (pendLoading) {
-    pendRows = <Tr><Td style={{ textAlign:'center', padding:32, color:'rgba(var(--adm-fg-rgb),.3)' }} colSpan={7 as any}>Cargando...</Td></Tr>;
+    pendRows = <Tr><Td className="adm-vacio" colSpan={7}>Cargando…</Td></Tr>;
   } else if (pendientes.length === 0) {
     pendRows = (
-      <Tr><Td style={{ textAlign:'center', padding:36, color:'rgba(var(--adm-fg-rgb),.3)' }} colSpan={7 as any}>
-        <div style={{ display:'flex', justifyContent:'center', color:'#6CC998', marginBottom:8 }}><CheckCircle2 size={28} /></div>
+      <Tr><Td className="adm-vacio" colSpan={7}>
         Sin retiros pendientes · Todo al día
       </Td></Tr>
     );
   } else {
     pendRows = pendientes.map((w:any) => (
       <Tr key={w.id}>
-        <Td style={{ fontFamily:'monospace', fontSize:10, color:'rgba(var(--adm-fg-rgb),.4)' }}>{(w.id||'').slice(0,8)}…</Td>
+        <Td className="adm-mono">{(w.id||'').slice(0,8)}…</Td>
+        <Td><strong>{w.usuario_nombre||'—'}</strong><small>CC {w.usuario_cedula}</small></Td>
+        <Td><strong>{w.banco_nombre||'—'}</strong><small>{w.tipo_cuenta}</small></Td>
         <Td>
-          <div style={{ fontSize:13, fontWeight:600, color:'var(--adm-text)' }}>{w.usuario_nombre||'—'}</div>
-          <div style={{ fontSize:10, color:'rgba(var(--adm-fg-rgb),.35)' }}>CC {w.usuario_cedula}</div>
+          <dl className="adm-datos">
+            <dt>Titular</dt><dd>{w.nombre_titular||'—'}</dd>
+            <dt>Cédula</dt><dd>{w.cedula_titular||'—'}</dd>
+            <dt>Cuenta</dt><dd><strong>{w.numero_cuenta||'—'}</strong></dd>
+          </dl>
         </Td>
+        <Td className="adm-monto">−{fmt(w.monto)}</Td>
+        <Td className="adm-gris adm-nowrap">{fmtFecha(w.created_at)}</Td>
         <Td>
-          <div style={{ fontSize:13, fontWeight:600, color:'var(--adm-text)' }}>{w.banco_nombre||'—'}</div>
-          <div style={{ fontSize:10, color:'rgba(var(--adm-fg-rgb),.4)' }}>{w.tipo_cuenta}</div>
-        </Td>
-        <Td>
-          <div style={{ background:'rgba(212,160,23,.08)', border:'1px solid rgba(212,160,23,.2)', borderRadius:8, padding:'8px 10px', fontSize:11, minWidth:180 }}>
-            <div style={{ display:'flex', justifyContent:'space-between', marginBottom:3 }}>
-              <span style={{ color:'rgba(var(--adm-fg-rgb),.4)' }}>Titular</span>
-              <span style={{ color:'var(--adm-text)', fontWeight:600 }}>{w.nombre_titular||'—'}</span>
-            </div>
-            <div style={{ display:'flex', justifyContent:'space-between', marginBottom:3 }}>
-              <span style={{ color:'rgba(var(--adm-fg-rgb),.4)' }}>Cédula</span>
-              <span style={{ color:'var(--adm-text)', fontFamily:'monospace' }}>{w.cedula_titular||'—'}</span>
-            </div>
-            <div style={{ display:'flex', justifyContent:'space-between' }}>
-              <span style={{ color:'rgba(var(--adm-fg-rgb),.4)' }}>Cuenta</span>
-              <span style={{ color:'#d4a017', fontFamily:'monospace', fontWeight:700 }}>{w.numero_cuenta||'—'}</span>
-            </div>
-          </div>
-        </Td>
-        <Td style={{ fontSize:16, fontWeight:800, color:'#C0392B' }}>−{fmt(w.monto)}</Td>
-        <Td style={{ fontSize:11, color:'rgba(var(--adm-fg-rgb),.35)', whiteSpace:'nowrap' }}>{fmtDate(w.created_at)}</Td>
-        <Td>
-          <div style={{ display:'flex', flexDirection:'column', gap:5 }}>
-            <Btn variant="primary" onClick={() => approveMut.mutate({ id: w.id })} disabled={approveMut.isPending}><Check size={14} /> {w.ach ? (w.via_branch ? 'Enviar por ACH (Branch del cliente)' : 'Enviar por ACH') : 'Transferido'}</Btn>
+          <div className="adm-acciones adm-acciones-columna">
+            <Btn variant="primary" onClick={() => approveMut.mutate({ id: w.id })} disabled={approveMut.isPending}><Check size={16} /> {w.ach ? (w.via_branch ? 'Enviar por ACH (Branch del cliente)' : 'Enviar por ACH') : 'Transferido'}</Btn>
             {w.ach && <Btn variant="ghost" onClick={() => approveMut.mutate({ id: w.id, manual: true })} disabled={approveMut.isPending}>Ya lo transferí a mano</Btn>}
             <Btn variant="danger"  onClick={() => { setShowReject(w); setMotivo(''); }}><X size={14} /> Rechazar</Btn>
           </div>
@@ -130,53 +114,53 @@ export default function RetirosPage() {
   }
 
   return (
-    <div style={{ display:'flex', flexDirection:'column', gap:16 }}>
+    <div className="adm-pila">
 
       {/* Pending queue */}
-      <Panel style={{ border:'1px solid rgba(212,160,23,.25)' }}>
-        <PanelHeader title={`Cola de aprobación · ${pendientes.length} pendiente${pendientes.length!==1?'s':''}`} icon={<Clock size={16} />}
-          actions={<span style={{ fontSize:11, color:'rgba(212,160,23,.7)' }}>{ach ? 'Los marcados "Enviar por ACH" salen por Kushki · el banco confirma en minutos u horas hábiles. Los demás: transfiere manualmente y marca como aprobado' : 'Para procesar: transfiere manualmente y marca como aprobado'}</span>}
+      <Panel>
+        <PanelHeader title={`Cola de aprobación · ${pendientes.length} pendiente${pendientes.length!==1?'s':''}`}
+          sub={ach ? 'Los marcados "Enviar por ACH" salen por Kushki y el banco confirma en minutos u horas hábiles. Los demás: transfiere manualmente y marca como transferido.' : 'Para procesar: transfiere manualmente y marca como transferido.'}
         />
-        <Table headers={['Referencia','Usuario','Banco destino','Datos de transferencia','Monto','Solicitado','Acciones']}>
+        <Table headers={['Referencia','Usuario','Banco destino','Datos de transferencia','Monto','Solicitado','Acciones']} numericas={['Monto']}>
           {pendRows}
         </Table>
       </Panel>
 
       {/* History */}
       <Panel>
-        <PanelHeader title="Historial de retiros · procesados" icon={<CheckCircle2 size={16} />}
-          actions={<Btn variant="ghost" onClick={exportarCsv}><Download size={13} /> CSV</Btn>}
+        <PanelHeader title="Historial de retiros"
+          actions={<Btn variant="ghost" onClick={exportarCsv}><Download size={16} /> CSV</Btn>}
         />
-        <Table headers={['Banco','Titular','Cuenta','Usuario','Monto','Estado','Ticket Kushki','Motivo','Fecha']}>
+        <Table headers={['Banco','Titular','Cuenta','Usuario','Monto','Estado','Ticket Kushki','Motivo','Fecha']} numericas={['Monto']}>
           {procesados.length === 0 ? (
-            <Tr><Td style={{ textAlign:'center', padding:24, color:'rgba(var(--adm-fg-rgb),.3)', fontSize:12 }} colSpan={9 as any}>Sin historial aún</Td></Tr>
+            <Tr><Td className="adm-vacio" colSpan={9}>Sin historial aún</Td></Tr>
           ) : procesados.map((w:any) => (
             <Tr key={w.id}>
-              <Td style={{ fontSize:12 }}>{w.banco_nombre||'—'}</Td>
-              <Td style={{ fontSize:12 }}>{w.nombre_titular||'—'}</Td>
-              <Td style={{ fontFamily:'monospace', fontSize:11, color:'rgba(var(--adm-fg-rgb),.5)' }}>{w.numero_cuenta_masked||'****'}</Td>
-              <Td style={{ fontSize:11, color:'rgba(var(--adm-fg-rgb),.5)' }}>{w.usuario_nombre||'—'}</Td>
-              <Td style={{ color:'#C0392B', fontWeight:700 }}>{fmt(w.monto)}</Td>
+              <Td>{w.banco_nombre||'—'}</Td>
+              <Td>{w.nombre_titular||'—'}</Td>
+              <Td className="adm-mono">{w.numero_cuenta_masked||'****'}</Td>
+              <Td>{w.usuario_nombre||'—'}</Td>
+              <Td className="adm-monto"><span className={w.status === 'rechazado' ? 'tp-monto-rechazado' : undefined}>{fmt(w.monto)}</span></Td>
               <Td><StatusBadge status={w.status} /></Td>
-              <Td style={{ fontSize:11 }}>
+              <Td>
                 {w.payout_ticket ? (
-                  <div style={{ display:'flex', alignItems:'center', gap:8, whiteSpace:'nowrap' }}>
-                    <span style={{ fontFamily:'monospace', color:'rgba(var(--adm-fg-rgb),.6)' }}>{w.payout_ticket}</span>
-                    <Btn variant="ghost" title="Consultar estado en Kushki" onClick={() => consultarKushki(w.id)} disabled={consultando === w.id} style={{ padding:'5px 7px' }}>
-                      <RefreshCw size={13} className={consultando === w.id ? 'animate-spin' : undefined} />
+                  <div className="adm-acciones">
+                    <span className="adm-mono">{w.payout_ticket}</span>
+                    <Btn variant="ghost" title="Consultar estado en Kushki" onClick={() => consultarKushki(w.id)} disabled={consultando === w.id}>
+                      <RefreshCw size={16} className={consultando === w.id ? 'tp-gira' : undefined} />
                     </Btn>
-                    <Btn variant="ghost" title="Ver respuestas guardadas" onClick={() => verRespuestas(w)} style={{ padding:'5px 7px' }}>
-                      <FileText size={13} />
+                    <Btn variant="ghost" title="Ver respuestas guardadas" onClick={() => verRespuestas(w)}>
+                      <FileText size={16} />
                     </Btn>
                   </div>
                 ) : w.status === 'rechazado' ? (
-                  <Btn variant="ghost" title="Ver respuestas guardadas (el error que devolvió Kushki)" onClick={() => verRespuestas(w)} style={{ padding:'5px 7px' }}>
-                    <FileText size={13} />
+                  <Btn variant="ghost" title="Ver respuestas guardadas (el error que devolvió Kushki)" onClick={() => verRespuestas(w)}>
+                    <FileText size={16} />
                   </Btn>
-                ) : <span style={{ color:'rgba(var(--adm-fg-rgb),.3)' }}>—</span>}
+                ) : '—'}
               </Td>
-              <Td style={{ fontSize:11, color:'rgba(var(--adm-fg-rgb),.5)', maxWidth:260 }}>{w.notas_admin || '—'}</Td>
-              <Td style={{ fontSize:11, color:'rgba(var(--adm-fg-rgb),.35)', whiteSpace:'nowrap' }}>{fmtDate(w.created_at)}</Td>
+              <Td className="adm-gris" style={{ maxWidth:260 }}>{w.notas_admin || '—'}</Td>
+              <Td className="adm-gris adm-nowrap">{fmtFecha(w.created_at)}</Td>
             </Tr>
           ))}
         </Table>
@@ -186,26 +170,24 @@ export default function RetirosPage() {
       <Modal open={!!respuestas} onClose={() => setRespuestas(null)} title="Respuestas de Kushki">
         {respuestas && (
           <div>
-            <div style={{ fontSize:12, color:'rgba(var(--adm-fg-rgb),.6)', marginBottom:12 }}>
-              Ticket <span style={{ fontFamily:'monospace', color:'var(--adm-text)' }}>{respuestas.retiro.payout_ticket}</span> · {respuestas.retiro.banco_nombre} · {fmt(respuestas.retiro.monto)}
-            </div>
+            <p className="adm-nota">
+              Ticket <code>{respuestas.retiro.payout_ticket}</code> · {respuestas.retiro.banco_nombre} · {fmt(respuestas.retiro.monto)}
+            </p>
             {respuestas.items.length === 0 ? (
-              <div style={{ textAlign:'center', padding:24, color:'rgba(var(--adm-fg-rgb),.4)', fontSize:12 }}>Aún no hay respuestas guardadas</div>
+              <div className="adm-vacio">Aún no hay respuestas guardadas</div>
             ) : (
-              <div style={{ display:'flex', flexDirection:'column', gap:10, maxHeight:420, overflowY:'auto' }}>
+              <div style={{ maxHeight:420, overflowY:'auto' }}>
                 {respuestas.items.map((r: any, i: number) => (
-                  <div key={`${r.etapa}-${r.fecha}-${i}`} style={{ border:'1px solid rgba(var(--adm-fg-rgb),.12)', borderRadius:10, padding:10 }}>
-                    <div style={{ display:'flex', justifyContent:'space-between', marginBottom:6, fontSize:12 }}>
-                      <strong style={{ color: r.etapa?.includes('error') ? '#C0392B' : 'var(--adm-text)' }}>{ETAPAS[r.etapa] || r.etapa}</strong>
-                      <span style={{ color:'rgba(var(--adm-fg-rgb),.4)' }}>{fmtDate(r.fecha)}</span>
-                    </div>
-                    <pre style={{ margin:0, fontSize:10, whiteSpace:'pre-wrap', wordBreak:'break-all', color:'rgba(var(--adm-fg-rgb),.7)' }}>{JSON.stringify(r.respuesta, null, 2)}</pre>
+                  <div key={`${r.etapa}-${r.fecha}-${i}`} className="adm-caja">
+                    <strong className={r.etapa?.includes('error') ? 'tp-danger' : undefined}>{ETAPAS[r.etapa] || r.etapa}</strong>
+                    <span className="adm-sub">{fmtFecha(r.fecha)}</span>
+                    <pre className="adm-pre">{JSON.stringify(r.respuesta, null, 2)}</pre>
                   </div>
                 ))}
               </div>
             )}
-            <div style={{ marginTop:14 }}>
-              <Btn variant="ghost" style={{ width:'100%', justifyContent:'center' }} onClick={() => setRespuestas(null)}>Cerrar</Btn>
+            <div style={{ marginTop:16 }}>
+              <Btn variant="ghost" style={{ width:'100%' }} onClick={() => setRespuestas(null)}>Cerrar</Btn>
             </div>
           </div>
         )}
@@ -215,13 +197,13 @@ export default function RetirosPage() {
       <Modal open={!!showReject} onClose={() => setShowReject(null)} title="Rechazar retiro">
         {showReject && (
           <div>
-            <div style={{ background:'rgba(192,57,43,.1)', border:'1px solid rgba(192,57,43,.2)', borderRadius:12, padding:14, marginBottom:16, fontSize:13, color:'rgba(var(--adm-fg-rgb),.8)' }}>
-              El saldo de <strong style={{ color:'var(--adm-text)' }}>{fmt(showReject.monto)}</strong> será revertido a la billetera de <strong style={{ color:'var(--adm-text)' }}>{showReject.usuario_nombre}</strong>.
-            </div>
-            <Input label="Motivo del rechazo (opcional)" value={motivo} onChange={e => setMotivo(e.target.value)} placeholder="Ej. Datos bancarios incorrectos..." />
-            <div style={{ display:'flex', gap:10, marginTop:8 }}>
-              <Btn variant="ghost" style={{ flex:1, justifyContent:'center' }} onClick={() => setShowReject(null)}>Cancelar</Btn>
-              <Btn variant="danger" style={{ flex:1, justifyContent:'center' }} onClick={() => rejectMut.mutate({ id:showReject.id, motivo: motivo||'Rechazado por administrador' })}>
+            <p className="adm-nota">
+              El saldo de <strong>{fmt(showReject.monto)}</strong> será revertido a la billetera de <strong>{showReject.usuario_nombre}</strong>.
+            </p>
+            <Input label="Motivo del rechazo (opcional)" value={motivo} onChange={e => setMotivo(e.target.value)} placeholder="Ej. Datos bancarios incorrectos" />
+            <div className="adm-pie-botones adm-pie-botones-iguales">
+              <Btn variant="ghost" onClick={() => setShowReject(null)}>Cancelar</Btn>
+              <Btn variant="danger" onClick={() => rejectMut.mutate({ id:showReject.id, motivo: motivo||'Rechazado por administrador' })}>
                 Rechazar y devolver saldo
               </Btn>
             </div>

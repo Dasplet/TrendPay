@@ -1,10 +1,9 @@
 'use client';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { adminApi } from '@/lib/api';
-import { MetricCard, Panel, PanelHeader, Btn, fmt } from '@/components/admin/ui';
+import { Cifra, Panel, PanelHeader, Btn, fmt } from '@/components/admin/ui';
 import { useState } from 'react';
 import toast from 'react-hot-toast';
-import { CircleDollarSign, Percent, BarChart3, PieChart, Settings2, Check } from 'lucide-react';
 
 export default function ComisionesPage() {
   const { data } = useQuery({ queryKey:['admin-metrics'], queryFn:()=>adminApi.metrics(), select:d=>d.data });
@@ -30,8 +29,6 @@ export default function ComisionesPage() {
     },
     onError: (e:any) => toast.error(e.response?.data?.mensaje || 'No se pudo guardar la comisión'),
   });
-  const campo = { width:90, background:'rgba(var(--adm-card-rgb),.7)', border:'1.5px solid rgba(133,46,199,.3)', borderRadius:10, padding:'8px 12px', fontSize:20, fontWeight:700, color:'var(--adm-text)', outline:'none', textAlign:'center' as const };
-  const fila = { display:'flex', alignItems:'center', justifyContent:'space-between', gap:10, marginBottom:14 };
 
   // Calculado en el servidor sobre TODAS las operaciones exitosas: la suma cuadra con el total de arriba
   const orden = ['datafono', 'qr', 'web', 'consigna', 'envio', 'cobro', 'retiro', 'otros'];
@@ -44,52 +41,52 @@ export default function ComisionesPage() {
   const catLabels: Record<string,string> = { datafono:'Datáfonos', qr:'Cobros por QR Bre-B', web:'Página web y Smartlinks', consigna:'Recargas con tarjeta y PSE', envio:'Envíos', cobro:'Cobros', retiro:'Retiros', otros:'Otros' };
 
   return (
-    <div style={{ display:'flex', flexDirection:'column', gap:16 }}>
-      <div style={{ display:'grid', gridTemplateColumns:'repeat(3,1fr)', gap:14 }}>
-        <MetricCard icon={<CircleDollarSign size={22} />} value={fmt(m.total_comisiones||0)} label="Total comisiones cobradas" color="#6CC998" bg="rgba(108,201,152,.2)" />
-        <MetricCard icon={<Percent size={22} />} value={`${vigente.pct}% + ${fmt(vigente.fija)}`} label="Tarifa actual (% + parte fija)" color="#852EC7" bg="rgba(133,46,199,.2)" />
-        <MetricCard icon={<BarChart3 size={22} />} value={fmt(m.total_volumen||0)} label="Volumen base para comisión" color="#d4a017" bg="rgba(212,160,23,.2)" />
+    <div className="adm-pila">
+      <div className="adm-cifras">
+        <Cifra label="Total de comisiones cobradas" value={fmt(m.total_comisiones||0)} />
+        <Cifra label="Tarifa actual (% + parte fija)" value={`${vigente.pct}% + ${fmt(vigente.fija)}`} />
+        <Cifra label="Volumen base para la comisión" value={fmt(m.total_volumen||0)} />
       </div>
 
-      <div style={{ display:'grid', gridTemplateColumns:'1.6fr 1fr', gap:14 }}>
+      <div className="adm-grid-1-1">
         <Panel>
-          <PanelHeader title="Comisión por categoría" icon={<PieChart size={16} />} />
-          <div style={{ padding:'8px 0' }}>
+          <PanelHeader title="Comisión por categoría" />
+          <div className="adm-filas">
             {Object.entries(bycat).map(([cat, val]) => (
-              <div key={cat} style={{ display:'flex', justifyContent:'space-between', alignItems:'center', padding:'14px 20px', borderBottom:'1px solid rgba(var(--adm-fg-rgb),.04)' }}>
-                <span style={{ fontSize:14, color:'rgba(var(--adm-fg-rgb),.8)' }}>{catLabels[cat]||cat}</span>
-                <span style={{ fontSize:16, fontWeight:700, color:'#6CC998' }}>{fmt(val)}</span>
+              <div key={cat}>
+                <div>{catLabels[cat]||cat}</div>
+                <span className="adm-valor">{fmt(val)}</span>
               </div>
             ))}
-            {Object.keys(bycat).length === 0 && (
-              <div style={{ textAlign:'center', padding:32, color:'rgba(var(--adm-fg-rgb),.3)', fontSize:13 }}>Sin datos de comisiones</div>
-            )}
           </div>
+          {Object.keys(bycat).length === 0 && <div className="adm-vacio">Sin datos de comisiones</div>}
         </Panel>
 
         <Panel>
-          <PanelHeader title="Configurar comisión" icon={<Settings2 size={16} />} />
-          <div style={{ padding:20 }}>
-            <div style={{ fontSize:13, color:'var(--adm-muted)', marginBottom:16 }}>La comisión es un porcentaje del monto más una <strong>parte fija en pesos</strong>, igual para todos los medios de pago. En recargas con tarjeta y PSE se cobra encima del monto; en los cobros por QR Bre-B y con datáfono se descuenta de lo cobrado. Los retiros no llevan comisión. El porcentaje de los datáfonos se configura en Admin → Datáfonos.</div>
-            <div style={fila}>
-              <span style={{ fontSize:13 }}>Tarjeta, PSE y envíos</span>
-              <span><input type="number" value={escrito.pct} onChange={e => setEditado(v => ({ ...v, pct:e.target.value }))} min={0} max={20} step={0.1} style={campo} /> <b>%</b></span>
+          <PanelHeader title="Configurar comisión" />
+          <div className="adm-texto">
+            Es un porcentaje del monto más una <strong>parte fija en pesos</strong>, igual para todos los medios de pago. En recargas con tarjeta y PSE se cobra encima del monto; en los cobros por QR Bre-B y con datáfono se descuenta de lo cobrado. Los retiros no llevan comisión. El porcentaje de los datáfonos se configura en Datáfonos.
+          </div>
+          <div className="adm-filas">
+            <div>
+              <div>Tarjeta, PSE y envíos</div>
+              <span className="adm-tarifa"><input type="number" aria-label="Porcentaje de tarjeta, PSE y envíos" className="adm-cifra" value={escrito.pct} onChange={e => setEditado(v => ({ ...v, pct:e.target.value }))} min={0} max={20} step={0.1} /> %</span>
             </div>
-            <div style={fila}>
-              <span style={{ fontSize:13 }}>Cobros por QR Bre-B</span>
-              <span><input type="number" value={escrito.breb} onChange={e => setEditado(v => ({ ...v, breb:e.target.value }))} min={0} max={20} step={0.1} style={campo} /> <b>%</b></span>
+            <div>
+              <div>Cobros por QR Bre-B</div>
+              <span className="adm-tarifa"><input type="number" aria-label="Porcentaje de cobros por QR Bre-B" className="adm-cifra" value={escrito.breb} onChange={e => setEditado(v => ({ ...v, breb:e.target.value }))} min={0} max={20} step={0.1} /> %</span>
             </div>
-            <div style={{ ...fila, marginBottom:20 }}>
-              <span style={{ fontSize:13 }}>Parte fija (todos los medios)</span>
-              <span><b>$</b> <input type="number" value={escrito.fija} onChange={e => setEditado(v => ({ ...v, fija:e.target.value }))} min={0} max={100000} step={50} style={{ ...campo, width:100 }} /></span>
+            <div>
+              <div>Parte fija (todos los medios)</div>
+              <span className="adm-tarifa">$ <input type="number" aria-label="Parte fija en pesos" className="adm-cifra" value={escrito.fija} onChange={e => setEditado(v => ({ ...v, fija:e.target.value }))} min={0} max={100000} step={50} /></span>
             </div>
-            {!todoValido && <div style={{ fontSize:12, color:'#C0392B', marginBottom:10 }}>Los porcentajes van entre 0 y 20, y la parte fija entre $0 y $100.000.</div>}
-            <Btn variant="primary" style={{ width:'100%', justifyContent:'center' }} disabled={!todoValido || !hayCambios || guardar.isPending} onClick={() => guardar.mutate()}>
-              <Check size={14} /> {guardar.isPending ? 'Guardando…' : 'Guardar comisión'}
+          </div>
+          <div className="adm-cuerpo">
+            {!todoValido && <p className="adm-error">Los porcentajes van entre 0 y 20, y la parte fija entre $0 y $100.000.</p>}
+            <Btn variant="primary" style={{ width:'100%' }} disabled={!todoValido || !hayCambios || guardar.isPending} onClick={() => guardar.mutate()}>
+              {guardar.isPending ? 'Guardando…' : 'Guardar comisión'}
             </Btn>
-            <div style={{ fontSize:11, color:'rgba(var(--adm-fg-rgb),.3)', textAlign:'center', marginTop:10 }}>
-              Aplica a las operaciones nuevas; las ya hechas conservan la comisión con la que se cobraron.
-            </div>
+            <p className="adm-suave" style={{ marginTop: 12 }}>Aplica a las operaciones nuevas; las ya hechas conservan la comisión con la que se cobraron.</p>
           </div>
         </Panel>
       </div>
@@ -133,40 +130,36 @@ function TarifasKushki() {
     },
     onError: (e: any) => toast.error(e.response?.data?.mensaje || 'No se pudieron guardar las tarifas'),
   });
-  const campo = { width: 80, background: 'rgba(var(--adm-card-rgb),.7)', border: '1.5px solid rgba(133,46,199,.3)', borderRadius: 10, padding: '7px 10px', fontSize: 14, fontWeight: 700, color: 'var(--adm-text)', outline: 'none', textAlign: 'center' as const };
   const cambiar = (clave: string, campoDe: 'pct' | 'fija', v: string) => setEscrito({ ...valores, [clave]: { ...valores[clave], [campoDe]: v } });
   return (
     <Panel>
-      <PanelHeader title="Tarifas de Kushki" icon={<Settings2 size={16} />} />
-      <div style={{ padding: 20 }}>
-        <div style={{ fontSize: 13, color: 'var(--adm-muted)', marginBottom: 16 }}>
-          Lo que <strong>Kushki le cobra a TrendPay</strong> por cada operación: un porcentaje del valor más un fijo en pesos. Con estas cifras el
-          dashboard calcula la rentabilidad (comisión de TrendPay − lo que cobra Kushki). Deja la fila vacía si aún no conoces la tarifa.
-        </div>
+      <PanelHeader title="Tarifas de Kushki" />
+      <div className="adm-texto">
+        Lo que <strong>Kushki le cobra a TrendPay</strong> por cada operación: un porcentaje del valor más un fijo en pesos. Con estas cifras el
+        dashboard calcula la rentabilidad (comisión de TrendPay − lo que cobra Kushki). Deja la fila vacía si aún no conoces la tarifa.
+      </div>
+      <div className="adm-filas adm-filas-apila">
         {CANALES.map((c) => (
-          <div key={c.clave} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10, flexWrap: 'wrap', padding: '10px 0', borderBottom: '1px solid rgba(var(--adm-fg-rgb),.05)' }}>
-            <div>
-              <div style={{ fontSize: 13, fontWeight: 600 }}>{c.label}</div>
-              <div style={{ fontSize: 11, color: 'var(--adm-muted)' }}>{c.ayuda}</div>
-            </div>
-            <span style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 13 }}>
-              <input aria-label={`${c.label}: porcentaje`} inputMode="decimal" placeholder="—" value={valores[c.clave].pct} onChange={(e) => cambiar(c.clave, 'pct', e.target.value)} style={campo} /> <b>%</b>
-              <b style={{ marginLeft: 6 }}>+ $</b>
-              <input aria-label={`${c.label}: valor fijo`} inputMode="numeric" placeholder="—" value={valores[c.clave].fija} onChange={(e) => cambiar(c.clave, 'fija', e.target.value.replace(/\D/g, ''))} style={{ ...campo, width: 90 }} />
+          <div key={c.clave}>
+            <div><strong>{c.label}</strong><small>{c.ayuda}</small></div>
+            <span className="adm-tarifa">
+              <input aria-label={`${c.label}: porcentaje`} className="adm-cifra" inputMode="decimal" placeholder="—" value={valores[c.clave].pct} onChange={(e) => cambiar(c.clave, 'pct', e.target.value)} /> % + $
+              <input aria-label={`${c.label}: valor fijo`} className="adm-cifra" inputMode="numeric" placeholder="—" value={valores[c.clave].fija} onChange={(e) => cambiar(c.clave, 'fija', e.target.value.replace(/\D/g, ''))} />
             </span>
           </div>
         ))}
-        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10, padding: '12px 0 18px' }}>
-          <div>
-            <div style={{ fontSize: 13, fontWeight: 600 }}>IVA sobre la tarifa de Kushki</div>
-            <div style={{ fontSize: 11, color: 'var(--adm-muted)' }}>0 si las tarifas ya incluyen el IVA</div>
-          </div>
-          <span style={{ fontSize: 13 }}><input aria-label="IVA sobre la tarifa de Kushki" inputMode="decimal" value={ivaTxt} onChange={(e) => setIva(e.target.value)} style={campo} /> <b>%</b></span>
+        <div>
+          <div><strong>IVA sobre la tarifa de Kushki</strong><small>0 si las tarifas ya incluyen el IVA</small></div>
+          <span className="adm-tarifa"><input aria-label="IVA sobre la tarifa de Kushki" className="adm-cifra" inputMode="decimal" value={ivaTxt} onChange={(e) => setIva(e.target.value)} /> %</span>
         </div>
-        {!todoValido && <div style={{ fontSize: 12, color: '#C0392B', marginBottom: 10 }}>Cada porcentaje va entre 0 y 20, el fijo entre $0 y $100.000 y el IVA entre 0 y 30.</div>}
-        <Btn variant="primary" style={{ width: '100%', justifyContent: 'center' }} disabled={!todoValido || (escrito === null && iva === null) || guardar.isPending} onClick={() => guardar.mutate()}>
-          <Check size={14} /> {guardar.isPending ? 'Guardando…' : 'Guardar tarifas de Kushki'}
-        </Btn>
+      </div>
+      <div className="adm-cuerpo">
+        {!todoValido && <p className="adm-error">Cada porcentaje va entre 0 y 20, el fijo entre $0 y $100.000 y el IVA entre 0 y 30.</p>}
+        <div className="adm-pie-botones">
+          <Btn variant="primary" disabled={!todoValido || (escrito === null && iva === null) || guardar.isPending} onClick={() => guardar.mutate()}>
+            {guardar.isPending ? 'Guardando…' : 'Guardar tarifas de Kushki'}
+          </Btn>
+        </div>
       </div>
     </Panel>
   );

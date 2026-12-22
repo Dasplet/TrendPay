@@ -1,7 +1,7 @@
 'use client';
 
 import type { ReactNode } from 'react';
-import { fmtDate } from '@/components/admin/ui';
+import { fmtFecha } from '@/components/admin/ui';
 
 // Piezas visuales propias de la cuenta de usuario. Los estilos están en globals.css (clases .tp-*), separados de los del panel
 // de administración para poder cambiarlos sin tocarlo.
@@ -56,7 +56,4 @@ export function Estado({ status }: Readonly<{ status: string }>) {
   return <span className={`tp-estado tp-estado-${e.tono}`}>{e.texto}</span>;
 }
 
-// «21-dic-2026 | 17:42» (formato del CSV y del admin) se lee en pantalla como «21 dic 2026, 17:42»
-export function fmtFecha(fecha: string) {
-  return fmtDate(fecha).replaceAll('-', ' ').replace(' | ', ', ');
-}
+export { fmtFecha };

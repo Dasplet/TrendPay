@@ -1,16 +1,11 @@
 'use client';
 import { useQuery } from '@tanstack/react-query';
 import { api } from '@/lib/api';
-import { Panel, PanelHeader, Table, Tr, Td, Btn, fmtDate } from '@/components/admin/ui';
-import { Users, RotateCcw, Download, AlertTriangle } from 'lucide-react';
+import { Panel, PanelHeader, Table, Tr, Td, Btn, Etiqueta, fmtDate, fmtFecha, type Tono } from '@/components/admin/ui';
+import { RotateCcw, Download } from 'lucide-react';
 import { downloadCsv } from '@/lib/exportCsv';
 
-const ACTION_COLORS: Record<string,{c:string,bg:string}> = {
-  CAMBIO_PERFIL:             { c:'#852EC7', bg:'rgba(133,46,199,.15)' },
-  CAMBIO_PIN:                { c:'#d4a017', bg:'rgba(212,160,23,.15)'  },
-  CUENTA_BANCARIA_AGREGADA:  { c:'#6CC998', bg:'rgba(108,201,152,.15)' },
-  CUENTA_BANCARIA_ELIMINADA: { c:'#C0392B', bg:'rgba(192,57,43,.15)'   },
-};
+const ACTION_TONO: Record<string, Tono> = { CUENTA_BANCARIA_AGREGADA: 'bien', CAMBIO_PIN: 'espera', CUENTA_BANCARIA_ELIMINADA: 'mal' };
 const CAMPO_LABELS: Record<string,string> = { nombre:'Nombre', correo:'Correo', celular:'Celular', ciudad:'Ciudad', pin:'PIN', banco:'Banco' };
 const ACTION_LABELS: Record<string,string> = { CAMBIO_PERFIL:'Cambio de perfil', CAMBIO_PIN:'Cambio de PIN', CUENTA_BANCARIA_AGREGADA:'Cuenta añadida', CUENTA_BANCARIA_ELIMINADA:'Cuenta eliminada' };
 
@@ -43,27 +38,26 @@ export default function AuditoriaUsuariosPage() {
 
   let rows: React.ReactNode;
   if (isLoading) {
-    rows = <Tr><Td style={{ textAlign:'center', padding:32, color:'rgba(var(--adm-fg-rgb),.3)' }} colSpan={7 as any}>Cargando...</Td></Tr>;
+    rows = <Tr><Td className="adm-vacio" colSpan={7}>Cargando…</Td></Tr>;
   } else if (logs.length === 0) {
     rows = (
-      <Tr><Td style={{ textAlign:'center', padding:36, color:'rgba(var(--adm-fg-rgb),.3)' }} colSpan={7 as any}>
+      <Tr><Td className="adm-vacio" colSpan={7}>
         Sin cambios registrados aún.<br />
-        <span style={{ fontSize:12, opacity:.7 }}>Edita el perfil de un usuario para ver los cambios aquí.</span>
+        Edita el perfil de un usuario para ver los cambios aquí.
       </Td></Tr>
     );
   } else {
     rows = logs.map((l:any) => {
-      const ac = ACTION_COLORS[l.accion] || { c:'var(--adm-muted)', bg:'rgba(var(--adm-muted-rgb),.15)' };
       const isPIN = l.campo === 'pin';
       return (
         <Tr key={l.id}>
-          <Td><span style={{ background:ac.bg, color:ac.c, padding:'3px 8px', borderRadius:6, fontSize:11, fontWeight:600, whiteSpace:'nowrap' }}>{ACTION_LABELS[l.accion]||l.accion}</span></Td>
-          <Td style={{ fontSize:12, fontWeight:600, color:'rgba(var(--adm-fg-rgb),.7)' }}>{CAMPO_LABELS[l.campo]||l.campo||'—'}</Td>
-          <Td style={{ fontSize:12, color:'rgba(var(--adm-fg-rgb),.4)', fontFamily:isPIN?'inherit':'monospace' }}>{isPIN?'••••':(l.valorAntes||l.valor_antes||'—')}</Td>
-          <Td style={{ fontSize:12, color:'rgba(var(--adm-fg-rgb),.8)', fontFamily:isPIN?'inherit':'monospace' }}>{isPIN?'••••':(l.valorDespues||l.valor_despues||'—')}</Td>
-          <Td style={{ fontSize:12, fontWeight:600, color:'var(--adm-text)' }}>{l.usuario_nombre||'—'}</Td>
-          <Td style={{ fontFamily:'monospace', fontSize:11, color:'rgba(var(--adm-fg-rgb),.4)' }}>{l.usuario_cedula||'—'}</Td>
-          <Td style={{ fontSize:11, color:'rgba(var(--adm-fg-rgb),.35)', whiteSpace:'nowrap' }}>{fmtDate(l.createdAt||l.created_at)}</Td>
+          <Td><Etiqueta tono={ACTION_TONO[l.accion]}>{ACTION_LABELS[l.accion]||l.accion}</Etiqueta></Td>
+          <Td>{CAMPO_LABELS[l.campo]||l.campo||'—'}</Td>
+          <Td className="adm-gris">{isPIN?'••••':(l.valorAntes||l.valor_antes||'—')}</Td>
+          <Td>{isPIN?'••••':(l.valorDespues||l.valor_despues||'—')}</Td>
+          <Td>{l.usuario_nombre||'—'}</Td>
+          <Td className="adm-mono">{l.usuario_cedula||'—'}</Td>
+          <Td className="adm-gris adm-nowrap">{fmtFecha(l.createdAt||l.created_at)}</Td>
         </Tr>
       );
     });
@@ -71,25 +65,18 @@ export default function AuditoriaUsuariosPage() {
 
   return (
     <Panel>
-      <PanelHeader title={`${logs.length} cambios registrados`} icon={<Users size={16} />}
+      <PanelHeader title={`${logs.length} cambios registrados`} sub="Perfiles, PIN y cuentas bancarias. Las fotos de perfil no se registran. Se actualiza solo cada 15 segundos."
         actions={
           <>
-            <span style={{ fontSize:11, color:'rgba(var(--adm-fg-rgb),.35)' }}>Actualización automática cada 15s</span>
-            <Btn variant="ghost" onClick={() => refetch()}><RotateCcw size={13} /> Actualizar</Btn>
-            <Btn variant="ghost" onClick={exportarCsv}><Download size={13} /> CSV</Btn>
+            <Btn variant="ghost" onClick={() => refetch()}><RotateCcw size={16} /> Actualizar</Btn>
+            <Btn variant="ghost" onClick={exportarCsv}><Download size={16} /> CSV</Btn>
           </>
         }
       />
 
       {needsMigration && (
-        <div style={{ margin:'12px 16px', background:'rgba(212,160,23,.08)', border:'1px solid rgba(212,160,23,.25)', borderRadius:10, padding:'14px 18px', color:'#d4a017', fontSize:13, display:'flex', alignItems:'center', gap:8 }}>
-          <AlertTriangle size={16} style={{ flexShrink:0 }} /> La tabla de auditoría no existe aún. Ejecuta: <code style={{ background:'rgba(0,0,0,.3)', padding:'2px 8px', borderRadius:6, fontFamily:'monospace' }}>npm run migrate-v2</code>
-        </div>
+        <p className="adm-texto adm-espera">La tabla de auditoría no existe aún. Ejecuta: <code>npm run migrate-v2</code></p>
       )}
-
-      <div style={{ padding:'0 16px 10px', fontSize:11, color:'rgba(var(--adm-fg-rgb),.35)' }}>
-        Registra cambios en perfiles, PINs y cuentas bancarias. Las fotos de perfil no se registran.
-      </div>
 
       <Table headers={['Acción','Campo','Valor anterior','Valor nuevo','Usuario','Cédula','Fecha y hora']}>
         {rows}

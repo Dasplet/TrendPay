@@ -2,9 +2,9 @@
 import { useEffect, useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { adminApi } from '@/lib/api';
-import { Panel, PanelHeader, Table, Tr, Td, StatusBadge, KycBadge, Avatar, Btn, Modal, Input, Select, fmt, fmtDate } from '@/components/admin/ui';
+import { Panel, PanelHeader, Table, Tr, Td, StatusBadge, KycBadge, Avatar, Btn, Etiqueta, Modal, Input, Select, fmt, fmtFecha } from '@/components/admin/ui';
 import toast from 'react-hot-toast';
-import { Users, Download, Eye, Pencil, Lock, Trash2, Undo2, AlertTriangle, ChevronDown, ChevronRight, Search } from 'lucide-react';
+import { Download, Eye, Pencil, Lock, Trash2, Undo2, ChevronDown, ChevronRight, Search } from 'lucide-react';
 import { downloadCsv } from '@/lib/exportCsv';
 
 // Una empresa (cuenta padre) con sus sedes (cuentas hijo) debajo, y el estado de su Branch de Kushki.
@@ -25,11 +25,6 @@ type Empresa = { id: string; nombre: string };
 const SIN_LLAVES = { publicMerchantId: '', privateMerchantId: '', ambiente: 'produccion', activo: true };
 const LLAVE = /^[A-Za-z0-9]{20,64}$/;
 
-function Etiqueta({ children, color }: Readonly<{ children: React.ReactNode; color: 'verde' | 'gris' | 'amarillo' }>) {
-  const c = { verde: ['rgba(108,201,152,.15)', '#6CC998'], gris: ['rgba(var(--adm-fg-rgb),.08)', 'rgba(var(--adm-fg-rgb),.5)'], amarillo: ['rgba(212,160,23,.15)', '#d4a017'] }[color];
-  return <span style={{ background: c[0], color: c[1], padding: '3px 10px', borderRadius: 20, fontSize: 11, fontWeight: 600, whiteSpace: 'nowrap' }}>{children}</span>;
-}
-
 // Busca empresas (cuentas padre de clientes) por nombre, cédula o correo y deja elegir una
 function SelectorEmpresa({ value, onChange, excluir }: Readonly<{ value: Empresa | null; onChange: (e: Empresa | null) => void; excluir?: string }>) {
   const [texto, setTexto] = useState('');
@@ -44,24 +39,22 @@ function SelectorEmpresa({ value, onChange, excluir }: Readonly<{ value: Empresa
 
   if (value) {
     return (
-      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, padding: '10px 12px', borderRadius: 10, border: '1.5px solid rgba(133,46,199,.4)', background: 'rgba(133,46,199,.08)', fontSize: 13 }}>
+      <div className="adm-elegida">
         <strong>{value.nombre}</strong>
-        <Btn variant="ghost" onClick={() => onChange(null)} style={{ padding: '3px 10px' }}>Cambiar</Btn>
+        <Btn variant="ghost" onClick={() => onChange(null)}>Cambiar</Btn>
       </div>
     );
   }
   return (
     <div>
-      <input value={texto} onChange={(e) => setTexto(e.target.value)} placeholder="Buscar empresa por nombre, NIT o correo"
-        style={{ width: '100%', background: 'rgba(var(--adm-card-rgb),.7)', border: '1.5px solid rgba(133,46,199,.25)', borderRadius: 10, padding: '10px 12px', fontSize: 13, color: 'var(--adm-text)', outline: 'none', boxSizing: 'border-box' }} />
-      <div style={{ maxHeight: 170, overflowY: 'auto', marginTop: 6, borderRadius: 10, border: '1px solid rgba(var(--adm-fg-rgb),.08)' }}>
-        {isFetching && !data && <div style={{ padding: 10, fontSize: 12, color: 'var(--adm-muted)' }}>Buscando...</div>}
-        {data?.length === 0 && <div style={{ padding: 10, fontSize: 12, color: 'var(--adm-muted)' }}>No hay empresas con ese criterio</div>}
+      <input value={texto} onChange={(e) => setTexto(e.target.value)} placeholder="Buscar empresa por nombre, NIT o correo" aria-label="Buscar empresa" />
+      <div className="adm-lista-elegir">
+        {isFetching && !data && <div className="adm-vacio">Buscando…</div>}
+        {data?.length === 0 && <div className="adm-vacio">No hay empresas con ese criterio</div>}
         {(data ?? []).map((c) => (
-          <button key={c.userId} type="button" onClick={() => onChange({ id: c.userId, nombre: c.nombre })}
-            style={{ all: 'unset', cursor: 'pointer', display: 'block', width: '100%', boxSizing: 'border-box', padding: '8px 12px', fontSize: 13, borderBottom: '1px solid rgba(var(--adm-fg-rgb),.05)' }}>
+          <button key={c.userId} type="button" onClick={() => onChange({ id: c.userId, nombre: c.nombre })}>
             <strong>{c.nombre}</strong>
-            <div style={{ fontSize: 11, color: 'var(--adm-muted)' }}>CC {c.cedula} · {c.correo}</div>
+            <span className="adm-sub">CC {c.cedula} · {c.correo}</span>
           </button>
         ))}
       </div>
@@ -220,47 +213,46 @@ export default function UsuariosPage() {
   }
 
   const acciones = (u: Cuenta | Sede, empresa?: Cuenta) => (
-    <div style={{ display:'flex', gap:6 }}>
-      <Btn variant="ghost" title="Ver detalle" onClick={() => setSelected(u)} style={{ padding:'5px 8px' }}><Eye size={14} /></Btn>
-      <Btn variant="ghost" title="Editar" onClick={() => { setShowEdit({...u, esSede: !!empresa}); setEmpresaEdit(empresa ? { id: empresa.id, nombre: empresa.nombre } : null); }} style={{ padding:'5px 8px' }}><Pencil size={14} /></Btn>
-      <Btn variant="ghost" title={u.bloqueado ? 'Desbloquear' : 'Bloquear'} onClick={() => updateMut.mutate({ id:u.id, data:{ bloqueado: !u.bloqueado } })} style={{ padding:'5px 8px' }}><Lock size={14} /></Btn>
+    <div className="adm-acciones">
+      <Btn variant="ghost" title="Ver detalle" onClick={() => setSelected(u)}><Eye size={16} /></Btn>
+      <Btn variant="ghost" title="Editar" onClick={() => { setShowEdit({...u, esSede: !!empresa}); setEmpresaEdit(empresa ? { id: empresa.id, nombre: empresa.nombre } : null); }}><Pencil size={16} /></Btn>
+      <Btn variant="ghost" title={u.bloqueado ? 'Desbloquear' : 'Bloquear'} onClick={() => updateMut.mutate({ id:u.id, data:{ bloqueado: !u.bloqueado } })}><Lock size={16} /></Btn>
       {u.eliminacionProgramadaAt ? (
         <>
-          <Etiqueta color="amarillo">Se elimina el {new Date(u.eliminacionProgramadaAt).toLocaleDateString('es-CO', { day: 'numeric', month: 'short' })}</Etiqueta>
-          <Btn variant="ghost" title="Cancelar la eliminación" onClick={() => cancelarEliminacion.mutate(u.id)} style={{ padding:'5px 8px' }}><Undo2 size={14} /></Btn>
+          <Etiqueta tono="espera">Se elimina el {new Date(u.eliminacionProgramadaAt).toLocaleDateString('es-CO', { day: 'numeric', month: 'short' })}</Etiqueta>
+          <Btn variant="ghost" title="Cancelar la eliminación" onClick={() => cancelarEliminacion.mutate(u.id)}><Undo2 size={16} /></Btn>
         </>
       ) : (
-        <Btn variant="danger" title="Eliminar" onClick={() => setShowDel(u)} style={{ padding:'5px 8px' }}><Trash2 size={14} /></Btn>
+        <Btn variant="danger" title="Eliminar" onClick={() => setShowDel(u)}><Trash2 size={16} /></Btn>
       )}
     </div>
   );
 
   const celdaKushki = (c: Cuenta) => {
-    if (c.rol === 'admin') return <span style={{ fontSize: 11, color: 'rgba(var(--adm-fg-rgb),.3)' }}>—</span>;
+    if (c.rol === 'admin') return <span className="adm-gris">—</span>;
     const v = verificados[c.userId];
     return (
-      <div style={{ display: 'grid', gap: 6, justifyItems: 'start' }}>
-        <div style={{ display: 'flex', gap: 6, alignItems: 'center', flexWrap: 'wrap' }}>
+      <div className="adm-celda-kushki">
+        <div>
           {c.comercio
-            ? <Etiqueta color={c.comercio.activo ? 'verde' : 'amarillo'}>{c.comercio.activo ? 'Branch activo' : 'Desactivado'}</Etiqueta>
-            : <Etiqueta color="gris">Sin Branch</Etiqueta>}
-          {v !== undefined && <Etiqueta color={v ? 'verde' : 'amarillo'}>{v ? 'Bre-B activo' : 'Sin Bre-B'}</Etiqueta>}
-          {c.comercio && <Etiqueta color={c.comercio.dispersionModo === 'manual' ? 'gris' : 'verde'}>{{ manual: 'Retiros a mano', trendpay: 'Retiros por Kushki · cuenta TrendPay', branch: 'Retiros por Kushki · Branch propio' }[c.comercio.dispersionModo]}</Etiqueta>}
+            ? <Etiqueta tono={c.comercio.activo ? 'bien' : 'espera'}>{c.comercio.activo ? 'Branch activo' : 'Desactivado'}</Etiqueta>
+            : <Etiqueta>Sin Branch</Etiqueta>}
+          {v !== undefined && <Etiqueta tono={v ? 'bien' : 'espera'}>{v ? 'Bre-B activo' : 'Sin Bre-B'}</Etiqueta>}
+          {c.comercio && <Etiqueta tono={c.comercio.dispersionModo === 'manual' ? 'neutro' : 'bien'}>{{ manual: 'Retiros a mano', trendpay: 'Retiros por Kushki · cuenta TrendPay', branch: 'Retiros por Kushki · Branch propio' }[c.comercio.dispersionModo]}</Etiqueta>}
         </div>
         {c.comercio && (
-          <span style={{ fontSize: 10, fontFamily: 'monospace', color: 'rgba(var(--adm-fg-rgb),.45)' }}>
+          <span className="adm-mono">
             Public Key {c.comercio.publicTermina}
           </span>
         )}
-        <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
-          <Btn variant="default" onClick={() => abrirBranch(c)} style={{ padding: '4px 10px' }}>{c.comercio ? 'Cambiar llaves' : 'Asignar Branch'}</Btn>
+        <div>
+          <Btn variant="default" onClick={() => abrirBranch(c)}>{c.comercio ? 'Cambiar llaves' : 'Asignar Branch'}</Btn>
           {c.comercio && (
             <>
-              <Btn variant="ghost" disabled={verificarBranch.isPending} onClick={() => verificarBranch.mutate(c)} style={{ padding: '4px 10px' }}
+              <Btn variant="ghost" disabled={verificarBranch.isPending} onClick={() => verificarBranch.mutate(c)}
                 title="Pregunta a Kushki qué métodos tiene activos este Branch">Verificar</Btn>
               <select value={c.comercio.dispersionModo} disabled={dispersionBranch.isPending} aria-label={`Cómo salen los retiros de ${c.nombre}`}
                 title="Cómo salen los retiros de este cliente"
-                style={{ padding: '4px 8px', borderRadius: 8, fontSize: 12, background: 'transparent', color: 'inherit', border: '1px solid rgba(var(--adm-fg-rgb),.2)' }}
                 onChange={(e) => {
                   const modo = e.target.value as 'manual' | 'trendpay' | 'branch';
                   const aviso = {
@@ -274,11 +266,11 @@ Salen del saldo de dispersión de ${c.nombre} en Kushki (ambiente ${c.comercio!.
                   }[modo];
                   if (window.confirm(aviso)) dispersionBranch.mutate({ c, modo });
                 }}>
-                <option value="manual" style={{ background: '#fff', color: '#1a1a2e' }}>Retiros a mano</option>
-                <option value="trendpay" style={{ background: '#fff', color: '#1a1a2e' }}>Retiros directos · cuenta TrendPay</option>
-                <option value="branch" style={{ background: '#fff', color: '#1a1a2e' }}>Retiros directos · Branch propio</option>
+                <option value="manual">Retiros a mano</option>
+                <option value="trendpay">Retiros directos · cuenta TrendPay</option>
+                <option value="branch">Retiros directos · Branch propio</option>
               </select>
-              <Btn variant="danger" disabled={quitarBranch.isPending} style={{ padding: '4px 10px' }}
+              <Btn variant="danger" disabled={quitarBranch.isPending}
                 onClick={() => { if (window.confirm(`¿Quitar el Branch de ${c.nombre}? Sus clientes dejarán de ver Bre-B.`)) quitarBranch.mutate(c); }}>Quitar</Btn>
             </>
           )}
@@ -289,9 +281,9 @@ Salen del saldo de dispersión de ${c.nombre} en Kushki (ambiente ${c.comercio!.
 
   let filas: React.ReactNode;
   if (isLoading) {
-    filas = <Tr><Td style={{ textAlign:'center', padding:32, color:'rgba(var(--adm-fg-rgb),.3)' }} colSpan={7}>Cargando...</Td></Tr>;
+    filas = <Tr><Td className="adm-vacio" colSpan={7}>Cargando…</Td></Tr>;
   } else if (cuentas.length === 0) {
-    filas = <Tr><Td style={{ textAlign:'center', padding:32, color:'rgba(var(--adm-fg-rgb),.3)' }} colSpan={7}>No hay cuentas con ese criterio</Td></Tr>;
+    filas = <Tr><Td className="adm-vacio" colSpan={7}>No hay cuentas con ese criterio</Td></Tr>;
   } else {
     filas = cuentas.flatMap((c) => {
       const abierta = abiertas.has(c.userId) || (q !== '' && c.subcuentas.length > 0);
@@ -299,58 +291,51 @@ Salen del saldo de dispersión de ${c.nombre} en Kushki (ambiente ${c.comercio!.
       const fila = (
         <Tr key={c.userId}>
           <Td>
-            <div style={{ display:'flex', alignItems:'center', gap:8 }}>
-              <button type="button" onClick={() => conSedes && alternar(c.userId)} aria-expanded={abierta} disabled={!conSedes}
-                title={conSedes ? (abierta ? 'Ocultar sedes' : 'Ver sedes') : 'Sin sedes'}
-                style={{ all:'unset', cursor: conSedes ? 'pointer' : 'default', color:'#c088f0', opacity: conSedes ? 1 : .2, width:14, display:'flex' }}>
-                {abierta ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
+            <div className="adm-quien">
+              <button type="button" className="adm-flecha" onClick={() => conSedes && alternar(c.userId)} aria-expanded={abierta} disabled={!conSedes}
+                title={conSedes ? (abierta ? 'Ocultar sedes' : 'Ver sedes') : 'Sin sedes'}>
+                {abierta ? <ChevronDown size={16} /> : <ChevronRight size={16} />}
               </button>
-              <Avatar name={c.nombre||'?'} size={34} />
+              <Avatar name={c.nombre||'?'} />
               <div>
-                <div style={{ fontSize:13, fontWeight:600, color:'var(--adm-text)' }}>{c.nombre}</div>
-                <div style={{ fontSize:11, color:'var(--adm-muted)' }}>
-                  {c.correo}{conSedes ? ` · ${c.subcuentas.length} ${c.subcuentas.length === 1 ? 'sede' : 'sedes'}` : ''}
-                </div>
+                <strong>{c.nombre}</strong>
+                <small>{c.correo}</small>
+                {conSedes && <small>{c.subcuentas.length} {c.subcuentas.length === 1 ? 'sede' : 'sedes'}</small>}
               </div>
             </div>
           </Td>
-          <Td style={{ fontFamily:'monospace', fontSize:12 }}>{c.cedula}</Td>
-          <Td style={{ fontWeight:700, color:'#6CC998' }}>{fmt(c.saldo||0)}</Td>
+          <Td className="adm-mono">{c.cedula}</Td>
+          <Td className="adm-monto">{fmt(c.saldo||0)}</Td>
           <Td><KycBadge nivel={c.kycNivel||1} /></Td>
           <Td><StatusBadge status={c.bloqueado?'bloqueado':'activo'} /></Td>
           <Td>{celdaKushki(c)}</Td>
           <Td>
-            <div style={{ display:'grid', gap:6 }}>
+            <div className="adm-celda-kushki">
               {acciones(c)}
-              {c.rol !== 'admin' && <Btn variant="default" onClick={() => abrirNuevo({ id: c.userId, nombre: c.nombre })} style={{ padding:'4px 10px', justifyContent:'center' }} title={`Crear una sede dentro de ${c.nombre}`}>+ Sede</Btn>}
+              {c.rol !== 'admin' && <Btn variant="default" onClick={() => abrirNuevo({ id: c.userId, nombre: c.nombre })} title={`Crear una sede dentro de ${c.nombre}`}>+ Sede</Btn>}
             </div>
           </Td>
         </Tr>
       );
       if (!abierta) return [fila];
-      const fondo = { background: 'rgba(133,46,199,.04)' };
       return [fila, ...c.subcuentas.map((s) => (
-        <Tr key={s.userId}>
-          <Td style={{ ...fondo, paddingLeft: 40 }}>
-            <div style={{ display:'flex', alignItems:'center', gap:8 }}>
-              <span style={{ color:'rgba(var(--adm-fg-rgb),.35)' }}>↳</span>
-              <Avatar name={s.nombre||'?'} size={28} />
-              <div>
-                <div style={{ fontSize:12, fontWeight:600, color:'var(--adm-text)' }}>{s.nombre}</div>
-                <div style={{ fontSize:10, color:'var(--adm-muted)' }}>Sede · {s.correo}</div>
-              </div>
+        <Tr key={s.userId} className="adm-fila-hija">
+          <Td>
+            <div className="adm-quien">
+              <Avatar name={s.nombre||'?'} size={32} />
+              <div><strong>{s.nombre}</strong><small>Sede · {s.correo}</small></div>
             </div>
           </Td>
-          <Td style={{ ...fondo, fontFamily:'monospace', fontSize:12 }}>{s.cedula}</Td>
-          <Td style={{ ...fondo, fontSize:11, color:'rgba(var(--adm-fg-rgb),.45)' }}>Saldo de la empresa</Td>
-          <Td style={fondo}><KycBadge nivel={s.kycNivel||1} /></Td>
-          <Td style={fondo}><StatusBadge status={s.bloqueado?'bloqueado':'activo'} /></Td>
-          <Td style={fondo}>
+          <Td className="adm-mono">{s.cedula}</Td>
+          <Td className="adm-gris">Saldo de la empresa</Td>
+          <Td><KycBadge nivel={s.kycNivel||1} /></Td>
+          <Td><StatusBadge status={s.bloqueado?'bloqueado':'activo'} /></Td>
+          <Td>
             {s.puedeRecargar
-              ? <span style={{ fontSize: 11, color: 'rgba(var(--adm-fg-rgb),.5)' }}>Usa el Branch de {c.nombre}</span>
-              : <Etiqueta color="amarillo">Sin permiso de recargar</Etiqueta>}
+              ? <span className="adm-gris">Usa el Branch de {c.nombre}</span>
+              : <Etiqueta tono="espera">Sin permiso de recargar</Etiqueta>}
           </Td>
-          <Td style={fondo}>{acciones(s, c)}</Td>
+          <Td>{acciones(s, c)}</Td>
         </Tr>
       ))];
     });
@@ -361,27 +346,26 @@ Salen del saldo de dispersión de ${c.nombre} en Kushki (ambiente ${c.comercio!.
       <Panel>
         <PanelHeader
           title={`${data?.total ?? 0} cuentas${totalSedes ? ` · ${totalSedes} sedes en esta página` : ''}${data ? ` · ${data.configurados} con Branch de Kushki` : ''}`}
-          icon={<Users size={16} />}
+         
           actions={
             <>
-              <div style={{ position:'relative' }}>
-                <Search size={13} style={{ position:'absolute', left:10, top:9, color:'rgba(var(--adm-fg-rgb),.4)' }} />
-                <input value={busqueda} onChange={e => setBusqueda(e.target.value)} placeholder="Buscar empresa, sede, cédula..."
-                  style={{ background:'rgba(var(--adm-card-rgb),.6)', border:'1px solid rgba(133,46,199,.2)', borderRadius:8, padding:'6px 12px 6px 30px', fontSize:12, color:'var(--adm-text)', outline:'none', width:230 }} />
+              <div className="adm-buscar">
+                <Search size={16} />
+                <input value={busqueda} onChange={e => setBusqueda(e.target.value)} placeholder="Buscar empresa, sede o cédula" aria-label="Buscar usuarios" />
               </div>
-              <Btn variant="ghost" onClick={exportarCsv}><Download size={13} /> Exportar CSV</Btn>
+              <Btn variant="ghost" onClick={exportarCsv}><Download size={16} /> Exportar CSV</Btn>
               <Btn variant="primary" onClick={() => abrirNuevo()}>+ Nuevo usuario</Btn>
             </>
           }
         />
-        <div style={{ padding:'10px 16px', fontSize:12, color:'rgba(var(--adm-fg-rgb),.55)', lineHeight:1.6, borderBottom:'1px solid rgba(133,46,199,.12)' }}>
+        <div className="adm-texto">
           Cada empresa (cuenta padre) muestra sus sedes al pulsar la flecha. El Branch de Kushki es de la empresa: el pago de un QR de Bre-B entra a su comercio y todas sus sedes lo usan.
         </div>
-        <Table headers={['Empresa / usuario','Cédula','Saldo','KYC','Estado','Kushki (QR Bre-B)','Acciones']}>
+        <Table headers={['Empresa / usuario','Cédula','Saldo','KYC','Estado','Kushki (QR Bre-B)','Acciones']} numericas={['Saldo']}>
           {filas}
         </Table>
         {paginas > 1 && (
-          <div style={{ display:'flex', justifyContent:'center', alignItems:'center', gap:12, padding:14, fontSize:12 }}>
+          <div className="adm-paginas">
             <Btn variant="ghost" disabled={page <= 1} onClick={() => setPage((p) => p - 1)}>Anterior</Btn>
             <span>Página {page} de {paginas}</span>
             <Btn variant="ghost" disabled={page >= paginas} onClick={() => setPage((p) => p + 1)}>Siguiente</Btn>
@@ -393,20 +377,19 @@ Salen del saldo de dispersión de ${c.nombre} en Kushki (ambiente ${c.comercio!.
       <Modal open={!!selected} onClose={() => setSelected(null)} title="Detalle de usuario">
         {selected && (
           <div>
-            <div style={{ display:'flex', alignItems:'center', gap:12, marginBottom:20, padding:14, background:'rgba(var(--adm-card-rgb),.5)', borderRadius:12 }}>
+            <div className="adm-persona">
               <Avatar name={selected.nombre||'?'} size={48} />
               <div>
-                <div style={{ fontSize:16, fontWeight:700, color:'var(--adm-text)' }}>{selected.nombre}</div>
-                <div style={{ fontSize:12, color:'var(--adm-muted)' }}>{selected.correo}</div>
-                <div style={{ fontSize:11, color:'var(--adm-muted)', marginTop:2 }}>CC {selected.cedula}</div>
+                <strong>{selected.nombre}</strong>
+                <span className="adm-sub">{selected.correo}</span>
+                <span className="adm-sub">CC {selected.cedula}</span>
               </div>
             </div>
-            {[['Celular', selected.celular||'—'],['Ciudad', selected.ciudad||'—'],['Saldo', selected.saldo === undefined ? 'Saldo de la empresa' : fmt(selected.saldo||0)],['Último login', selected.ultimoLogin ? fmtDate(selected.ultimoLogin) : '—']].map(([l,v]) => (
-              <div key={l} style={{ display:'flex', justifyContent:'space-between', padding:'8px 0', borderBottom:'1px solid rgba(var(--adm-fg-rgb),.06)', fontSize:13 }}>
-                <span style={{ color:'var(--adm-muted)' }}>{l}</span>
-                <span style={{ color:'var(--adm-text)', fontWeight:600 }}>{v}</span>
-              </div>
-            ))}
+            <div className="adm-filas">
+              {[['Celular', selected.celular||'—'],['Ciudad', selected.ciudad||'—'],['Saldo', selected.saldo === undefined ? 'Saldo de la empresa' : fmt(selected.saldo||0)],['Último ingreso', selected.ultimoLogin ? fmtFecha(selected.ultimoLogin) : '—']].map(([l,v]) => (
+                <div key={l}><div className="adm-suave">{l}</div><span>{v}</span></div>
+              ))}
+            </div>
           </div>
         )}
       </Modal>
@@ -426,15 +409,15 @@ Salen del saldo de dispersión de ${c.nombre} en Kushki (ambiente ${c.comercio!.
           </Select>
           {esSedeNueva && (
             <>
-              <div style={{ fontSize:11, fontWeight:600, color:'var(--adm-muted)', textTransform:'uppercase', letterSpacing:'.5px', marginBottom:6 }}>Empresa a la que pertenece</div>
-              <div style={{ marginBottom:14 }}><SelectorEmpresa value={empresaNueva} onChange={setEmpresaNueva} /></div>
-              <p style={{ fontSize:12, color:'var(--adm-muted)', lineHeight:1.6, margin:'0 0 16px' }}>
+              <div className="adm-rotulo">Empresa a la que pertenece</div>
+              <div style={{ marginBottom:16 }}><SelectorEmpresa value={empresaNueva} onChange={setEmpresaNueva} /></div>
+              <p className="adm-nota">
                 Todas las sedes tienen el mismo formato: <strong>no ven el saldo</strong>, solo <strong>recargan y cobran</strong> (QR y datáfono) y <strong>no envían ni retiran</strong>.
               </p>
             </>
           )}
-          <Btn variant="primary" style={{ width:'100%', justifyContent:'center', marginTop:8 }} disabled={createMut.isPending} onClick={submitNewUser}>
-            {createMut.isPending ? 'Creando...' : esSedeNueva ? 'Crear sede' : 'Crear usuario'}
+          <Btn variant="primary" style={{ width:'100%' }} disabled={createMut.isPending} onClick={submitNewUser}>
+            {createMut.isPending ? 'Creando…' : esSedeNueva ? 'Crear sede' : 'Crear usuario'}
           </Btn>
         </div>
       </Modal>
@@ -454,11 +437,11 @@ Salen del saldo de dispersión de ${c.nombre} en Kushki (ambiente ${c.comercio!.
             <Input label="Nuevo PIN (dejar vacío para no cambiar)" type="password" maxLength={4} placeholder="4 dígitos" onChange={e => setShowEdit((p:any) => ({...p, nuevo_pin:e.target.value}))} />
             {showEdit.esSede && (
               <>
-                <div style={{ fontSize:11, fontWeight:600, color:'var(--adm-muted)', textTransform:'uppercase', letterSpacing:'.5px', marginBottom:6 }}>Empresa a la que pertenece esta sede</div>
-                <div style={{ marginBottom:14 }}><SelectorEmpresa value={empresaEdit} onChange={setEmpresaEdit} excluir={showEdit.id} /></div>
+                <div className="adm-rotulo">Empresa a la que pertenece esta sede</div>
+                <div style={{ marginBottom:16 }}><SelectorEmpresa value={empresaEdit} onChange={setEmpresaEdit} excluir={showEdit.id} /></div>
               </>
             )}
-            <Btn variant="primary" style={{ width:'100%', justifyContent:'center', marginTop:8 }}
+            <Btn variant="primary" style={{ width:'100%' }}
               onClick={() => updateMut.mutate({ id:showEdit.id, data:{ nombre:showEdit.nombre, ...(showEdit.rol !== 'admin' && showEdit.cedula ? { cedula:showEdit.cedula } : {}), correo:showEdit.correo, celular:showEdit.celular, ciudad:showEdit.ciudad, ...(showEdit.nuevo_pin?{nuevo_pin:showEdit.nuevo_pin}:{}), ...(showEdit.esSede && empresaEdit ? { cuentaPadreId: empresaEdit.id } : {}) }})}>
               Guardar cambios
             </Btn>
@@ -469,16 +452,15 @@ Salen del saldo de dispersión de ${c.nombre} en Kushki (ambiente ${c.comercio!.
       {/* Delete confirm modal */}
       <Modal open={!!showDel} onClose={() => setShowDel(null)} title="¿Eliminar usuario?">
         {showDel && (
-          <div style={{ textAlign:'center' }}>
-            <div style={{ display:'flex', justifyContent:'center', color:'#d4a017', marginBottom:12 }}><AlertTriangle size={40} /></div>
-            <div style={{ fontSize:14, color:'rgba(var(--adm-fg-rgb),.8)', marginBottom:20 }}>
-              Estás por eliminar a <strong style={{ color:'var(--adm-text)' }}>{showDel.nombre}</strong>. Se borrarán sus datos personales y saldrá del sistema; no se puede deshacer.
-              <div style={{ marginTop:8, fontSize:13 }}>Si la cuenta tiene saldo, tendrá <strong>7 días</strong> para retirarlo (solo podrá retirar) y después se eliminará sola cuando el saldo llegue a cero.</div>
-              {showDel.subcuentas?.length > 0 && <div style={{ marginTop:8, color:'#d4a017' }}>Esta empresa tiene {showDel.subcuentas.length} sede(s): elimínalas primero.</div>}
-            </div>
-            <div style={{ display:'flex', gap:10 }}>
-              <Btn variant="ghost" style={{ flex:1, justifyContent:'center' }} onClick={() => setShowDel(null)}>Cancelar</Btn>
-              <Btn variant="danger" style={{ flex:1, justifyContent:'center' }} onClick={() => deleteMut.mutate(showDel.id)}>Eliminar</Btn>
+          <div>
+            <p className="adm-nota">
+              Estás por eliminar a <strong>{showDel.nombre}</strong>. Se borrarán sus datos personales y saldrá del sistema; no se puede deshacer.
+            </p>
+            <p className="adm-nota">Si la cuenta tiene saldo, tendrá <strong>7 días</strong> para retirarlo (solo podrá retirar) y después se eliminará sola cuando el saldo llegue a cero.</p>
+            {showDel.subcuentas?.length > 0 && <p className="adm-nota adm-espera">Esta empresa tiene {showDel.subcuentas.length} sede(s): elimínalas primero.</p>}
+            <div className="adm-pie-botones adm-pie-botones-iguales">
+              <Btn variant="ghost" onClick={() => setShowDel(null)}>Cancelar</Btn>
+              <Btn variant="danger" onClick={() => deleteMut.mutate(showDel.id)}>Eliminar</Btn>
             </div>
           </div>
         )}
@@ -486,7 +468,7 @@ Salen del saldo de dispersión de ${c.nombre} en Kushki (ambiente ${c.comercio!.
 
       {/* Branch de Kushki de la empresa */}
       <Modal open={!!branchDe} onClose={() => setBranchDe(null)} title={branchDe ? `Branch de Kushki · ${branchDe.nombre}` : ''}>
-        <p style={{ fontSize: 12, color: 'rgba(var(--adm-fg-rgb),.6)', lineHeight: 1.6, marginTop: 0 }}>
+        <p className="adm-nota">
           Copia las llaves desde <strong>Credenciales</strong> del Branch de esta empresa en la consola de Kushki. Se guardan cifradas y no se vuelven a mostrar.
           {branchDe?.comercio && ' Al guardar se reemplazan las anteriores.'}
         </p>
@@ -494,31 +476,31 @@ Salen del saldo de dispersión de ${c.nombre} en Kushki (ambiente ${c.comercio!.
           onChange={(e) => setLlaves((f) => ({ ...f, publicMerchantId: e.target.value }))} />
         <Input label="Private Key" type="password" value={llaves.privateMerchantId} autoComplete="new-password" spellCheck={false}
           onChange={(e) => setLlaves((f) => ({ ...f, privateMerchantId: e.target.value }))} />
-        <label style={{ display: 'flex', alignItems: 'center', gap: 10, fontSize: 12, marginBottom: 16, cursor: 'pointer' }}>
+        <label className="adm-casilla">
           <input type="checkbox" checked={llaves.activo} onChange={(e) => setLlaves((f) => ({ ...f, activo: e.target.checked }))} />
           Activo (la empresa y sus sedes pueden generar QR)
         </label>
-        <div style={{ display: 'flex', gap: 10, justifyContent: 'flex-end' }}>
+        <div className="adm-pie-botones">
           <Btn variant="ghost" onClick={() => setBranchDe(null)}>Cancelar</Btn>
           <Btn variant="primary" disabled={!LLAVE.test(llaves.publicMerchantId.trim()) || !LLAVE.test(llaves.privateMerchantId.trim()) || guardarBranch.isPending} onClick={() => guardarBranch.mutate()}>
-            {guardarBranch.isPending ? 'Guardando y verificando...' : 'Guardar'}
+            {guardarBranch.isPending ? 'Guardando y verificando…' : 'Guardar'}
           </Btn>
         </div>
 
         {branchDe?.comercio && (
-          <div style={{ marginTop: 20, paddingTop: 16, borderTop: '1px solid rgba(133,46,199,.18)' }}>
-            <p style={{ fontSize: 12, color: 'rgba(var(--adm-fg-rgb),.6)', lineHeight: 1.6, marginTop: 0 }}>
+          <div className="adm-seccion">
+            <p className="adm-nota">
               <strong>Firma de webhooks</strong> {branchDe.comercio.firmaWebhook ? '(ya guardada)' : '(sin guardar)'}: es el "Webhook signature" que sale en Kushki → Desarrolladores → Webhooks de este Branch.
               Con ella TrendPay acepta al instante los avisos de sus pagos. Se guarda cifrada y no se vuelve a mostrar. Sin ella los pagos se acreditan igual, en unos 2 minutos.
             </p>
             <Input label="Webhook signature" type="password" value={firmaWebhook} autoComplete="new-password" spellCheck={false}
               onChange={(e) => setFirmaWebhook(e.target.value)} />
-            <div style={{ display: 'flex', gap: 10, justifyContent: 'flex-end' }}>
+            <div className="adm-pie-botones">
               {branchDe.comercio.firmaWebhook && (
                 <Btn variant="ghost" disabled={guardarFirma.isPending} onClick={() => { if (window.confirm('¿Quitar la firma de webhooks de este Branch?')) guardarFirma.mutate(''); }}>Quitar firma</Btn>
               )}
               <Btn variant="primary" disabled={!/^\S{8,300}$/.test(firmaWebhook.trim()) || guardarFirma.isPending} onClick={() => guardarFirma.mutate(firmaWebhook.trim())}>
-                {guardarFirma.isPending ? 'Guardando...' : 'Guardar firma'}
+                {guardarFirma.isPending ? 'Guardando…' : 'Guardar firma'}
               </Btn>
             </div>
           </div>

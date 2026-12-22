@@ -2,7 +2,7 @@
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import toast from 'react-hot-toast';
-import { PlayCircle, RotateCcw, Store } from 'lucide-react';
+import { RotateCcw } from 'lucide-react';
 import { demoApi } from '@/lib/api';
 import { Panel, PanelHeader, Btn, fmt } from '@/components/admin/ui';
 
@@ -28,14 +28,12 @@ export default function DemoPage() {
   });
 
   const valido = /^\d{6,18}$/.test(form.cedula) && form.nombre.trim().length >= 3 && /^\d{4}$/.test(form.pin);
-  const campo = { width: '100%', background: 'rgba(var(--adm-card-rgb),.7)', border: '1.5px solid rgba(133,46,199,.3)', borderRadius: 10, padding: '9px 12px', fontSize: 14, color: 'var(--adm-text)', outline: 'none' } as const;
-  const etiqueta = { display: 'block', fontSize: 12, color: 'var(--adm-muted)', marginBottom: 6 } as const;
 
   return (
-    <div style={{ display: 'grid', gap: 18 }}>
+    <div className="adm-pila">
       <Panel>
-        <PanelHeader title="Cuenta demo" icon={<PlayCircle size={16} />} />
-        <div style={{ padding: '16px 20px', fontSize: 13, color: 'var(--adm-muted)', lineHeight: 1.6 }}>
+        <PanelHeader title="Cuenta demo" />
+        <div className="adm-texto">
           Una empresa de ejemplo con dinero ficticio, para mostrarle la aplicación a clientes nuevos. Trae una tienda (Tienda Centro),
           dos datáfonos y dos semanas de ventas de ejemplo. En ella los cobros con QR y con datáfono se pagan solos a los pocos segundos y los retiros
           quedan enviados sin tocar ningún banco. No aparece en el Dashboard ni en ninguna otra pantalla del panel, y no puede enviarle dinero a
@@ -45,18 +43,18 @@ export default function DemoPage() {
 
       {isLoading ? null : cuentas.length > 0 && (
         <Panel>
-          <PanelHeader title="Cuentas demo" icon={<Store size={16} />} />
-          <div style={{ padding: '8px 20px 16px', display: 'grid', gap: 14 }}>
+          <PanelHeader title="Cuentas demo" />
+          <div className="adm-filas adm-filas-apila">
             {cuentas.map((c) => (
-              <div key={c.id} style={{ display: 'flex', flexWrap: 'wrap', gap: 14, alignItems: 'center', justifyContent: 'space-between', paddingTop: 12, borderTop: '1px solid rgba(133,46,199,.12)' }}>
-                <div style={{ fontSize: 13, lineHeight: 1.7 }}>
-                  <div style={{ fontSize: 15, fontWeight: 700, color: 'var(--adm-text)' }}>{c.nombre} · saldo ficticio {fmt(c.saldo)}</div>
-                  <div>Cuenta principal: cédula <strong>{c.cedula}</strong></div>
-                  {c.sedes.map((s) => <div key={s.cedula}>{s.nombre}: cédula <strong>{s.cedula}</strong></div>)}
-                  <div style={{ color: 'var(--adm-muted)' }}>Las dos entran con el PIN que elegiste al crearla.</div>
+              <div key={c.id}>
+                <div>
+                  <strong>{c.nombre} · saldo ficticio {fmt(c.saldo)}</strong>
+                  <small>Cuenta principal: cédula {c.cedula}</small>
+                  {c.sedes.map((s) => <small key={s.cedula}>{s.nombre}: cédula {s.cedula}</small>)}
+                  <small>Las dos entran con el PIN que elegiste al crearla.</small>
                 </div>
                 <Btn disabled={reiniciar.isPending} onClick={() => { if (globalThis.confirm(`¿Reiniciar «${c.nombre}»? Se borra lo que se hizo en ella y vuelve el historial de ejemplo.`)) reiniciar.mutate(c.id); }}>
-                  <RotateCcw size={14} /> {reiniciar.isPending && reiniciar.variables === c.id ? 'Reiniciando…' : 'Reiniciar demo'}
+                  <RotateCcw size={16} /> {reiniciar.isPending && reiniciar.variables === c.id ? 'Reiniciando…' : 'Reiniciar demo'}
                 </Btn>
               </div>
             ))}
@@ -65,23 +63,23 @@ export default function DemoPage() {
       )}
 
       <Panel>
-        <PanelHeader title="Crear cuenta demo" icon={<PlayCircle size={16} />} />
-        <div style={{ padding: '16px 20px', display: 'grid', gap: 14, gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))' }}>
-          <label><span style={etiqueta}>Nombre de la empresa</span>
-            <input style={campo} value={form.nombre} onChange={(e) => setForm({ ...form, nombre: e.target.value })} placeholder="Café La Esquina" />
+        <PanelHeader title="Crear cuenta demo" />
+        <div className="adm-cuerpo" style={{ display: 'grid', gap: 16, gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))' }}>
+          <label><span className="adm-rotulo">Nombre de la empresa</span>
+            <input value={form.nombre} onChange={(e) => setForm({ ...form, nombre: e.target.value })} placeholder="Café La Esquina" />
           </label>
-          <label><span style={etiqueta}>Cédula / NIT para entrar</span>
-            <input style={campo} inputMode="numeric" value={form.cedula} onChange={(e) => setForm({ ...form, cedula: e.target.value.replace(/\D/g, '') })} placeholder="Solo números" />
+          <label><span className="adm-rotulo">Cédula / NIT para entrar</span>
+            <input inputMode="numeric" value={form.cedula} onChange={(e) => setForm({ ...form, cedula: e.target.value.replace(/\D/g, '') })} placeholder="Solo números" />
           </label>
-          <label><span style={etiqueta}>PIN de 4 dígitos</span>
-            <input style={campo} type="password" inputMode="numeric" autoComplete="new-password" maxLength={4} value={form.pin} onChange={(e) => setForm({ ...form, pin: e.target.value.replace(/\D/g, '').slice(0, 4) })} />
+          <label><span className="adm-rotulo">PIN de 4 dígitos</span>
+            <input type="password" inputMode="numeric" autoComplete="new-password" maxLength={4} value={form.pin} onChange={(e) => setForm({ ...form, pin: e.target.value.replace(/\D/g, '').slice(0, 4) })} />
           </label>
         </div>
-        <div style={{ padding: '0 20px 18px', display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
+        <div className="adm-cuerpo adm-filas-botones" style={{ alignItems: 'center' }}>
           <Btn variant="primary" disabled={!valido || crear.isPending} onClick={() => crear.mutate()}>
             {crear.isPending ? 'Creando…' : 'Crear cuenta demo'}
           </Btn>
-          <span style={{ fontSize: 12, color: 'var(--adm-muted)' }}>
+          <span className="adm-suave">
             La tienda usa la misma cédula terminada en 01{form.cedula ? ` (${form.cedula}01)` : ''}, con el mismo PIN.
           </span>
         </div>

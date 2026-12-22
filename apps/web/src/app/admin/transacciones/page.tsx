@@ -2,8 +2,8 @@
 import { useEffect, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { adminApi } from '@/lib/api';
-import { Panel, PanelHeader, Table, Tr, Td, StatusBadge, Btn, fmt, fmtDate } from '@/components/admin/ui';
-import { ArrowLeftRight, Download, FileSpreadsheet } from 'lucide-react';
+import { Filtros, Panel, PanelHeader, Table, Tr, Td, StatusBadge, Btn, fmt, fmtDate, fmtFecha } from '@/components/admin/ui';
+import { Download, FileSpreadsheet, Search } from 'lucide-react';
 import { downloadCsv } from '@/lib/exportCsv';
 import { AYUDA_BUSQUEDA } from '@/lib/buscarTransacciones';
 
@@ -33,49 +33,43 @@ export default function TransaccionesPage() {
 
   let rows: React.ReactNode;
   if (isLoading) {
-    rows = <Tr><Td style={{ textAlign:'center', padding:32, color:'rgba(var(--adm-fg-rgb),.3)' }} colSpan={7 as any}>Cargando...</Td></Tr>;
+    rows = <Tr><Td className="adm-vacio" colSpan={7}>Cargando…</Td></Tr>;
   } else if (txs.length === 0) {
-    rows = <Tr><Td style={{ textAlign:'center', padding:32, color:'rgba(var(--adm-fg-rgb),.3)' }} colSpan={7 as any}>Sin transacciones</Td></Tr>;
+    rows = <Tr><Td className="adm-vacio" colSpan={7}>Sin transacciones</Td></Tr>;
   } else {
     rows = txs.map((t:any) => (
       <Tr key={t.id}>
-        <Td style={{ fontFamily:'monospace', fontSize:11, color:'rgba(var(--adm-fg-rgb),.4)' }}>{(t.codigo||'—').slice(0,16)}{t.ticket && <div style={{ fontSize:10 }}>Ticket {t.ticket}</div>}</Td>
-        <Td style={{ fontSize:12, maxWidth:220, overflow:'hidden', textOverflow:'ellipsis', whiteSpace:'nowrap' }}>{t.descripcion}</Td>
-        <Td style={{ fontSize:12, color:'rgba(var(--adm-fg-rgb),.7)' }}>{t.usuario_nombre||'—'}</Td>
-        <Td style={{ fontWeight:700, color: Number.parseFloat(t.monto_neto)>0?'#6CC998':'#C0392B' }}>
-          {Number.parseFloat(t.monto_neto)>0?'+':''}{fmt(t.monto_neto||0)}
-        </Td>
-        <Td style={{ color:'#d4a017', fontWeight:600 }}>{fmt(t.comision_valor||0)}{t.comision_valor > 0 && t.comision_pct != null ? <span style={{ marginLeft:6, fontSize:10, fontWeight:500, color:'rgba(var(--adm-fg-rgb),.45)' }}>{Number(t.comision_pct)}%</span> : null}</Td>
+        <Td className="adm-mono">{(t.codigo||'—').slice(0,16)}{t.ticket && <small>Ticket {t.ticket}</small>}</Td>
+        <Td className="adm-corte">{t.descripcion}</Td>
+        <Td>{t.usuario_nombre||'—'}</Td>
+        <Td className="adm-monto"><span className={/^rechazad/.test(t.status) ? 'tp-monto-rechazado' : undefined}>{Number.parseFloat(t.monto_neto)>0?'+':''}{fmt(t.monto_neto||0)}</span></Td>
+        <Td>{fmt(t.comision_valor||0)}{t.comision_valor > 0 && t.comision_pct != null ? <small>{Number(t.comision_pct)}%</small> : null}</Td>
         <Td><StatusBadge status={t.status} /></Td>
-        <Td style={{ fontSize:11, color:'rgba(var(--adm-fg-rgb),.4)', whiteSpace:'nowrap' }}>{fmtDate(t.created_at)}</Td>
+        <Td className="adm-gris adm-nowrap">{fmtFecha(t.created_at)}</Td>
       </Tr>
     ));
   }
 
   return (
     <Panel>
-      <PanelHeader title={`${txs.length} transacciones`} icon={<ArrowLeftRight size={16} />}
+      <PanelHeader title={`${txs.length} transacciones`}
         actions={
           <>
-            <input value={search} onChange={e => setSearch(e.target.value)} placeholder={AYUDA_BUSQUEDA} aria-label="Buscar transacciones"
-              style={{ background:'rgba(var(--adm-card-rgb),.6)', border:'1px solid rgba(133,46,199,.2)', borderRadius:8, padding:'6px 12px', fontSize:12, color:'var(--adm-text)', outline:'none', width:240, maxWidth:'100%' }} />
-            <Btn variant="ghost" onClick={exportarCsv}><Download size={13} /> CSV</Btn>
-            <Btn variant="ghost" onClick={exportarCsv}><FileSpreadsheet size={13} /> Excel</Btn>
+            <div className="adm-buscar">
+              <Search size={16} />
+              <input value={search} onChange={e => setSearch(e.target.value)} placeholder={AYUDA_BUSQUEDA} aria-label="Buscar transacciones" style={{ width: 320 }} />
+            </div>
+            <Btn variant="ghost" onClick={exportarCsv}><Download size={16} /> CSV</Btn>
+            <Btn variant="ghost" onClick={exportarCsv}><FileSpreadsheet size={16} /> Excel</Btn>
           </>
         }
       />
 
-      {/* Filter tabs */}
-      <div style={{ display:'flex', gap:8, padding:'12px 16px', borderBottom:'1px solid rgba(133,46,199,.12)' }}>
-        {FILTERS.map(f => (
-          <button key={f} onClick={() => setFilter(f)}
-            style={{ padding:'6px 14px', borderRadius:8, fontSize:12, fontWeight:600, cursor:'pointer', border: filter===f?'1px solid #852EC7':'1px solid rgba(var(--adm-fg-rgb),.1)', background: filter===f?'rgba(133,46,199,.2)':'transparent', color: filter===f?'var(--adm-text)':'rgba(var(--adm-fg-rgb),.5)', transition:'all .15s' }}>
-            {f}
-          </button>
-        ))}
+      <div className="adm-filtros">
+        <Filtros nombre="Tipo de transacción" activa={filter} onElegir={setFilter} opciones={FILTERS.map(f => ({ clave: f, etiqueta: f }))} />
       </div>
 
-      <Table headers={['Referencia','Descripción','Usuario','Monto','Comisión','Estado','Fecha']}>
+      <Table headers={['Referencia','Descripción','Usuario','Monto','Comisión','Estado','Fecha']} numericas={['Monto','Comisión']}>
         {rows}
       </Table>
     </Panel>

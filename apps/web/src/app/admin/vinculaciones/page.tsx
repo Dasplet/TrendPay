@@ -2,18 +2,18 @@
 import { useRef, useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import toast from 'react-hot-toast';
-import { FolderCheck, Plus, Eye, Link2, Copy, Check, X, FileText, ExternalLink, Trash2 } from 'lucide-react';
+import { Plus, Eye, Link2, Copy, Check, X, FileText, ExternalLink, Trash2 } from 'lucide-react';
 import { adminApi } from '@/lib/api';
-import { Panel, PanelHeader, Table, Tr, Td, StatusBadge, Btn, Modal, Input, fmtDate } from '@/components/admin/ui';
+import { Filtros, Panel, PanelHeader, Table, Tr, Td, StatusBadge, Btn, Modal, Input, fmtFecha } from '@/components/admin/ui';
 
 const FILTROS = [
-  { label: 'Todas', value: '' },
-  { label: 'Por revisar', value: 'en_revision' },
-  { label: 'Invitadas', value: 'invitada' },
-  { label: 'Con correcciones', value: 'requiere_correccion' },
-  { label: 'Docs aprobados', value: 'aprobada' },
-  { label: 'Completadas', value: 'completada' },
-  { label: 'Rechazadas', value: 'rechazada' },
+  { etiqueta: 'Todas', clave: '' },
+  { etiqueta: 'Por revisar', clave: 'en_revision' },
+  { etiqueta: 'Invitadas', clave: 'invitada' },
+  { etiqueta: 'Con correcciones', clave: 'requiere_correccion' },
+  { etiqueta: 'Docs aprobados', clave: 'aprobada' },
+  { etiqueta: 'Completadas', clave: 'completada' },
+  { etiqueta: 'Rechazadas', clave: 'rechazada' },
 ];
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3001';
@@ -162,45 +162,39 @@ export default function VinculacionesPage() {
 
   return (
     <div>
-      <div style={{ display:'flex', gap:8, flexWrap:'wrap', marginBottom:16 }}>
-        {FILTROS.map(f => (
-          <button key={f.value} onClick={() => setFiltro(f.value)}
-            style={{ padding:'7px 14px', borderRadius:20, fontSize:12, fontWeight:600, cursor:'pointer', border:'1px solid rgba(133,46,199,.25)', background: filtro === f.value ? '#852EC7' : 'transparent', color: filtro === f.value ? '#fff' : 'rgba(var(--adm-fg-rgb),.7)' }}>
-            {f.label}
-          </button>
-        ))}
-      </div>
-
       <Panel>
-        <PanelHeader title={`${lista.length} solicitud${lista.length === 1 ? '' : 'es'}`} icon={<FolderCheck size={16} />}
-          actions={<Btn variant="primary" onClick={() => setNueva(true)}><Plus size={14} /> Nueva vinculación</Btn>} />
+        <PanelHeader title={`${lista.length} solicitud${lista.length === 1 ? '' : 'es'}`}
+          actions={<Btn variant="primary" onClick={() => setNueva(true)}><Plus size={16} /> Nueva vinculación</Btn>} />
+        <div className="adm-filtros">
+          <Filtros nombre="Estado de la solicitud" activa={filtro} onElegir={setFiltro} opciones={FILTROS} />
+        </div>
         <Table headers={['Empresa', 'Contacto', 'Estado', 'Documentos', 'Enviada', 'Acciones']}>
-          {isLoading && <Tr><Td colSpan={6} style={{ textAlign:'center', padding:24 }}>Cargando…</Td></Tr>}
+          {isLoading && <Tr><Td className="adm-vacio" colSpan={6}>Cargando…</Td></Tr>}
           {!isLoading && lista.length === 0 && (
-            <Tr><Td colSpan={6} style={{ textAlign:'center', padding:28, color:'rgba(var(--adm-fg-rgb),.4)', fontSize:12 }}>Aún no hay solicitudes. Crea la primera con “Nueva vinculación”.</Td></Tr>
+            <Tr><Td className="adm-vacio" colSpan={6}>Aún no hay solicitudes. Crea la primera con “Nueva vinculación”.</Td></Tr>
           )}
           {lista.map((v: any) => (
             <Tr key={v.id}>
-              <Td><div style={{ fontWeight:700, color:'var(--adm-text)' }}>{v.razonSocial}</div>{v.nit && <div style={{ fontSize:11, color:'var(--adm-muted)' }}>NIT {v.nit}</div>}</Td>
-              <Td><div style={{ fontSize:13 }}>{v.contactoNombre}</div><div style={{ fontSize:11, color:'var(--adm-muted)' }}>{v.contactoCorreo}</div></Td>
+              <Td><strong>{v.razonSocial}</strong>{v.nit && <small>NIT {v.nit}</small>}</Td>
+              <Td>{v.contactoNombre}<small>{v.contactoCorreo}</small></Td>
               <Td>
                 <StatusBadge status={v.estado} />
-                {v.estado === 'aprobada' && v.contratoEstado !== 'ninguno' && <div style={{ fontSize:11, color:'var(--adm-muted)', marginTop:4 }}>Contrato: {{ enviado:'esperando firma', firmado:'por validar', rechazado:'devuelto' }[v.contratoEstado as string] ?? v.contratoEstado}</div>}
+                {v.estado === 'aprobada' && v.contratoEstado !== 'ninguno' && <small>Contrato: {{ enviado:'esperando firma', firmado:'por validar', rechazado:'devuelto' }[v.contratoEstado as string] ?? v.contratoEstado}</small>}
               </Td>
               <Td>
-                <div style={{ fontSize:12, marginBottom:5 }}>{v.documentosSubidos}/{v.documentosTotales} cargados · {v.documentosAprobados} aprobados</div>
-                <div style={{ height:5, width:120, borderRadius:9, background:'rgba(var(--adm-fg-rgb),.1)', overflow:'hidden' }}>
-                  <div style={{ height:'100%', width:`${(v.documentosSubidos / v.documentosTotales) * 100}%`, background:'#852EC7' }} />
+                <div className="adm-barra adm-barra-acento adm-barra-tabla">
+                  <i><b style={{ transform: `scaleX(${v.documentosTotales ? v.documentosSubidos / v.documentosTotales : 0})` }} /></i>
+                  <small>{v.documentosSubidos}/{v.documentosTotales} cargados · {v.documentosAprobados} aprobados</small>
                 </div>
               </Td>
-              <Td style={{ fontSize:11, color:'rgba(var(--adm-fg-rgb),.5)', whiteSpace:'nowrap' }}>{v.enviadaAt ? fmtDate(v.enviadaAt) : '—'}</Td>
+              <Td className="adm-gris adm-nowrap">{v.enviadaAt ? fmtFecha(v.enviadaAt) : '—'}</Td>
               <Td>
-                <div style={{ display:'flex', gap:6 }}>
-                  <Btn variant={v.estado === 'en_revision' ? 'primary' : 'ghost'} title="Abrir y revisar" onClick={() => setAbierta(v.id)} style={{ padding:'5px 8px' }}><Eye size={14} /></Btn>
+                <div className="adm-acciones">
+                  <Btn variant={v.estado === 'en_revision' ? 'primary' : 'ghost'} title="Abrir y revisar" onClick={() => setAbierta(v.id)}><Eye size={16} /></Btn>
                   {(v.estado === 'invitada' || v.estado === 'requiere_correccion' || (v.estado === 'aprobada' && (v.contratoEstado === 'enviado' || v.contratoEstado === 'rechazado'))) && (
-                    <Btn variant="ghost" title="Reenviar el enlace al cliente por correo" disabled={enlaceMut.isPending} onClick={() => enlaceMut.mutate(v.id)} style={{ padding:'5px 8px' }}><Link2 size={14} /></Btn>
+                    <Btn variant="ghost" title="Reenviar el enlace al cliente por correo" disabled={enlaceMut.isPending} onClick={() => enlaceMut.mutate(v.id)}><Link2 size={16} /></Btn>
                   )}
-                  <Btn variant="danger" title="Eliminar la solicitud y sus documentos" disabled={eliminarMut.isPending} onClick={() => eliminarSolicitud(v)} style={{ padding:'5px 8px' }}><Trash2 size={14} /></Btn>
+                  <Btn variant="danger" title="Eliminar la solicitud y sus documentos" disabled={eliminarMut.isPending} onClick={() => eliminarSolicitud(v)}><Trash2 size={16} /></Btn>
                 </div>
               </Td>
             </Tr>
@@ -212,15 +206,15 @@ export default function VinculacionesPage() {
       <Modal open={nueva} onClose={cerrarNueva} title={enlace ? 'Enlace de vinculación' : 'Nueva vinculación'}>
         {enlace ? (
           <div>
-            <p style={{ fontSize:13, color:'rgba(var(--adm-fg-rgb),.75)', lineHeight:1.5, marginBottom:12 }}>
+            <p className="adm-nota">
               {enlace.correoEnviado ? 'Enviamos el enlace por correo al cliente. También puedes copiarlo y compartirlo tú.' : 'No se pudo enviar el correo automático. Copia el enlace y envíaselo al cliente.'}
             </p>
-            <div style={{ display:'flex', gap:8, alignItems:'center', padding:'10px 12px', borderRadius:10, background:'rgba(var(--adm-card-rgb),.6)', border:'1px solid rgba(133,46,199,.25)' }}>
-              <code style={{ flex:1, fontSize:11, wordBreak:'break-all', color:'var(--adm-text)' }}>{enlace.url}</code>
-              <Btn variant="ghost" title="Copiar enlace" onClick={() => copiar(enlace.url)} style={{ padding:'6px 9px' }}>{copiado ? <Check size={14} /> : <Copy size={14} />}</Btn>
+            <div className="adm-elegida">
+              <code style={{ wordBreak:'break-all' }}>{enlace.url}</code>
+              <Btn variant="ghost" title="Copiar enlace" onClick={() => copiar(enlace.url)}>{copiado ? <Check size={16} /> : <Copy size={16} />}</Btn>
             </div>
-            <p style={{ fontSize:11, color:'var(--adm-muted)', marginTop:10 }}>Este es el enlace del cliente y es el mismo durante todo el proceso. Puedes volver a copiarlo cuando quieras desde la solicitud.</p>
-            <Btn variant="primary" style={{ width:'100%', justifyContent:'center', marginTop:14 }} onClick={cerrarNueva}>Listo</Btn>
+            <p className="adm-suave" style={{ margin:'12px 0 16px' }}>Este es el enlace del cliente y es el mismo durante todo el proceso. Puedes volver a copiarlo cuando quieras desde la solicitud.</p>
+            <Btn variant="primary" style={{ width:'100%' }} onClick={cerrarNueva}>Listo</Btn>
           </div>
         ) : (
           <div>
@@ -228,7 +222,7 @@ export default function VinculacionesPage() {
             <Input label="NIT (opcional)" value={form.nit} onChange={e => setForm(p => ({ ...p, nit: e.target.value }))} />
             <Input label="Nombre del contacto" value={form.contactoNombre} onChange={e => setForm(p => ({ ...p, contactoNombre: e.target.value }))} />
             <Input label="Correo del contacto" type="email" value={form.contactoCorreo} onChange={e => setForm(p => ({ ...p, contactoCorreo: e.target.value }))} />
-            <Btn variant="primary" style={{ width:'100%', justifyContent:'center', marginTop:8 }} disabled={!formValido || crearMut.isPending} onClick={() => crearMut.mutate()}>
+            <Btn variant="primary" style={{ width:'100%' }} disabled={!formValido || crearMut.isPending} onClick={() => crearMut.mutate()}>
               {crearMut.isPending ? 'Creando…' : 'Crear y enviar invitación'}
             </Btn>
           </div>
@@ -239,48 +233,47 @@ export default function VinculacionesPage() {
       <Modal open={!!abierta} onClose={() => { setAbierta(null); setRechazando(null); setDecision(null); }} title={sol ? sol.razonSocial : 'Solicitud'} wide>
         {sol && (
           <div>
-            <div style={{ display:'flex', justifyContent:'space-between', alignItems:'center', flexWrap:'wrap', gap:8, marginBottom:16 }}>
-              <div style={{ fontSize:12, color:'var(--adm-muted)' }}>{sol.contactoNombre} · {sol.contactoCorreo}{sol.nit ? ` · NIT ${sol.nit}` : ''}</div>
-              <div style={{ display:'flex', alignItems:'center', gap:8 }}>
+            <div className="adm-barra-sup" style={{ marginBottom:16 }}>
+              <div className="adm-suave">{sol.contactoNombre} · {sol.contactoCorreo}{sol.nit ? ` · NIT ${sol.nit}` : ''}</div>
+              <div style={{ alignItems:'center' }}>
                 {detalle.data?.enlace && (
-                  <Btn variant="ghost" title="Copiar el enlace del cliente" onClick={() => copiar(detalle.data.enlace)} style={{ padding:'4px 9px' }}>
-                    {copiado ? <Check size={13} /> : <Copy size={13} />} Copiar enlace
+                  <Btn variant="ghost" title="Copiar el enlace del cliente" onClick={() => copiar(detalle.data.enlace)}>
+                    {copiado ? <Check size={16} /> : <Copy size={16} />} Copiar enlace
                   </Btn>
                 )}
                 <StatusBadge status={sol.estado} />
               </div>
             </div>
-            {sol.mensaje && <div style={{ fontSize:12, padding:'8px 12px', borderRadius:8, background:'rgba(133,46,199,.1)', marginBottom:14 }}>Mensaje al cliente: {sol.mensaje}</div>}
+            {sol.mensaje && <div className="adm-caja" style={{ marginBottom:16 }}>Mensaje al cliente: {sol.mensaje}</div>}
 
-            <div style={{ display:'flex', flexDirection:'column', gap:10 }}>
+            <div>
               {documentos.map(d => (
-                <div key={d.tipo} style={{ border:'1px solid rgba(var(--adm-fg-rgb),.12)', borderRadius:12, padding:'12px 14px' }}>
-                  <div style={{ display:'flex', alignItems:'center', gap:10, flexWrap:'wrap' }}>
-                    <FileText size={18} style={{ color:'#852EC7', flex:'none' }} />
-                    <div style={{ flex:1, minWidth:180 }}>
-                      <div style={{ fontSize:13, fontWeight:700, color:'var(--adm-text)' }}>{d.nombre}</div>
-                      <div style={{ fontSize:11, color:'var(--adm-muted)' }}>
+                <div key={d.tipo} className="adm-caja">
+                  <div className="adm-documento">
+                    <div>
+                      <strong>{d.nombre}</strong>
+                      <span className="adm-sub">
                         {d.subido ? `${d.nombreOriginal}${d.fechaExpedicion ? ` · ${d.etiquetaFecha?.toLowerCase()}: ${d.fechaExpedicion}` : ''}` : 'El cliente aún no lo carga'}
-                      </div>
+                      </span>
                     </div>
                     {d.subido && <StatusBadge status={d.estado === 'pendiente' ? 'pendiente' : d.estado} />}
                     {d.subido && (
-                      <div style={{ display:'flex', gap:6 }}>
-                        <Btn variant="ghost" title="Ver documento" onClick={() => verArchivo(d.tipo)} style={{ padding:'5px 8px' }}><ExternalLink size={14} /></Btn>
+                      <div className="adm-acciones">
+                        <Btn variant="ghost" title="Ver documento" onClick={() => verArchivo(d.tipo)}><ExternalLink size={16} /></Btn>
                         {enRevision && d.estado !== 'aprobado' && (
-                          <Btn variant="default" title="Aprobar documento" disabled={docMut.isPending} onClick={() => docMut.mutate({ tipo: d.tipo, estado: 'aprobado' })} style={{ padding:'5px 8px' }}><Check size={14} /></Btn>
+                          <Btn variant="default" title="Aprobar documento" disabled={docMut.isPending} onClick={() => docMut.mutate({ tipo: d.tipo, estado: 'aprobado' })}><Check size={16} /></Btn>
                         )}
                         {enRevision && d.estado !== 'rechazado' && (
-                          <Btn variant="danger" title="Rechazar documento" onClick={() => setRechazando({ tipo: d.tipo, motivo: '' })} style={{ padding:'5px 8px' }}><X size={14} /></Btn>
+                          <Btn variant="danger" title="Rechazar documento" onClick={() => setRechazando({ tipo: d.tipo, motivo: '' })}><X size={14} /></Btn>
                         )}
                       </div>
                     )}
                   </div>
-                  {d.estado === 'rechazado' && d.motivo && <div style={{ fontSize:12, color:'#C0392B', marginTop:8 }}>Motivo: {d.motivo}</div>}
+                  {d.estado === 'rechazado' && d.motivo && <div className="tp-danger">Motivo: {d.motivo}</div>}
                   {rechazando && rechazando.tipo === d.tipo && (
-                    <div style={{ display:'flex', gap:8, marginTop:10, alignItems:'flex-end' }}>
-                      <div style={{ flex:1 }}><Input label="Qué debe corregir el cliente" value={rechazando.motivo} onChange={e => setRechazando({ tipo: d.tipo, motivo: e.target.value })} /></div>
-                      <Btn variant="danger" disabled={!rechazando.motivo.trim() || docMut.isPending} onClick={() => docMut.mutate({ tipo: d.tipo, estado: 'rechazado', motivo: rechazando.motivo.trim() })} style={{ marginBottom:14 }}>Rechazar</Btn>
+                    <div className="adm-corregir">
+                      <div><Input label="Qué debe corregir el cliente" value={rechazando.motivo} onChange={e => setRechazando({ tipo: d.tipo, motivo: e.target.value })} /></div>
+                      <Btn variant="danger" disabled={!rechazando.motivo.trim() || docMut.isPending} onClick={() => docMut.mutate({ tipo: d.tipo, estado: 'rechazado', motivo: rechazando.motivo.trim() })}>Rechazar</Btn>
                     </div>
                   )}
                 </div>
@@ -288,40 +281,40 @@ export default function VinculacionesPage() {
             </div>
 
             {(sol.estado === 'aprobada' || sol.estado === 'completada') && contrato && (
-              <div style={{ marginTop:18, paddingTop:16, borderTop:'1px solid rgba(var(--adm-fg-rgb),.1)' }}>
-                <div style={{ display:'flex', alignItems:'center', gap:10, marginBottom:10 }}>
-                  <div style={{ fontSize:14, fontWeight:700, color:'var(--adm-text)' }}>Contrato</div>
+              <div className="adm-seccion">
+                <div className="adm-filas-botones" style={{ alignItems:'center', marginBottom:8 }}>
+                  <strong>Contrato</strong>
                   <StatusBadge status={contrato.estado} />
                 </div>
 
-                {contrato.enviado && <div style={{ fontSize:12, color:'var(--adm-muted)', marginBottom:4 }}>Enviado: {contrato.enviado.nombre}</div>}
-                {contrato.firmado && <div style={{ fontSize:12, color:'var(--adm-muted)', marginBottom:4 }}>Firmado por el cliente: {contrato.firmado.nombre}</div>}
-                {contrato.estado === 'rechazado' && contrato.motivo && <div style={{ fontSize:12, color:'#C0392B', marginBottom:4 }}>Devuelto al cliente: {contrato.motivo}</div>}
-                {contrato.estado === 'enviado' && <div style={{ fontSize:12, color:'var(--adm-muted)', marginBottom:4 }}>Esperando que el cliente suba el contrato firmado.</div>}
+                {contrato.enviado && <div className="adm-suave">Enviado: {contrato.enviado.nombre}</div>}
+                {contrato.firmado && <div className="adm-suave">Firmado por el cliente: {contrato.firmado.nombre}</div>}
+                {contrato.estado === 'rechazado' && contrato.motivo && <div className="tp-danger">Devuelto al cliente: {contrato.motivo}</div>}
+                {contrato.estado === 'enviado' && <div className="adm-suave">Esperando que el cliente suba el contrato firmado.</div>}
 
                 <input ref={contratoInput} type="file" accept="application/pdf" hidden
                   onChange={e => { const f = e.target.files?.[0]; if (f) contratoMut.mutate(f); if (contratoInput.current) contratoInput.current.value = ''; }} />
-                <div style={{ display:'flex', gap:8, flexWrap:'wrap', marginTop:10 }}>
+                <div className="adm-filas-botones" style={{ marginTop:12 }}>
                   {sol.estado === 'aprobada' && (contrato.estado === 'ninguno' || contrato.estado === 'enviado') && (
                     <Btn variant="primary" disabled={contratoMut.isPending} onClick={() => contratoInput.current?.click()}>
-                      <FileText size={14} /> {contratoMut.isPending ? 'Enviando…' : contrato.estado === 'ninguno' ? 'Subir y enviar contrato (PDF)' : 'Reemplazar contrato'}
+                      <FileText size={16} /> {contratoMut.isPending ? 'Enviando…' : contrato.estado === 'ninguno' ? 'Subir y enviar contrato (PDF)' : 'Reemplazar contrato'}
                     </Btn>
                   )}
-                  {contrato.enviado && <Btn variant="ghost" onClick={() => verArchivo('contrato')}><ExternalLink size={14} /> Ver contrato</Btn>}
-                  {contrato.firmado && <Btn variant="ghost" onClick={() => verArchivo('contrato_firmado')}><ExternalLink size={14} /> Ver contrato firmado</Btn>}
+                  {contrato.enviado && <Btn variant="ghost" onClick={() => verArchivo('contrato')}><ExternalLink size={16} /> Ver contrato</Btn>}
+                  {contrato.firmado && <Btn variant="ghost" onClick={() => verArchivo('contrato_firmado')}><ExternalLink size={16} /> Ver contrato firmado</Btn>}
                 </div>
 
                 {contrato.estado === 'firmado' && (
                   rechazoContrato === null ? (
-                    <div style={{ display:'flex', gap:8, marginTop:12 }}>
-                      <Btn variant="primary" disabled={revisarContratoMut.isPending} onClick={() => revisarContratoMut.mutate({ decision: 'aprobar' })}><Check size={14} /> Aprobar contrato</Btn>
+                    <div className="adm-filas-botones" style={{ marginTop:12 }}>
+                      <Btn variant="primary" disabled={revisarContratoMut.isPending} onClick={() => revisarContratoMut.mutate({ decision: 'aprobar' })}><Check size={16} /> Aprobar contrato</Btn>
                       <Btn variant="danger" onClick={() => setRechazoContrato('')}>Devolver para corregir</Btn>
                     </div>
                   ) : (
-                    <div style={{ display:'flex', gap:8, marginTop:12, alignItems:'flex-end' }}>
-                      <div style={{ flex:1 }}><Input label="Qué debe corregir el cliente" value={rechazoContrato} onChange={e => setRechazoContrato(e.target.value)} /></div>
-                      <Btn variant="ghost" onClick={() => setRechazoContrato(null)} style={{ marginBottom:14 }}>Cancelar</Btn>
-                      <Btn variant="danger" disabled={!rechazoContrato.trim() || revisarContratoMut.isPending} onClick={() => revisarContratoMut.mutate({ decision: 'rechazar', motivo: rechazoContrato.trim() })} style={{ marginBottom:14 }}>Devolver</Btn>
+                    <div className="adm-corregir">
+                      <div><Input label="Qué debe corregir el cliente" value={rechazoContrato} onChange={e => setRechazoContrato(e.target.value)} /></div>
+                      <Btn variant="ghost" onClick={() => setRechazoContrato(null)}>Cancelar</Btn>
+                      <Btn variant="danger" disabled={!rechazoContrato.trim() || revisarContratoMut.isPending} onClick={() => revisarContratoMut.mutate({ decision: 'rechazar', motivo: rechazoContrato.trim() })}>Devolver</Btn>
                     </div>
                   )
                 )}
@@ -329,13 +322,13 @@ export default function VinculacionesPage() {
             )}
 
             {enRevision && (
-              <div style={{ marginTop:18, paddingTop:16, borderTop:'1px solid rgba(var(--adm-fg-rgb),.1)' }}>
+              <div className="adm-seccion">
                 {decision ? (
                   <div>
                     <Input label={decision.tipo === 'rechazar' ? 'Motivo para el cliente (obligatorio)' : 'Mensaje para el cliente (opcional)'} value={decision.mensaje} onChange={e => setDecision({ ...decision, mensaje: e.target.value })} />
-                    <div style={{ display:'flex', gap:8 }}>
-                      <Btn variant="ghost" style={{ flex:1, justifyContent:'center' }} onClick={() => setDecision(null)}>Cancelar</Btn>
-                      <Btn variant={decision.tipo === 'rechazar' ? 'danger' : 'primary'} style={{ flex:1, justifyContent:'center' }}
+                    <div className="adm-pie-botones adm-pie-botones-iguales">
+                      <Btn variant="ghost" onClick={() => setDecision(null)}>Cancelar</Btn>
+                      <Btn variant={decision.tipo === 'rechazar' ? 'danger' : 'primary'}
                         disabled={decisionMut.isPending || (decision.tipo === 'rechazar' && !decision.mensaje.trim())}
                         onClick={() => decisionMut.mutate({ decision: decision.tipo, mensaje: decision.mensaje.trim() || undefined })}>
                         {decision.tipo === 'rechazar' ? 'Rechazar vinculación' : 'Enviar correcciones'}
@@ -343,8 +336,8 @@ export default function VinculacionesPage() {
                     </div>
                   </div>
                 ) : (
-                  <div style={{ display:'flex', gap:8, flexWrap:'wrap' }}>
-                    <Btn variant="primary" disabled={!puedeAprobar || decisionMut.isPending} title={puedeAprobar ? '' : 'Aprueba primero todos los documentos'} onClick={() => decisionMut.mutate({ decision: 'aprobar' })}><Check size={14} /> Aprobar vinculación</Btn>
+                  <div className="adm-filas-botones">
+                    <Btn variant="primary" disabled={!puedeAprobar || decisionMut.isPending} title={puedeAprobar ? '' : 'Aprueba primero todos los documentos'} onClick={() => decisionMut.mutate({ decision: 'aprobar' })}><Check size={16} /> Aprobar vinculación</Btn>
                     <Btn variant="default" disabled={!hayRechazados} title={hayRechazados ? '' : 'Rechaza al menos un documento con su motivo'} onClick={() => setDecision({ tipo: 'solicitar_correccion', mensaje: '' })}>Pedir correcciones</Btn>
                     <Btn variant="danger" onClick={() => setDecision({ tipo: 'rechazar', mensaje: '' })}>Rechazar vinculación</Btn>
                   </div>

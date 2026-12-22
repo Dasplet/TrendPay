@@ -14,12 +14,12 @@ import { ThemeToggle } from '@/components/ThemeToggle';
 import { Logo } from '@/components/Logo';
 
 const NAV = [
-  { section: 'GENERAL', items: [
+  { section: 'General', items: [
     { href: '/admin',               icon: LayoutDashboard, label: 'Dashboard'          },
     { href: '/admin/usuarios',      icon: Users,           label: 'Usuarios'           },
     { href: '/admin/transacciones', icon: ArrowLeftRight,  label: 'Transacciones'      },
   ]},
-  { section: 'OPERACIONES', items: [
+  { section: 'Operaciones', items: [
     { href: '/admin/retiros',       icon: Landmark,        label: 'Retiros'            },
     { href: '/admin/comisiones',    icon: Percent,         label: 'Comisiones'         },
     { href: '/admin/facturacion',   icon: Receipt,         label: 'Facturación'        },
@@ -28,31 +28,33 @@ const NAV = [
     { href: '/admin/vinculaciones', icon: FolderCheck,     label: 'Vinculaciones'      },
     { href: '/admin/demo',          icon: PlayCircle,      label: 'Cuenta demo'        },
   ]},
-  { section: 'SEGURIDAD', items: [
+  { section: 'Seguridad', items: [
     { href: '/admin/alertas',       icon: AlertTriangle,   label: 'Alertas'            },
     { href: '/admin/reportes',      icon: FileText,        label: 'Reportes'           },
   ]},
-  { section: 'SISTEMA', items: [
-    { href: '/admin/configuracion',      icon: Settings,      label: 'Configuracion'      },
-    { href: '/admin/auditoria-admin',    icon: ClipboardList, label: 'Auditoria Admin'    },
-    { href: '/admin/auditoria-usuarios', icon: UserCheck,     label: 'Auditoria Usuarios' },
+  { section: 'Sistema', items: [
+    { href: '/admin/configuracion',      icon: Settings,      label: 'Configuración'      },
+    { href: '/admin/auditoria-admin',    icon: ClipboardList, label: 'Auditoría admin'    },
+    { href: '/admin/auditoria-usuarios', icon: UserCheck,     label: 'Auditoría usuarios' },
   ]},
 ];
 
 const PAGE_TITLES: Record<string, { title: string; sub: string }> = {
   '/admin':                    { title: 'Dashboard',           sub: 'Resumen general de la plataforma'        },
-  '/admin/usuarios':           { title: 'Usuarios',            sub: 'Gestion de usuarios registrados'         },
+  '/admin/usuarios':           { title: 'Usuarios',            sub: 'Empresas, sedes y su conexión con Kushki'         },
   '/admin/transacciones':      { title: 'Transacciones',       sub: 'Historial global de movimientos'         },
-  '/admin/retiros':            { title: 'Retiros pendientes',  sub: 'Cola de aprobacion de retiros'           },
+  '/admin/retiros':            { title: 'Retiros pendientes',  sub: 'Cola de aprobación de retiros'           },
   '/admin/comisiones':         { title: 'Comisiones',          sub: 'Ingresos por comisiones cobradas'    },
+  '/admin/facturacion':        { title: 'Facturación',         sub: 'Comisiones por facturar a cada empresa'  },
+  '/admin/demo':               { title: 'Cuenta demo',         sub: 'Empresa de ejemplo con dinero ficticio'  },
   '/admin/pagos-kushki':       { title: 'Pagos Kushki',        sub: 'Consignaciones con tarjeta y PSE'         },
   '/admin/datafonos':          { title: 'Datáfonos',           sub: 'Terminales Kushki One y cobros con tarjeta' },
   '/admin/vinculaciones':      { title: 'Vinculaciones',       sub: 'Documentos de clientes empresariales'    },
-  '/admin/alertas':            { title: 'Alertas de riesgo',   sub: 'Deteccion de operaciones inusuales'      },
-  '/admin/reportes':           { title: 'Reportes',            sub: 'Exportacion y reportes regulatorios'     },
-  '/admin/configuracion':      { title: 'Configuracion',       sub: 'Parametros del sistema'                  },
-  '/admin/auditoria-admin':    { title: 'Auditoria Admin',     sub: 'Registro de acciones administrativas'    },
-  '/admin/auditoria-usuarios': { title: 'Auditoria Usuarios',  sub: 'Cambios en cuentas de usuario'           },
+  '/admin/alertas':            { title: 'Alertas de riesgo',   sub: 'Detección de operaciones inusuales'      },
+  '/admin/reportes':           { title: 'Reportes',            sub: 'Exportación y reportes regulatorios'     },
+  '/admin/configuracion':      { title: 'Configuración',       sub: 'Parámetros del sistema'                  },
+  '/admin/auditoria-admin':    { title: 'Auditoría admin',     sub: 'Registro de acciones administrativas'    },
+  '/admin/auditoria-usuarios': { title: 'Auditoría usuarios',  sub: 'Cambios en cuentas de usuario'           },
 };
 
 export default function AdminLayout({ children }: Readonly<{ children: React.ReactNode }>) {
@@ -93,49 +95,30 @@ export default function AdminLayout({ children }: Readonly<{ children: React.Rea
     router.push('/login');
   }
 
+  const estado = ETIQUETA_ESTADO[enVivo];
+
   return (
-    <div className="adm-shell" style={{ display:'flex', minHeight:'100vh', background:'var(--adm-bg)' }}>
+    <div className="adm-shell">
       {menuAbierto && <div className="adm-backdrop" onClick={() => setMenuAbierto(false)} />}
 
-      {/* Sidebar */}
-      <aside className={`adm-sidebar${menuAbierto ? ' abierto' : ''}`} style={{ width:220, flexShrink:0, position:'fixed', top:0, bottom:0, left:0, display:'flex', flexDirection:'column', zIndex:40, background:'linear-gradient(180deg,var(--adm-bg2) 0%,var(--adm-bg2b) 100%)', borderRight:'1px solid rgba(133,46,199,.18)' }}>
-
-        {/* Logo */}
-        <div style={{ padding:'18px 18px 14px', borderBottom:'1px solid rgba(133,46,199,.12)', position:'relative' }}>
-          <button className="adm-icon-button adm-menu-close" onClick={() => setMenuAbierto(false)} aria-label="Cerrar menú"><X size={17} /></button>
+      <aside className={`adm-sidebar${menuAbierto ? ' abierto' : ''}`}>
+        <div className="tp-sidebar-logo">
+          <button className="tp-icon-button adm-menu-close" onClick={() => setMenuAbierto(false)} aria-label="Cerrar menú"><X size={16} /></button>
           <Logo height={32} />
-          <div style={{ marginTop:6 }}>
-            <span style={{ fontSize:10, fontWeight:700, background:'rgba(133,46,199,.2)', color:'#c088f0', padding:'3px 10px', borderRadius:20, border:'1px solid rgba(133,46,199,.3)' }}>
-              ADMIN PANEL
-            </span>
-          </div>
-          <div style={{ marginTop:6 }}>
-            <span style={{ fontSize:10, fontWeight:700, background:'rgba(108,201,152,.15)', color:'#6CC998', padding:'3px 10px', borderRadius:20 }}>
-              SUPER ADMIN
-            </span>
-          </div>
+          <span className="tp-sidebar-badge">Panel de administración</span>
         </div>
 
-        {/* Nav */}
-        <nav style={{ flex:1, padding:'10px', overflowY:'auto' }}>
+        <nav className="tp-sidebar-nav">
           {NAV.map(group => (
-            <div key={group.section} style={{ marginBottom:8 }}>
-              <div style={{ fontSize:9, fontWeight:700, color:'rgba(var(--adm-muted-rgb),.5)', letterSpacing:'1.5px', padding:'8px 10px 4px', textTransform:'uppercase' }}>
-                {group.section}
-              </div>
+            <div key={group.section} className="tp-nav-group">
+              <p>{group.section}</p>
               {group.items.map(item => {
                 const active = pathname === item.href || (item.href !== '/admin' && pathname.startsWith(item.href));
                 const Icon   = item.icon;
                 return (
-                  <Link key={item.href} href={item.href}
-                    style={{ display:'flex', alignItems:'center', gap:10, padding:'8px 10px', borderRadius:10, marginBottom:2, textDecoration:'none', fontSize:13, fontWeight:active?600:400, transition:'all .15s',
-                      background: active ? 'linear-gradient(135deg,#852EC7,#5b1fa8)' : 'transparent',
-                      color:      active ? '#fff' : 'var(--adm-muted)',
-                      boxShadow:  active ? '0 4px 14px rgba(133,46,199,.35)' : 'none',
-                      borderLeft: '3px solid transparent',
-                    }}>
-                    <Icon size={15} strokeWidth={active?2.5:1.8}/>
-                    <span style={{ flex:1 }}>{item.label}</span>
+                  <Link key={item.href} href={item.href} className={`tp-nav-link ${active ? 'active' : ''}`} aria-current={active ? 'page' : undefined}>
+                    <Icon />
+                    <span>{item.label}</span>
                   </Link>
                 );
               })}
@@ -143,56 +126,41 @@ export default function AdminLayout({ children }: Readonly<{ children: React.Rea
           ))}
         </nav>
 
-        {/* User */}
-        <div style={{ padding:'12px 14px', borderTop:'1px solid rgba(133,46,199,.12)' }}>
-          <div style={{ display:'flex', alignItems:'center', gap:10, marginBottom:10 }}>
-            <div style={{ width:34, height:34, borderRadius:10, background:'linear-gradient(135deg,#852EC7,#321168)', display:'flex', alignItems:'center', justifyContent:'center', fontSize:12, fontWeight:800, color:'#fff', flexShrink:0 }}>
-              {initials}
-            </div>
-            <div style={{ minWidth:0 }}>
-              <div style={{ fontSize:12, fontWeight:600, color:'var(--adm-text)', overflow:'hidden', textOverflow:'ellipsis', whiteSpace:'nowrap' }}>{user.nombre?.split(' ').slice(0,2).join(' ')}</div>
-              <div style={{ fontSize:10, color:'var(--adm-muted)' }}>super_admin · activo</div>
+        <div className="tp-sidebar-footer">
+          <div className="tp-sidebar-user">
+            <div className="tp-avatar tp-avatar-sm">{initials}</div>
+            <div>
+              <strong>{user.nombre?.split(' ').slice(0,2).join(' ')}</strong>
+              <span>Administrador</span>
             </div>
           </div>
-          <button onClick={handleLogout}
-            style={{ width:'100%', padding:'8px 12px', borderRadius:10, background:'rgba(192,57,43,.1)', border:'1px solid rgba(192,57,43,.2)', color:'#C0392B', fontSize:12, fontWeight:600, cursor:'pointer', display:'flex', alignItems:'center', gap:6, justifyContent:'center' }}>
-            <LogOut size={13}/> Cerrar sesion
-          </button>
+          <button onClick={handleLogout} className="tp-logout-button"><LogOut size={16} /> Cerrar sesión</button>
         </div>
       </aside>
 
-      {/* Main */}
-      <div className="adm-main" style={{ marginLeft:220, flex:1, minWidth:0, display:'flex', flexDirection:'column', minHeight:'100vh' }}>
-
-        {/* Topbar */}
-        <header className="adm-topbar" style={{ height:58, display:'flex', alignItems:'center', padding:'0 28px', gap:16, flexShrink:0, background:'var(--adm-bg2b)', borderBottom:'1px solid rgba(133,46,199,.15)' }}>
-          <button className="adm-icon-button adm-menu-button" onClick={() => setMenuAbierto(true)} aria-label="Abrir menú"><Menu size={18} /></button>
-          <div className="adm-topbar-title" style={{ flex:1, minWidth:0 }}>
-            <div style={{ fontSize:18, fontWeight:800, color:'var(--adm-text)', letterSpacing:'-.3px' }}>{pageInfo.title}</div>
-            <div style={{ fontSize:11, color:'var(--adm-muted)' }}>{pageInfo.sub}</div>
+      <div className="adm-main">
+        <header className="tp-topbar adm-topbar">
+          <button className="tp-icon-button adm-menu-button" onClick={() => setMenuAbierto(true)} aria-label="Abrir menú"><Menu size={18} /></button>
+          <div className="tp-topbar-title">
+            <h1>{pageInfo.title}</h1>
+            <p>{pageInfo.sub}</p>
           </div>
-          <div className="adm-topbar-actions" style={{ display:'flex', alignItems:'center', gap:10 }}>
-            <div className="adm-search" style={{ position:'relative' }}>
-              <input value={search} onChange={e => setSearch(e.target.value)} placeholder="Buscar..."
-                style={{ background:'rgba(var(--adm-card-rgb),.6)', border:'1px solid rgba(133,46,199,.2)', borderRadius:10, padding:'7px 14px 7px 32px', fontSize:12, color:'var(--adm-text)', outline:'none', width:200 }}/>
-              <Search size={13} style={{ position:'absolute', left:10, top:'50%', transform:'translateY(-50%)', color:'var(--adm-muted)' }}/>
+          <div className="tp-topbar-actions adm-topbar-actions">
+            <div className="adm-buscar adm-search">
+              <Search size={16} />
+              <input value={search} onChange={e => setSearch(e.target.value)} placeholder="Buscar" aria-label="Buscar" />
             </div>
-            <span className="adm-live" title="El panel se actualiza solo cada vez que algo cambia" style={{ display:'inline-flex', alignItems:'center', gap:6, fontSize:12, fontWeight:600, color:ETIQUETA_ESTADO[enVivo].color, padding:'6px 10px', borderRadius:20, background:`${ETIQUETA_ESTADO[enVivo].color}1f` }}>
-              <span style={{ width:8, height:8, borderRadius:'50%', background:ETIQUETA_ESTADO[enVivo].color, boxShadow: enVivo === 'en-vivo' ? `0 0 0 3px ${ETIQUETA_ESTADO[enVivo].color}33` : 'none' }} />
-              {ETIQUETA_ESTADO[enVivo].texto}
+            <span className="tp-live adm-live" title="El panel se actualiza solo cada vez que algo cambia">
+              <i style={{ background: estado.color }} />
+              {estado.texto}
             </span>
-            <ThemeToggle className="adm-icon-button" iconSize={17} />
+            <ThemeToggle className="tp-icon-button" iconSize={16} />
             <NotificationBell />
-            <div className="adm-avatar" style={{ width:34, height:34, borderRadius:10, background:'linear-gradient(135deg,#852EC7,#321168)', display:'flex', alignItems:'center', justifyContent:'center', fontSize:12, fontWeight:800, color:'#fff' }}>
-              {initials}
-            </div>
+            <div className="tp-avatar tp-avatar-sm adm-avatar">{initials}</div>
           </div>
         </header>
 
-        {/* Content */}
-        <main className="adm-content" style={{ flex:1, minWidth:0, padding:'20px 24px' }}>
-          {children}
-        </main>
+        <main className="adm-content">{children}</main>
       </div>
     </div>
   );
