@@ -8,7 +8,7 @@ jest.mock('../utils/kushki', () => {
 });
 import { chargeCardToken, getTransferStatus } from '../utils/kushki';
 
-const retiro = { bancoNombre: 'Bancolombia', tipoCuenta: 'Ahorros', numeroCuenta: '12345678901', cedulaTitular: '1020304050', nombreTitular: 'Empresa Padre SAS' };
+const retiro = { bancoNombre: 'Bancolombia', tipoCuenta: 'Ahorros', numeroCuenta: '12345678901', cedulaTitular: '1020304050', nombreTitular: 'Empresa Padre SAS', concepto: 'Prueba' };
 
 // Escenario empresarial: un padre con billetera y dos subcuentas que la comparten.
 // Hijo 1 solo recarga y no ve el saldo; Hijo 2 ve el saldo y solo retira.

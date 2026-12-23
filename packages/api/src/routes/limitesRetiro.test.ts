@@ -3,7 +3,7 @@ import app, { prisma } from '../index';
 import { limpiarBaseDeDatos, crearUsuarioDePrueba, crearSubcuentaDePrueba, tokenPara } from '../tests/testUtils';
 
 type Usuario = Parameters<typeof tokenPara>[0];
-const datos = { bancoNombre: 'Bancolombia', tipoCuenta: 'Ahorros', numeroCuenta: '12345678901', cedulaTitular: '1020304050', nombreTitular: 'Empresa SAS' };
+const datos = { bancoNombre: 'Bancolombia', tipoCuenta: 'Ahorros', numeroCuenta: '12345678901', cedulaTitular: '1020304050', nombreTitular: 'Empresa SAS', concepto: 'Prueba' };
 
 describe('Límite diario de retiro por empresa', () => {
   afterAll(async () => { await limpiarBaseDeDatos(); await prisma.$disconnect(); });

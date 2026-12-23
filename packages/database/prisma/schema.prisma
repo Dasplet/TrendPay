@@ -224,6 +224,7 @@ model Withdrawal {
   cedulaTitular   String    @map("cedula_titular") // AES-256 encrypted
   monto           Decimal   @db.Decimal(18, 2)
   montoNeto       Decimal   @map("monto_neto") @db.Decimal(18, 2)
+  concepto        String?   // para qué es el retiro; lo escribe quien lo pide (null en los anteriores a dic-2026)
   status          String    @default("pendiente") // pendiente | en_proceso | procesado | rechazado
   motivo          String?
   notasAdmin      String?   @map("notas_admin")

@@ -4,7 +4,7 @@ import app, { prisma } from '../index';
 import { limpiarBaseDeDatos, crearUsuarioDePrueba, tokenPara } from '../tests/testUtils';
 import { dispersionHabilitada, iniciarDispersion, getPayoutDetalle, KushkiError } from '../utils/kushki';
 import { conciliarRetirosEnProceso } from '../utils/retiros';
-import { encrypt } from '../utils/security';
+import { encrypt, decrypt } from '../utils/security';
 
 jest.mock('../utils/kushki', () => ({
   ...jest.requireActual('../utils/kushki'),
@@ -27,6 +27,7 @@ const datosRetiro = {
   numeroCuenta: '04512345678',
   cedulaTitular: '1023456789',
   nombreTitular: 'Usuario de Prueba',
+  concepto: 'Pago a proveedor',
 };
 
 describe('Withdrawals API', () => {
@@ -57,6 +58,42 @@ describe('Withdrawals API', () => {
       const withdrawal = await prisma.withdrawal.findFirst({ where: { userId: user.id } });
       expect(withdrawal?.status).toBe('pendiente');
       expect(withdrawal?.numeroCuenta).not.toBe(datosRetiro.numeroCuenta); // debe quedar cifrado, no en texto plano
+    });
+
+    it('exige el concepto, lo guarda sin espacios sobrantes y lo devuelve en el historial', async () => {
+      const user = await crearUsuarioDePrueba({ saldo: 100000 });
+      const auth = `Bearer ${tokenPara(user)}`;
+      for (const concepto of [undefined, '', '   ', 'ab', 'x'.repeat(101)]) {
+        const res = await request(app).post('/api/withdrawals').set('Authorization', auth).send({ ...datosRetiro, concepto, monto: 20000 });
+        expect(res.status).toBe(400);
+        expect(res.body.mensaje).toContain('concepto');
+      }
+      expect(Number((await prisma.wallet.findUnique({ where: { userId: user.id } }))!.saldo)).toBe(100000);
+
+      const ok = await request(app).post('/api/withdrawals').set('Authorization', auth).send({ ...datosRetiro, concepto: '  Nómina diciembre ', monto: 20000 });
+      expect(ok.status).toBe(201);
+      const mios = await request(app).get('/api/withdrawals/me').set('Authorization', auth);
+      expect(mios.body.retiros[0].concepto).toBe('Nómina diciembre');
+    });
+
+    it('con una cuenta inscrita usa los datos guardados y no los que mande la pantalla', async () => {
+      const user = await crearUsuarioDePrueba({ saldo: 100000 });
+      const cuenta = await prisma.bankAccount.create({ data: { userId: user.id, bancoNombre: 'Davivienda', tipoCuenta: 'corriente', numeroCuenta: encrypt('99887766'), cedulaTitular: encrypt('900123456'), nombreTitular: 'Empresa Inscrita' } });
+      const res = await request(app).post('/api/withdrawals').set('Authorization', `Bearer ${tokenPara(user)}`).send({ ...datosRetiro, cuentaId: cuenta.id, monto: 20000 });
+      expect(res.status).toBe(201);
+      const w = (await prisma.withdrawal.findFirst({ where: { userId: user.id } }))!;
+      expect([w.bancoNombre, w.tipoCuenta, w.nombreTitular, decrypt(w.numeroCuenta), decrypt(w.cedulaTitular)]).toEqual(['Davivienda', 'corriente', 'Empresa Inscrita', '99887766', '900123456']);
+    });
+
+    it('no permite retirar a la cuenta inscrita de otra persona ni a una eliminada', async () => {
+      const user = await crearUsuarioDePrueba({ saldo: 100000 });
+      const otro = await crearUsuarioDePrueba({ saldo: 0 });
+      const ajena = await prisma.bankAccount.create({ data: { userId: otro.id, bancoNombre: 'Davivienda', tipoCuenta: 'ahorros', numeroCuenta: encrypt('99887766'), cedulaTitular: encrypt('900123456'), nombreTitular: 'Otra Persona' } });
+      for (const cuentaId of [ajena.id, 'no-existe']) {
+        const res = await request(app).post('/api/withdrawals').set('Authorization', `Bearer ${tokenPara(user)}`).send({ ...datosRetiro, cuentaId, monto: 20000 });
+        expect(res.status).toBe(404);
+      }
+      expect(Number((await prisma.wallet.findUnique({ where: { userId: user.id } }))!.saldo)).toBe(100000);
     });
 
     it('rechaza montos por debajo del mínimo (fallback $5.000 si no hay Config) y acepta justo el mínimo', async () => {

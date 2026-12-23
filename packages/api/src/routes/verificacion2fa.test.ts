@@ -220,7 +220,7 @@ describe('Verificación en dos pasos (2FA)', () => {
 
     it('retirar a un banco y cambiar el PIN también lo piden', async () => {
       const u = await conDosPasos();
-      const retiro = { bancoNombre: 'Bancolombia', tipoCuenta: 'ahorros', numeroCuenta: '12345678901', cedulaTitular: '1023456789', nombreTitular: 'Titular Prueba', monto: 20000 };
+      const retiro = { bancoNombre: 'Bancolombia', tipoCuenta: 'ahorros', numeroCuenta: '12345678901', cedulaTitular: '1023456789', nombreTitular: 'Titular Prueba', concepto: 'Prueba', monto: 20000 };
       const sin = await request(app).post('/api/withdrawals').set(auth(u)).send(retiro);
       expect(sin.status).toBe(403);
       expect(sin.body.requiere2fa).toBe(true);

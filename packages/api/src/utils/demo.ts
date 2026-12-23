@@ -221,7 +221,7 @@ async function sembrarHistorial(titularId: string): Promise<void> {
 }
 
 // Retiro en la cuenta demo: se descuenta el saldo y queda "enviado" de inmediato. No sale dinero ni se llama a ningún banco.
-export async function retiroDemo(opts: { titularId: string; userId: string; bancoNombre: string; tipoCuenta: string; nombreTitular: string; numeroCuenta: string; cedulaTitular: string; monto: number }): Promise<number> {
+export async function retiroDemo(opts: { titularId: string; userId: string; bancoNombre: string; tipoCuenta: string; nombreTitular: string; numeroCuenta: string; cedulaTitular: string; monto: number; concepto: string }): Promise<number> {
   return prisma.$transaction(async (tx) => {
     const wallet = await tx.wallet.findUnique({ where: { userId: opts.titularId } });
     if (!wallet) throw new ErrorDemo(404, 'Billetera no encontrada');
@@ -231,7 +231,7 @@ export async function retiroDemo(opts: { titularId: string; userId: string; banc
     const retiro = await tx.withdrawal.create({
       data: {
         userId: opts.userId, bancoNombre: opts.bancoNombre, tipoCuenta: opts.tipoCuenta, nombreTitular: opts.nombreTitular,
-        numeroCuenta: encrypt(opts.numeroCuenta), cedulaTitular: encrypt(opts.cedulaTitular), monto: opts.monto, montoNeto: opts.monto,
+        numeroCuenta: encrypt(opts.numeroCuenta), cedulaTitular: encrypt(opts.cedulaTitular), monto: opts.monto, montoNeto: opts.monto, concepto: opts.concepto,
         status: 'procesado', aprobadoAt: new Date(), notasAdmin: 'Retiro de demostración: no salió dinero real',
       },
     });

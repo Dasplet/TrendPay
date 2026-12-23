@@ -22,7 +22,7 @@ const PERIODOS = [
 
 interface Retiro {
   id: string; banco_nombre: string; tipo_cuenta: string; nombre_titular: string; numero_cuenta_masked?: string;
-  monto: number; monto_neto: number; status: string; motivo?: string | null; usuario_nombre?: string; created_at: string; aprobado_at?: string | null;
+  monto: number; monto_neto: number; concepto?: string | null; status: string; motivo?: string | null; usuario_nombre?: string; created_at: string; aprobado_at?: string | null;
 }
 
 export default function MisRetirosPage() {
@@ -39,8 +39,8 @@ export default function MisRetirosPage() {
   const estado = (s: string) => (s === 'procesado' ? 'exitosa' : s);
 
   function exportarCsv() {
-    downloadCsv('retiros', ['Fecha', 'Banco', 'Tipo de cuenta', 'Cuenta', 'Titular', 'Monto', 'Estado', 'Motivo'],
-      retiros.map((r) => [fmtDate(r.created_at), r.banco_nombre, r.tipo_cuenta, r.numero_cuenta_masked ?? '', r.nombre_titular, r.monto, r.status, r.motivo ?? '']));
+    downloadCsv('retiros', ['Fecha', 'Banco', 'Tipo de cuenta', 'Cuenta', 'Titular', 'Concepto', 'Monto', 'Estado', 'Motivo'],
+      retiros.map((r) => [fmtDate(r.created_at), r.banco_nombre, r.tipo_cuenta, r.numero_cuenta_masked ?? '', r.nombre_titular, r.concepto ?? '', r.monto, r.status, r.motivo ?? '']));
   }
 
   return (
@@ -68,7 +68,7 @@ export default function MisRetirosPage() {
           <>
             <div className="tp-desktop-table tp-tabla-ancha">
               <table className="tp-tabla">
-                <thead><tr><th>Fecha</th><th>Banco</th><th>Cuenta</th><th>Titular</th><th className="tp-num">Monto</th><th>Estado</th></tr></thead>
+                <thead><tr><th>Fecha</th><th>Banco</th><th>Cuenta</th><th>Titular</th><th>Concepto</th><th className="tp-num">Monto</th><th>Estado</th></tr></thead>
                 <tbody>
                   {retiros.map((r) => (
                     <tr key={r.id}>
@@ -76,6 +76,7 @@ export default function MisRetirosPage() {
                       <td>{r.banco_nombre}</td>
                       <td className="tp-secundario">{r.tipo_cuenta} {r.numero_cuenta_masked ?? ''}</td>
                       <td>{r.nombre_titular}</td>
+                      <td style={{ maxWidth: 240, overflowWrap: 'anywhere' }}>{r.concepto || '—'}</td>
                       <td className="tp-num">{fmtCOP(r.monto)}</td>
                       <td>
                         <Estado status={estado(r.status)} />
@@ -97,6 +98,7 @@ export default function MisRetirosPage() {
                     <span>{fmtFecha(r.created_at)}</span>
                     <Estado status={estado(r.status)} />
                   </div>
+                  {r.concepto && <div className="tp-hist-card-bottom"><span>{r.concepto}</span></div>}
                   {r.status === 'rechazado' && r.motivo && <div className="tp-hist-card-bottom"><span>{r.motivo}</span></div>}
                 </div>
               ))}

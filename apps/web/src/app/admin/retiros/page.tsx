@@ -75,8 +75,8 @@ export default function RetirosPage() {
   }
 
   function exportarCsv() {
-    downloadCsv('retiros', ['Banco', 'Titular', 'Cuenta', 'Usuario', 'Monto', 'Estado', 'Ticket Kushki', 'Motivo', 'Fecha'],
-      procesados.map((w: any) => [w.banco_nombre || '', w.nombre_titular || '', w.numero_cuenta_masked || '', w.usuario_nombre || '', w.monto || 0, w.status || '', w.payout_ticket || '', w.notas_admin || '', fmtDate(w.created_at)]));
+    downloadCsv('retiros', ['Banco', 'Titular', 'Cuenta', 'Usuario', 'Concepto', 'Monto', 'Estado', 'Ticket Kushki', 'Motivo', 'Fecha'],
+      procesados.map((w: any) => [w.banco_nombre || '', w.nombre_titular || '', w.numero_cuenta_masked || '', w.usuario_nombre || '', w.concepto || '', w.monto || 0, w.status || '', w.payout_ticket || '', w.notas_admin || '', fmtDate(w.created_at)]));
   }
 
   let pendRows: React.ReactNode;
@@ -99,6 +99,7 @@ export default function RetirosPage() {
             <dt>Titular</dt><dd>{w.nombre_titular||'—'}</dd>
             <dt>Cédula</dt><dd>{w.cedula_titular||'—'}</dd>
             <dt>Cuenta</dt><dd><strong>{w.numero_cuenta||'—'}</strong></dd>
+            {w.concepto && <><dt>Concepto</dt><dd>{w.concepto}</dd></>}
           </dl>
         </Td>
         <Td className="adm-monto">−{fmt(w.monto)}</Td>
@@ -137,15 +138,16 @@ export default function RetirosPage() {
         <PanelHeader title="Historial de retiros"
           actions={<Btn variant="ghost" onClick={exportarCsv}><Download size={16} /> CSV</Btn>}
         />
-        <Table headers={['Banco','Titular','Cuenta','Usuario','Monto','Estado','Ticket Kushki','Motivo','Fecha']} numericas={['Monto']}>
+        <Table headers={['Banco','Titular','Cuenta','Usuario','Concepto','Monto','Estado','Ticket Kushki','Motivo','Fecha']} numericas={['Monto']}>
           {procesados.length === 0 ? (
-            <Tr><Td className="adm-vacio" colSpan={9}>Sin historial aún</Td></Tr>
+            <Tr><Td className="adm-vacio" colSpan={10}>Sin historial aún</Td></Tr>
           ) : procesados.map((w:any) => (
             <Tr key={w.id}>
               <Td>{w.banco_nombre||'—'}</Td>
               <Td>{w.nombre_titular||'—'}</Td>
               <Td className="adm-mono">{w.numero_cuenta_masked||'****'}</Td>
               <Td>{w.usuario_nombre||'—'}</Td>
+              <Td style={{ maxWidth:220, overflowWrap:'anywhere' }}>{w.concepto||'—'}</Td>
               <Td className="adm-monto"><span className={w.status === 'rechazado' ? 'tp-monto-rechazado' : undefined}>{fmt(w.monto)}</span></Td>
               <Td><StatusBadge status={w.status} /></Td>
               <Td>

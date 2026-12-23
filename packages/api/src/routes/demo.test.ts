@@ -122,7 +122,7 @@ describe('Cuenta demo: dinero ficticio, aislada de Kushki, de los bancos y de la
   it('retiro: queda enviado de inmediato, sin banco, y no aparece en los retiros del administrador', async () => {
     const { admin, titular } = await crearDemo();
     const antes = await saldoDe(titular.id);
-    const r = await request(app).post('/api/withdrawals').set(auth(titular)).send({ bancoNombre: 'Bancolombia', tipoCuenta: 'ahorros', numeroCuenta: '00012345678', cedulaTitular: CEDULA, nombreTitular: 'Café Demo', monto: 100_000 });
+    const r = await request(app).post('/api/withdrawals').set(auth(titular)).send({ bancoNombre: 'Bancolombia', tipoCuenta: 'ahorros', numeroCuenta: '00012345678', cedulaTitular: CEDULA, nombreTitular: 'Café Demo', concepto: 'Prueba', monto: 100_000 });
     expect(r.status).toBe(201);
     expect(r.body.estado).toBe('procesado');
     expect(await saldoDe(titular.id)).toBe(antes - 100_000);
@@ -135,7 +135,7 @@ describe('Cuenta demo: dinero ficticio, aislada de Kushki, de los bancos y de la
   it('reiniciar: la demo vuelve a su historial de ejemplo; una cuenta real nunca se puede reiniciar', async () => {
     const { admin, titular, centro } = await crearDemo();
     const inicial = await prisma.transaction.count({ where: { wallet: { userId: titular.id } } });
-    await request(app).post('/api/withdrawals').set(auth(titular)).send({ bancoNombre: 'Bancolombia', tipoCuenta: 'ahorros', numeroCuenta: '00012345678', cedulaTitular: CEDULA, nombreTitular: 'Café Demo', monto: 100_000 });
+    await request(app).post('/api/withdrawals').set(auth(titular)).send({ bancoNombre: 'Bancolombia', tipoCuenta: 'ahorros', numeroCuenta: '00012345678', cedulaTitular: CEDULA, nombreTitular: 'Café Demo', concepto: 'Prueba', monto: 100_000 });
     expect(await prisma.transaction.count({ where: { wallet: { userId: titular.id } } })).toBe(inicial + 1);
 
     expect((await request(app).post('/api/demo/reiniciar').set(auth(centro))).status).toBe(403); // una tienda no la reinicia

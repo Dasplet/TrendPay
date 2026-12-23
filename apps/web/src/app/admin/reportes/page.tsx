@@ -76,8 +76,8 @@ async function fetchRetirosReport(): Promise<ReportData> {
   const { data } = await adminApi.withdrawalsAll();
   const retiros: any[] = data?.retiros || [];
   return {
-    headers: ['Banco', 'Titular', 'Usuario', 'Monto', 'Estado', 'Fecha'],
-    rows: retiros.map((w: any) => [w.banco_nombre || '', w.nombre_titular || '', w.usuario_nombre || '', w.monto || 0, w.status || '', fmtDate(w.created_at)]),
+    headers: ['Banco', 'Titular', 'Usuario', 'Concepto', 'Monto', 'Estado', 'Fecha'],
+    rows: retiros.map((w: any) => [w.banco_nombre || '', w.nombre_titular || '', w.usuario_nombre || '', w.concepto || '', w.monto || 0, w.status || '', fmtDate(w.created_at)]),
   };
 }
 

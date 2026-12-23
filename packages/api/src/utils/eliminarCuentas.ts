@@ -112,7 +112,7 @@ export async function finalizarEliminacion(userId: string, adminId: string | nul
     const anonimo = encrypt('[eliminado]');
     await tx.withdrawal.updateMany({
       where: { userId },
-      data: { nombreTitular: '[eliminado]', numeroCuenta: anonimo, cedulaTitular: anonimo, tipoCuenta: '[eliminado]', bancoNombre: '[eliminado]', payoutRespuestas: Prisma.DbNull, notasAdmin: null, motivo: null },
+      data: { nombreTitular: '[eliminado]', numeroCuenta: anonimo, cedulaTitular: anonimo, tipoCuenta: '[eliminado]', bancoNombre: '[eliminado]', payoutRespuestas: Prisma.DbNull, notasAdmin: null, motivo: null, concepto: null },
     });
     await tx.transaction.updateMany({ where: { userId }, data: { metadata: Prisma.DbNull } });
 

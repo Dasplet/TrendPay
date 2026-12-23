@@ -36,30 +36,49 @@ function mapWithdrawal(w: any, opts: { mask?: boolean } = {}) {
   const cuenta = decrypt(w.numeroCuenta);
   const monto = Number.parseFloat(w.monto.toString());
   const montoNeto = Number.parseFloat(w.montoNeto.toString());
-  return { id: w.id, banco_nombre: w.bancoNombre, tipo_cuenta: w.tipoCuenta, nombre_titular: w.nombreTitular, cedula_titular: decrypt(w.cedulaTitular), numero_cuenta: opts.mask ? undefined : cuenta, numero_cuenta_masked: opts.mask ? maskAccount(cuenta) : undefined, monto, monto_neto: montoNeto, status: w.status, motivo: w.motivo, notas_admin: w.notasAdmin, payout_ticket: w.payoutTicket, usuario_nombre: w.user?.nombre, usuario_cedula: w.user?.cedula, created_at: w.createdAt, aprobado_at: w.aprobadoAt };
+  return { id: w.id, banco_nombre: w.bancoNombre, tipo_cuenta: w.tipoCuenta, nombre_titular: w.nombreTitular, cedula_titular: decrypt(w.cedulaTitular), numero_cuenta: opts.mask ? undefined : cuenta, numero_cuenta_masked: opts.mask ? maskAccount(cuenta) : undefined, monto, monto_neto: montoNeto, concepto: w.concepto, status: w.status, motivo: w.motivo, notas_admin: w.notasAdmin, payout_ticket: w.payoutTicket, usuario_nombre: w.user?.nombre, usuario_cedula: w.user?.cedula, created_at: w.createdAt, aprobado_at: w.aprobadoAt };
 }
 
 // ══ POST /api/withdrawals ══
-const crearSchema = z.object({
+// La cuenta de destino llega escrita o, con cuentaId, es una de las cuentas inscritas de quien retira ("Mis bancos"):
+// en ese caso los datos se leen aquí, porque la pantalla solo conoce el número enmascarado.
+const cuentaSchema = z.object({
   bancoNombre: z.string().min(2).max(120),
   tipoCuenta: z.string().min(2).max(40),
   numeroCuenta: z.string().min(4).max(40),
   cedulaTitular: z.string().min(4).max(30),
   nombreTitular: z.string().min(3).max(200),
-  monto: z.number().int().positive(),
 });
+const crearSchema = z.object({
+  monto: z.number().int().positive(),
+  cuentaId: z.string().min(1).max(60).optional(),
+});
+const conceptoSchema = z.string().trim().min(3).max(100);
 
 router.post('/', authenticate, walletLimiter, conCuenta('retirar'), exigir2fa, async (req: Request, res: Response) => {
   const parse = crearSchema.safeParse(req.body);
   if (!parse.success) return res.status(400).json({ ok: false, mensaje: 'Datos de retiro incompletos o inválidos' });
-  const { bancoNombre, tipoCuenta, numeroCuenta, cedulaTitular, nombreTitular, monto } = parse.data;
+  const { monto, cuentaId } = parse.data;
+  const conConcepto = conceptoSchema.safeParse(req.body.concepto);
+  if (!conConcepto.success) return res.status(400).json({ ok: false, mensaje: 'Escribe el concepto del retiro (entre 3 y 100 letras). Si no ves ese campo, recarga la página' });
+  const concepto = conConcepto.data;
 
   try {
+    let datosCuenta: unknown = req.body;
+    if (cuentaId) {
+      const inscrita = await prisma.bankAccount.findFirst({ where: { id: cuentaId, userId: req.user!.id, activa: true } });
+      if (!inscrita) return res.status(404).json({ ok: false, mensaje: 'Esa cuenta ya no está inscrita. Elige otra' });
+      datosCuenta = { ...inscrita, numeroCuenta: decrypt(inscrita.numeroCuenta), cedulaTitular: decrypt(inscrita.cedulaTitular) };
+    }
+    const cuenta = cuentaSchema.safeParse(datosCuenta);
+    if (!cuenta.success) return res.status(400).json({ ok: false, mensaje: 'Datos de retiro incompletos o inválidos' });
+    const { bancoNombre, tipoCuenta, numeroCuenta, cedulaTitular, nombreTitular } = cuenta.data;
+
     // Cuenta demo: el retiro queda enviado de inmediato y no sale dinero ni se llama a ningún banco
     if (req.cuenta!.esDemo) {
       const minimoDemo = await getConfigNumber('monto_minimo_retiro', 5000);
       if (monto < minimoDemo) return res.status(400).json({ ok: false, mensaje: `El monto mínimo de retiro es ${minimoDemo.toLocaleString('es-CO')} COP` });
-      const saldoDemo = await retiroDemo({ titularId: req.cuenta!.titularId, userId: req.user!.id, bancoNombre, tipoCuenta, nombreTitular, numeroCuenta, cedulaTitular, monto });
+      const saldoDemo = await retiroDemo({ titularId: req.cuenta!.titularId, userId: req.user!.id, bancoNombre, tipoCuenta, nombreTitular, numeroCuenta, cedulaTitular, monto, concepto });
       return res.status(201).json({ ok: true, estado: 'procesado', mensaje: 'Retiro enviado (cuenta demo: no sale dinero real)', saldo: saldoVisible(req.cuenta, saldoDemo) });
     }
 
@@ -115,6 +134,7 @@ router.post('/', authenticate, walletLimiter, conCuenta('retirar'), exigir2fa, a
           cedulaTitular: encrypt(cedulaTitular),
           monto,
           montoNeto: monto,
+          concepto,
           status: 'pendiente',
         },
       });
