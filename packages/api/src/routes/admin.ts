@@ -191,7 +191,7 @@ router.get('/rentabilidad', authenticate, requireAdmin, async (req: Request, res
     ]);
     const filaDe = (canal: string, etiqueta: string, tarifaDe: CanalKushki, operaciones: number, valor: number, comision: number) => {
       const tarifa = tarifas[tarifaDe];
-      const costo = costoKushki(tarifa, operaciones, valor, tarifas.ivaPct);
+      const costo = costoKushki(tarifa, operaciones, valor, tarifaDe === 'payout' ? tarifas.ivaPayoutPct : tarifas.ivaPct);
       return { canal, etiqueta, tarifa, operaciones, valor, comision, costo, utilidad: costo === null ? null : comision - costo };
     };
     const agg = (a: typeof qr) => [a._count._all, n(a._sum.montoBruto), n(a._sum.comisionValor)] as const;
@@ -208,7 +208,7 @@ router.get('/rentabilidad', authenticate, requireAdmin, async (req: Request, res
     const costo = filas.reduce((s, f) => s + (f.costo ?? 0), 0);
     const comision = cobros.reduce((s, f) => s + f.comision, 0);
     res.json({
-      ok: true, periodo: rango.periodo, ivaPct: tarifas.ivaPct, filas,
+      ok: true, periodo: rango.periodo, ivaPct: tarifas.ivaPct, ivaPayoutPct: tarifas.ivaPayoutPct, filas,
       totales: { valor: cobros.reduce((s, f) => s + f.valor, 0), operaciones: cobros.reduce((s, f) => s + f.operaciones, 0), comision, costo, utilidad: comision - costo },
       // Canales con movimientos cuya tarifa de Kushki no está configurada: su costo no está en el total
       sinTarifa: sinTarifa.map((f) => f.etiqueta),
@@ -223,11 +223,13 @@ router.get('/tarifas-kushki', authenticate, requireAdmin, async (_req: Request, 
 
 router.put('/tarifas-kushki', authenticate, requireAdmin, async (req: Request, res: Response) => {
   const tarifa = z.object({ pct: z.number().min(0).max(20), fija: z.number().min(0).max(100_000) }).nullable();
-  const parse = z.object({ breb: tarifa, pse: tarifa, datafono: tarifa, tarjeta: tarifa, payout: tarifa, ivaPct: z.number().min(0).max(30) }).safeParse(req.body);
+  const parse = z.object({ breb: tarifa, pse: tarifa, datafono: tarifa, tarjeta: tarifa, payout: tarifa, ivaPct: z.number().min(0).max(30), ivaPayoutPct: z.number().min(0).max(30).optional() }).safeParse(req.body);
   if (!parse.success) return res.status(400).json({ ok: false, mensaje: 'Cada tarifa va entre 0% y 20% y el fijo entre $0 y $100.000; el IVA entre 0% y 30%' });
   const antes = await tarifasKushki();
-  await guardarTarifasKushki(parse.data as TarifasKushki);
-  await prisma.auditLog.create({ data: { userId: req.user!.id, accion: 'TARIFAS_KUSHKI_MODIFICADAS', tabla: 'configs', registroId: 'tarifas_kushki', ip: req.ip, datos: { antes, despues: parse.data } } }).catch(() => {});
+  // Una página abierta desde antes no manda el IVA de los retiros: se conserva el que había
+  const nuevas = { ...parse.data, ivaPayoutPct: parse.data.ivaPayoutPct ?? antes.ivaPayoutPct } as TarifasKushki;
+  await guardarTarifasKushki(nuevas);
+  await prisma.auditLog.create({ data: { userId: req.user!.id, accion: 'TARIFAS_KUSHKI_MODIFICADAS', tabla: 'configs', registroId: 'tarifas_kushki', ip: req.ip, datos: { antes, despues: nuevas } } }).catch(() => {});
   res.json({ ok: true, tarifas: await tarifasKushki() });
 });
 

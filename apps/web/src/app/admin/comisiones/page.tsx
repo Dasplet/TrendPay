@@ -112,21 +112,24 @@ function TarifasKushki() {
   const { data } = useQuery({ queryKey: ['admin-tarifas-kushki'], queryFn: () => adminApi.tarifasKushki(), select: (d) => d.data.tarifas });
   const [escrito, setEscrito] = useState<Record<string, { pct: string; fija: string }> | null>(null);
   const [iva, setIva] = useState<string | null>(null);
+  const [ivaRetiros, setIvaRetiros] = useState<string | null>(null);
   const desdeServidor = (): Record<string, { pct: string; fija: string }> => Object.fromEntries(CANALES.map((c) => [c.clave, data?.[c.clave] ? { pct: String(data[c.clave].pct), fija: String(data[c.clave].fija) } : { pct: '', fija: '' }]));
   const valores = escrito ?? desdeServidor();
   const ivaTxt = iva ?? String(data?.ivaPct ?? 0);
+  const ivaRetirosTxt = ivaRetiros ?? String(data?.ivaPayoutPct ?? 19);
   const num = (v: string) => Number.parseFloat(v.replace(',', '.'));
   // Una fila vacía = sin tarifa (su costo no se calcula). Si se escribe algo, deben estar los dos números.
   const filaValida = (f: { pct: string; fija: string }) => (f.pct.trim() === '' && f.fija.trim() === '') || (num(f.pct) >= 0 && num(f.pct) <= 20 && num(f.fija || '0') >= 0 && num(f.fija || '0') <= 100000 && f.pct.trim() !== '');
-  const todoValido = CANALES.every((c) => filaValida(valores[c.clave])) && num(ivaTxt) >= 0 && num(ivaTxt) <= 30;
+  const todoValido = CANALES.every((c) => filaValida(valores[c.clave])) && [ivaTxt, ivaRetirosTxt].every((v) => num(v) >= 0 && num(v) <= 30);
   const guardar = useMutation({
     mutationFn: () => adminApi.guardarTarifasKushki({
       ...Object.fromEntries(CANALES.map((c) => { const f = valores[c.clave]; return [c.clave, f.pct.trim() === '' ? null : { pct: num(f.pct), fija: Math.round(num(f.fija || '0')) }]; })),
       ivaPct: num(ivaTxt),
+      ivaPayoutPct: num(ivaRetirosTxt),
     }),
     onSuccess: () => {
       toast.success('Tarifas de Kushki guardadas');
-      setEscrito(null); setIva(null);
+      setEscrito(null); setIva(null); setIvaRetiros(null);
       queryClient.invalidateQueries({ queryKey: ['admin-tarifas-kushki'] });
       queryClient.invalidateQueries({ queryKey: ['admin-rentabilidad'] });
     },
@@ -151,14 +154,18 @@ function TarifasKushki() {
           </div>
         ))}
         <div>
-          <div><strong>IVA sobre la tarifa de Kushki</strong><small>0 si las tarifas ya incluyen el IVA</small></div>
-          <span className="adm-tarifa"><input aria-label="IVA sobre la tarifa de Kushki" className="adm-cifra" inputMode="decimal" value={ivaTxt} onChange={(e) => setIva(e.target.value)} /> %</span>
+          <div><strong>IVA sobre la tarifa de las ventas</strong><small>0 si Kushki no lo cobra o ya está incluido</small></div>
+          <span className="adm-tarifa"><input aria-label="IVA sobre la tarifa de las ventas" className="adm-cifra" inputMode="decimal" value={ivaTxt} onChange={(e) => setIva(e.target.value)} /> %</span>
+        </div>
+        <div>
+          <div><strong>IVA sobre la tarifa de los retiros</strong><small>Se suma a la comisión, no al monto retirado</small></div>
+          <span className="adm-tarifa"><input aria-label="IVA sobre la tarifa de los retiros" className="adm-cifra" inputMode="decimal" value={ivaRetirosTxt} onChange={(e) => setIvaRetiros(e.target.value)} /> %</span>
         </div>
       </div>
       <div className="adm-cuerpo">
         {!todoValido && <p className="adm-error">Cada porcentaje va entre 0 y 20, el fijo entre $0 y $100.000 y el IVA entre 0 y 30.</p>}
         <div className="adm-pie-botones">
-          <Btn variant="primary" disabled={!todoValido || (escrito === null && iva === null) || guardar.isPending} onClick={() => guardar.mutate()}>
+          <Btn variant="primary" disabled={!todoValido || (escrito === null && iva === null && ivaRetiros === null) || guardar.isPending} onClick={() => guardar.mutate()}>
             {guardar.isPending ? 'Guardando…' : 'Guardar tarifas de Kushki'}
           </Btn>
         </div>

@@ -417,8 +417,8 @@ describe('Admin API', () => {
       const fila = (canal: string) => r.filas.find((f: any) => f.canal === canal);
       expect(fila('qr')).toMatchObject({ operaciones: 1, valor: 100_000, comision: 4_000, costo: 1_000, utilidad: 3_000 });
       expect(fila('datafono')).toMatchObject({ comision: 1_750, costo: null, utilidad: null });
-      expect(fila('retiros')).toMatchObject({ operaciones: 1, valor: 200_000, comision: 0, costo: 2_900, utilidad: -2_900 });
-      expect(r.totales).toMatchObject({ valor: 150_000, comision: 5_750, costo: 3_900, utilidad: 1_850 });
+      expect(fila('retiros')).toMatchObject({ operaciones: 1, valor: 200_000, comision: 0, costo: 3_451, utilidad: -3_451 });
+      expect(r.totales).toMatchObject({ valor: 150_000, comision: 5_750, costo: 4_451, utilidad: 1_299 });
       expect(r.sinTarifa).toEqual(['Datáfonos']);
 
       // Con tarifa de datáfono (2% + $0) e IVA 19%
@@ -427,7 +427,12 @@ describe('Admin API', () => {
       r = (await request(app).get('/api/admin/rentabilidad').set(auth)).body;
       expect(fila('datafono').costo).toBe(1_190);  // 1.000 + IVA
       expect(fila('qr').costo).toBe(1_190);        // 1.000 + IVA
+      expect(fila('retiros').costo).toBe(3_451);   // 2.900 + 19%: el que ya tenían los retiros se conserva
       expect(r.sinTarifa).toEqual([]);
+      // El IVA de los retiros es aparte del de las ventas
+      expect((await request(app).put('/api/admin/tarifas-kushki').set(auth).send({ ...put.body.tarifas, ivaPct: 0, ivaPayoutPct: 0 })).status).toBe(200);
+      r = (await request(app).get('/api/admin/rentabilidad').set(auth)).body;
+      expect([fila('qr').costo, fila('retiros').costo]).toEqual([1_000, 2_900]);
       expect((await request(app).put('/api/admin/tarifas-kushki').set(auth).send({ breb: { pct: 50, fija: 0 } })).status).toBe(400);
     });
   });

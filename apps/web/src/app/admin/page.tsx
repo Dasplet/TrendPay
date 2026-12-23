@@ -319,18 +319,19 @@ export default function AdminDashboard() {
 
 // ── Rentabilidad: lo cobrado, la comisión de TrendPay, lo que cobra Kushki (según sus tarifas, en Admin → Comisiones) y lo que queda ──
 type FilaRent = { canal: string; etiqueta: string; tarifa: { pct: number; fija: number } | null; operaciones: number; valor: number; comision: number; costo: number | null; utilidad: number | null };
-type DatosRent = { filas: FilaRent[]; totales: { valor: number; operaciones: number; comision: number; costo: number; utilidad: number }; sinTarifa: string[]; ivaPct: number };
+type DatosRent = { filas: FilaRent[]; totales: { valor: number; operaciones: number; comision: number; costo: number; utilidad: number }; sinTarifa: string[]; ivaPct: number; ivaPayoutPct?: number };
 
 function Rentabilidad({ datos, ambito, periodoLabel }: Readonly<{ datos?: DatosRent; ambito: string; periodoLabel: string }>) {
   const t = datos?.totales;
   const filas = datos?.filas ?? [];
   const pctTxt = (v: number) => `${v.toLocaleString('es-CO', { maximumFractionDigits: 2 })}%`;
-  const tarifaTxt = (f: FilaRent) => (f.tarifa ? `${pctTxt(f.tarifa.pct)} + ${fmt(f.tarifa.fija)}` : 'Sin tarifa');
+  const ivaDe = (f: FilaRent) => (f.canal === 'retiros' ? datos?.ivaPayoutPct : datos?.ivaPct) ?? 0;
+  const tarifaTxt = (f: FilaRent) => (f.tarifa ? `${pctTxt(f.tarifa.pct)} + ${fmt(f.tarifa.fija)}${ivaDe(f) ? ` + IVA ${pctTxt(ivaDe(f))}` : ''}` : 'Sin tarifa');
   const margen = t && t.valor > 0 ? (t.utilidad / t.valor) * 100 : 0;
   const color = (v: number | null) => (v === null ? 'var(--adm-muted)' : v >= 0 ? GREEN : RED);
   return (
     <Panel>
-      <PanelTitle title="Rentabilidad" sub={`${ambito} · ${periodoLabel} · comisión de TrendPay menos lo que cobra Kushki${datos?.ivaPct ? ` (con IVA ${datos.ivaPct}%)` : ''}`}
+      <PanelTitle title="Rentabilidad" sub={`${ambito} · ${periodoLabel} · comisión de TrendPay menos lo que cobra Kushki`}
         action={<LinkPill href="/admin/comisiones">Tarifas de Kushki →</LinkPill>} />
       <div className="adm-dash-4" style={{ gap: 12, padding: '14px 20px 6px' }}>
         {[

@@ -5,7 +5,7 @@ import { prisma } from '../index';
 // todavía no se sabe cuánto cuesta: su costo no se calcula y la pantalla lo avisa.
 export type CanalKushki = 'breb' | 'pse' | 'datafono' | 'tarjeta' | 'payout';
 export type Tarifa = { pct: number; fija: number };
-export type TarifasKushki = Record<CanalKushki, Tarifa | null> & { ivaPct: number };
+export type TarifasKushki = Record<CanalKushki, Tarifa | null> & { ivaPct: number; ivaPayoutPct: number };
 
 export const CANALES_KUSHKI: CanalKushki[] = ['breb', 'pse', 'datafono', 'tarjeta', 'payout'];
 const CLAVE = 'tarifas_kushki';
@@ -19,6 +19,8 @@ export const TARIFAS_POR_DEFECTO: TarifasKushki = {
   tarjeta: null,
   payout: { pct: 0.2, fija: 2500 },
   ivaPct: 0,
+  // Los retiros sí llevan 19% sobre la tarifa: así salen los nueve primeros en el reporte de la billetera de Kushki (dic-2026)
+  ivaPayoutPct: 19,
 };
 
 function tarifaValida(t: unknown): Tarifa | null {
@@ -34,8 +36,10 @@ export async function tarifasKushki(): Promise<TarifasKushki> {
     const guardadas = JSON.parse(cfg.valor) as Partial<TarifasKushki>;
     const r = { ...TARIFAS_POR_DEFECTO };
     for (const c of CANALES_KUSHKI) if (c in guardadas) r[c] = tarifaValida(guardadas[c]);
-    const iva = Number(guardadas.ivaPct);
-    r.ivaPct = Number.isFinite(iva) && iva >= 0 && iva <= 30 ? iva : 0;
+    for (const k of ['ivaPct', 'ivaPayoutPct'] as const) {
+      const iva = guardadas[k];
+      if (typeof iva === 'number' && iva >= 0 && iva <= 30) r[k] = iva;
+    }
     return r;
   } catch { return { ...TARIFAS_POR_DEFECTO }; }
 }
