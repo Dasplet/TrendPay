@@ -294,9 +294,13 @@ router.post('/refresh', async (req: Request, res: Response) => {
   }
 });
 
+// Desde qué sesión se hace la petición. La web y el API están en dominios distintos y el navegador no manda la cookie entre ellos,
+// así que la web envía su token de sesión en la cabecera X-Sesion-Actual.
+const tokenDeSesion = (req: Request): string | undefined => req.get('x-sesion-actual') || req.body?.refreshToken || req.cookies?.refreshToken || undefined;
+
 // ══ POST /api/auth/logout ══
 router.post('/logout', authenticate, async (req: Request, res: Response) => {
-  const token = req.cookies?.refreshToken || req.body?.refreshToken;
+  const token = tokenDeSesion(req);
   try {
     if (token) {
       await prisma.session.updateMany({
@@ -314,7 +318,7 @@ router.post('/logout', authenticate, async (req: Request, res: Response) => {
 // ══ GET /api/auth/sessions ══
 router.get('/sessions', authenticate, soloCuentaPrincipal, async (req: Request, res: Response) => {
   try {
-    const actualToken = req.cookies?.refreshToken || req.body?.refreshToken;
+    const actualToken = tokenDeSesion(req);
     const sessions = await prisma.session.findMany({
       where: { userId: req.user!.id, revokedAt: null, expiresAt: { gt: new Date() } },
       orderBy: { createdAt: 'desc' },
@@ -367,13 +371,12 @@ router.delete('/sessions/:id', authenticate, soloCuentaPrincipal, async (req: Re
 // ══ POST /api/auth/sessions/revoke-others ══
 router.post('/sessions/revoke-others', authenticate, soloCuentaPrincipal, async (req: Request, res: Response) => {
   try {
-    const actualToken = req.cookies?.refreshToken || req.body?.refreshToken;
+    // Sin saber cuál es la sesión actual se cerrarían todas, incluida la de quien lo pide: mejor no cerrar ninguna
+    const token = tokenDeSesion(req);
+    const actual = token ? await prisma.session.findFirst({ where: { userId: req.user!.id, refreshToken: token, revokedAt: null }, select: { id: true } }) : null;
+    if (!actual) return res.status(400).json({ ok: false, mensaje: 'No pudimos reconocer esta sesión. Recarga la página e intenta de nuevo.' });
     await prisma.session.updateMany({
-      where: {
-        userId: req.user!.id,
-        revokedAt: null,
-        ...(actualToken ? { refreshToken: { not: actualToken } } : {}),
-      },
+      where: { userId: req.user!.id, revokedAt: null, id: { not: actual.id } },
       data: { revokedAt: new Date() },
     });
     res.json({ ok: true, mensaje: 'Se cerraron las demás sesiones' });

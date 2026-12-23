@@ -190,6 +190,46 @@ describe('Auth API', () => {
     });
   });
 
+  describe('sesión actual (cabecera X-Sesion-Actual)', () => {
+    async function conDosSesiones() {
+      const user = await crearUsuarioDePrueba();
+      const entrar = async () => (await request(app).post('/api/auth/login').send({ cedula: user.cedula, pin: '1234' })).body.refreshToken as string;
+      const mia = await entrar();
+      const otra = await entrar();
+      const abierta = async (t: string) => (await prisma.session.findFirstOrThrow({ where: { refreshToken: t } })).revokedAt === null;
+      return { mia, otra, abierta, auth: { Authorization: `Bearer ${tokenPara(user)}` } };
+    }
+
+    it('la lista marca cuál es, y «Cerrar las demás» la conserva', async () => {
+      const { mia, otra, abierta, auth } = await conDosSesiones();
+      const lista = await request(app).get('/api/auth/sessions').set(auth).set('X-Sesion-Actual', mia);
+      expect(lista.body.sesiones.map((s: any) => s.actual).sort()).toEqual([false, true]);
+      expect((await request(app).post('/api/auth/sessions/revoke-others').set(auth).set('X-Sesion-Actual', mia)).status).toBe(200);
+      expect(await abierta(mia)).toBe(true);
+      expect(await abierta(otra)).toBe(false);
+    });
+
+    it('si no se reconoce la sesión actual no se cierra ninguna', async () => {
+      const { mia, otra, abierta, auth } = await conDosSesiones();
+      expect((await request(app).post('/api/auth/sessions/revoke-others').set(auth)).status).toBe(400);
+      expect((await request(app).post('/api/auth/sessions/revoke-others').set(auth).set('X-Sesion-Actual', 'inventado')).status).toBe(400);
+      expect(await abierta(mia)).toBe(true);
+      expect(await abierta(otra)).toBe(true);
+    });
+
+    it('cerrar sesión la cierra en el servidor, sin tocar las demás', async () => {
+      const { mia, otra, abierta, auth } = await conDosSesiones();
+      await request(app).post('/api/auth/logout').set(auth).set('X-Sesion-Actual', mia);
+      expect(await abierta(mia)).toBe(false);
+      expect(await abierta(otra)).toBe(true);
+    });
+
+    it('el navegador puede mandar la cabecera (CORS)', async () => {
+      const r = await request(app).options('/api/auth/sessions').set('Origin', 'http://localhost:3000').set('Access-Control-Request-Method', 'GET').set('Access-Control-Request-Headers', 'x-sesion-actual');
+      expect(String(r.headers['access-control-allow-headers']).toLowerCase()).toContain('x-sesion-actual');
+    });
+  });
+
   describe('POST /api/auth/validate-email', () => {
     it('rechaza cuando no se envía correo', async () => {
       const res = await request(app).post('/api/auth/validate-email').send({});

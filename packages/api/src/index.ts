@@ -81,7 +81,7 @@ app.use(cors({
     return callback(new Error(`CORS: origen no permitido — ${origin}`));
   },
   methods: ['GET', 'POST', 'PUT', 'DELETE', 'OPTIONS', 'PATCH'],
-  allowedHeaders: ['Content-Type', 'Authorization', 'X-Codigo-2FA'],
+  allowedHeaders: ['Content-Type', 'Authorization', 'X-Codigo-2FA', 'X-Sesion-Actual'],
   credentials: true,
   maxAge: 86400,
 }));

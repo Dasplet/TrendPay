@@ -21,6 +21,11 @@ export const api: AxiosInstance = axios.create({
 api.interceptors.request.use(config => {
   const token = localStorage.getItem('accessToken');
   if (token) config.headers.Authorization = `Bearer ${token}`;
+  // Para que el servidor sepa cuál es esta sesión (se lee en cada intento: al renovar la sesión el token cambia)
+  if (/^\/auth\/(sessions|logout)/.test(config.url ?? '')) {
+    const sesion = localStorage.getItem('refreshToken');
+    if (sesion) config.headers['X-Sesion-Actual'] = sesion;
+  }
   return config;
 });
 
