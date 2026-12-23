@@ -36,6 +36,7 @@ export default function CambiarPinPage() {
   return (
     <UserModal title="Cambiar PIN" subtitle="Usa 4 dígitos que no compartas con nadie">
       <div className="tp-modal-content">
+        <div className="tp-campos">
         <label className="tp-form-field">
           <span>PIN actual</span>
           <input
@@ -69,6 +70,7 @@ export default function CambiarPinPage() {
             placeholder="••••"
           />
         </label>
+        </div>
         <ThemeButton disabled={cambiarMutation.isPending} onClick={cambiar}>
           <KeyRound size={18} /> {cambiarMutation.isPending ? 'Cambiando…' : 'Cambiar PIN'}
         </ThemeButton>

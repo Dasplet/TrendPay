@@ -78,14 +78,14 @@ export default function SesionesPage() {
 
   return (
     <div className="tp-user-page">
-      <Panel className="tp-panel-angosto">
+      <Panel>
         <PanelCabecera
           title="Sesiones abiertas"
           actions={!isLoading && (sesiones?.length || 0) > 1 ? (
             <button type="button" className="tp-boton-suave tp-danger" disabled={revokeOthersMutation.isPending} onClick={() => revokeOthersMutation.mutate()}><LogOut size={16} /> Cerrar las demás</button>
           ) : undefined}
         />
-        <section className="tp-profile-list">
+        <section className="tp-profile-list tp-lista-dos">
           {content}
         </section>
       </Panel>

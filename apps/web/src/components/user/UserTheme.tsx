@@ -169,11 +169,11 @@ export function OperationCard({
 
 // Contenedor de las pantallas de operación (cobrar, retirar, vincular banco, seguridad…): un panel con título, igual que los del administrador.
 // El botón de cerrar vuelve al inicio.
-export function UserModal({ title, subtitle, children, size = 'md' }: Readonly<{ title: string; subtitle?: string; children: ReactNode; size?: 'sm' | 'md' | 'lg' }>) {
+export function UserModal({ title, subtitle, children }: Readonly<{ title: string; subtitle?: string; children: ReactNode; size?: 'sm' | 'md' | 'lg' /* ya no cambia nada: ocupa todo el ancho */ }>) {
   const router = useRouter();
   return (
     <div className="tp-user-page">
-      <div className={`tp-panel-page tp-panel-${size}`}>
+      <div className="tp-panel-page">
         <section className="tp-panel">
           <div className="tp-panel-head">
             <div>
@@ -297,6 +297,7 @@ export function BankAccountFields({
         <p className="tp-bank-selected-name">{bancos.find((b: any) => b.id === bancoId)?.nombre}</p>
       )}
 
+      <div className="tp-campos">
       <label className="tp-form-field">
         <span>Tipo de cuenta</span>
         <select value={tipoCuenta} onChange={(e) => setTipoCuenta(e.target.value)}>
@@ -316,6 +317,7 @@ export function BankAccountFields({
         <span>Cédula del titular</span>
         <input value={cedulaTitular} onChange={(e) => setCedulaTitular(e.target.value.replaceAll(/\D/g, ''))} placeholder="Ej. 1023456789" inputMode="numeric" />
       </label>
+      </div>
     </>
   );
 }

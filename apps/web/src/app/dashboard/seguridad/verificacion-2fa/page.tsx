@@ -45,13 +45,16 @@ export default function Verificacion2faPage() {
     <UserModal title="Verificación en dos pasos" subtitle={activo ? 'Está activa en tu cuenta' : 'Un código al correo para proteger tu cuenta'}>
       <div className="tp-modal-content">
         {estadoQ.isLoading ? <p className="tp-modal-label">Cargando…</p> : paso === 'inicio' ? (
-          <>
+          <div className="tp-columnas">
+            <div className="tp-modal-content">
             <p className="tp-modal-label">
               {activo
                 ? 'Al iniciar sesión, retirar, pagar con QR, cambiar el PIN o el correo y manejar tus cuentas de banco te pedimos un código de 6 dígitos que llega a tu correo. Para apagarla confirma tu PIN.'
                 : 'Cuando la actives, al iniciar sesión y en las operaciones sensibles (retirar, pagar con QR, cambiar el PIN o el correo y manejar tus cuentas de banco) te pediremos un código de 6 dígitos que llega a tu correo.'}
             </p>
             {estadoQ.data?.correo && <p className="tp-modal-label">Correo de la cuenta: <strong>{estadoQ.data.correo}</strong></p>}
+            </div>
+            <div className="tp-modal-content">
             <label className="tp-form-field">
               <span>Tu PIN</span>
               <input value={pin} onChange={(e) => setPin(e.target.value.replaceAll(/\D/g, '').slice(0, 4))} type="password" inputMode="numeric" maxLength={4} placeholder="••••" />
@@ -60,10 +63,12 @@ export default function Verificacion2faPage() {
               {activo ? <ShieldOff size={18} /> : <ShieldCheck size={18} />} {solicitar.isPending ? 'Enviando código…' : `Enviar código para ${activo ? 'desactivar' : 'activar'}`}
             </ThemeButton>
             <ThemeButton tone="ghost" href="/dashboard/seguridad">Volver</ThemeButton>
-          </>
+            </div>
+          </div>
         ) : (
-          <>
-            <p className="tp-modal-label">Te enviamos un código a <strong>{correo}</strong>. Vence en 10 minutos.</p>
+          <div className="tp-columnas">
+            <div className="tp-modal-content"><p className="tp-modal-label">Te enviamos un código a <strong>{correo}</strong>. Vence en 10 minutos.</p></div>
+            <div className="tp-modal-content">
             <label className="tp-form-field">
               <span>Código de 6 dígitos</span>
               <input autoFocus value={codigo} onChange={(e) => setCodigo(e.target.value.replaceAll(/\D/g, '').slice(0, 6))} inputMode="numeric" autoComplete="one-time-code" placeholder="••••••" />
@@ -75,7 +80,8 @@ export default function Verificacion2faPage() {
               <ThemeButton tone="ghost" onClick={() => setPaso('inicio')}>Atrás</ThemeButton>
               <ThemeButton tone="ghost" disabled={solicitar.isPending} onClick={() => solicitar.mutate()}>{solicitar.isPending ? 'Enviando…' : 'Reenviar código'}</ThemeButton>
             </div>
-          </>
+            </div>
+          </div>
         )}
       </div>
     </UserModal>

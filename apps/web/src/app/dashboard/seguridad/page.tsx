@@ -38,8 +38,8 @@ export default function SeguridadPage() {
 
   return (
     <div className="tp-user-page">
-      <Panel className="tp-panel-angosto">
-      <section className="tp-profile-list">
+      <Panel>
+      <section className="tp-profile-list tp-lista-dos">
         {items.map((item) =>
           item.href ? (
             <Link key={item.title} href={item.href} className="tp-profile-option">

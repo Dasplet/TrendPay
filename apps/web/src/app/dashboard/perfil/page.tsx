@@ -58,7 +58,7 @@ export default function PerfilPage() {
 
   return (
     <div className="tp-user-page tp-profile-page">
-      <Panel className="tp-panel-angosto">
+      <Panel>
         <div className="tp-profile-hero">
           <div className="tp-avatar-wrap">
             <UserAvatar user={user} size="lg" />
@@ -83,7 +83,8 @@ export default function PerfilPage() {
         </div>
       </Panel>
 
-      <Panel className="tp-panel-angosto">
+      <div className="tp-dos-paneles">
+      <Panel>
         <PanelCabecera title="Datos de la cuenta" />
         <div className="tp-profile-list">
           {datos.map(([etiqueta, valor]) => (
@@ -93,7 +94,7 @@ export default function PerfilPage() {
       </Panel>
 
       {options.length > 0 && (
-      <Panel className="tp-panel-angosto">
+      <Panel>
         <PanelCabecera title="Tu cuenta" />
         <div className="tp-profile-list">
           {options.map((item) => (
@@ -106,6 +107,7 @@ export default function PerfilPage() {
         </div>
       </Panel>
       )}
+      </div>
 
       <button type="button" onClick={cerrarSesion} className="tp-profile-logout"><LogOut size={16} /> Cerrar sesión</button>
     </div>

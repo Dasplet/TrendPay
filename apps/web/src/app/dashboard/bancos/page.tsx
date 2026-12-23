@@ -71,12 +71,12 @@ export default function BancosPage() {
 
   return (
     <div className="tp-user-page">
-      <Panel className="tp-panel-angosto">
+      <Panel>
         <PanelCabecera
           title="Cuentas para tus retiros"
           actions={<Link href="/dashboard/bancos/nuevo" className="tp-button tp-button-primary tp-button-chico"><Plus size={16} /> Vincular banco</Link>}
         />
-        <section className="tp-profile-list">
+        <section className="tp-profile-list tp-lista-dos">
           {content}
         </section>
       </Panel>

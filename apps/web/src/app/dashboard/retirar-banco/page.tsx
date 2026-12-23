@@ -82,8 +82,9 @@ export default function RetirarBancoPage() {
   else ctaLabel = 'Selecciona un banco';
 
   return (
-    <UserModal title="Retirar a banco" subtitle={directo ? 'Sale de inmediato por transferencia ACH; el banco puede tardar hasta 72 h hábiles' : 'Se envía por transferencia ACH; puede tardar hasta 72 h hábiles según tu banco'} size="lg">
-      <div className="tp-modal-content">
+    <UserModal title="Retirar a banco" subtitle={directo ? 'Sale de inmediato por transferencia ACH; el banco puede tardar hasta 72 h hábiles' : 'Se envía por transferencia ACH; puede tardar hasta 72 h hábiles según tu banco'}>
+      <div className="tp-columnas">
+        <div className="tp-modal-content">
         <div className="tp-cifra-panel tp-cifra-suelta"><span>Saldo disponible</span><strong>{fmtCOP(user?.saldo)}</strong><small>Sin comisión{disponibleHoy !== undefined && ` · Hoy puedes retirar hasta ${fmtCOP(disponibleHoy)} (límite diario ${fmtCOP(modo.limiteDiario)})`}</small></div>
 
         <BankAccountFields
@@ -101,6 +102,8 @@ export default function RetirarBancoPage() {
           setCedulaTitular={setCedulaTitular}
         />
 
+        </div>
+        <div className="tp-modal-content">
         <AmountPicker value={amount} setValue={setAmount} options={[5000, 10000, 20000, 50000, 100000, 200000]} />
         {directo && (
           <label className="tp-form-field">
@@ -111,6 +114,7 @@ export default function RetirarBancoPage() {
         <ThemeButton disabled={!bancoId || withdrawMutation.isPending} onClick={withdraw}>
           <Building2 size={18} /> {ctaLabel}
         </ThemeButton>
+        </div>
       </div>
     </UserModal>
   );

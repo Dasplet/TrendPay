@@ -143,9 +143,8 @@ export default function CobrarQrPage() {
   });
 
   return (
-    <UserModal title="Cobrar con QR" subtitle="El dinero llega a tu billetera virtual" size="lg">
+    <UserModal title="Cobrar con QR" subtitle="El dinero llega a tu billetera virtual">
       <div className="tp-modal-content">
-        <p className="tp-nota">Con QR Bre-B tu cliente paga desde cualquier banco</p>
         {metodosQ.isLoading ? (
           <p className="tp-nota">Cargando…</p>
         ) : !brebActivo ? (
@@ -153,7 +152,9 @@ export default function CobrarQrPage() {
             Bre-B aún no está activo en tu cuenta, así que todavía no puedes cobrar con QR. Escríbenos a soporte para activarlo.
           </p>
         ) : (!breb || brebVencido) ? (
-          <>
+          <div className="tp-columnas">
+            <div className="tp-modal-content">
+            <p className="tp-nota">Con QR Bre-B tu cliente paga desde cualquier banco</p>
             {brebVencido && <p className="tp-nota">El código QR venció. Genera uno nuevo para cobrar.</p>}
             {verificando && <p className="tp-nota">Verificando si el banco alcanzó a cobrar ese QR… si llega un pago, se acredita solo.</p>}
             <label className="tp-form-field">
@@ -163,16 +164,20 @@ export default function CobrarQrPage() {
             <ThemeButton disabled={Number(brebMonto) < 1000 || brebMutation.isPending} onClick={() => { setBreb(null); brebMutation.mutate(); }}>
               <QrCode size={18} /> {brebMutation.isPending ? 'Generando QR…' : brebVencido ? 'Generar nuevo QR' : 'Generar QR Bre-B'}
             </ThemeButton>
-          </>
+            </div>
+            <div className="tp-qr-espera"><QrCode size={48} strokeWidth={1} /><span>El código aparecerá aquí para que tu cliente lo escanee</span></div>
+          </div>
         ) : (
-          <>
-            <img src={breb.qr} alt="Código QR de Bre-B" className="tp-cobro-qr" />
+          <div className="tp-columnas">
+            <div className="tp-col-qr"><img src={breb.qr} alt="Código QR de Bre-B" className="tp-cobro-qr" /></div>
+            <div className="tp-modal-content">
             <p className="tp-cobro-monto">${breb.monto.toLocaleString('es-CO')} <span>COP</span></p>
             {esDemo && <p className="tp-nota" style={{ textAlign: 'center' }}>Cuenta demo: este QR es de ejemplo y el pago ficticio llega solo en unos segundos.</p>}
             <ThemeButton tone="secondary" disabled={cancelarBreb.isPending} onClick={() => cancelarBreb.mutate()}>
               {cancelarBreb.isPending ? 'Cancelando…' : 'Cancelar este QR'}
             </ThemeButton>
-          </>
+            </div>
+          </div>
         )}
       </div>
     </UserModal>

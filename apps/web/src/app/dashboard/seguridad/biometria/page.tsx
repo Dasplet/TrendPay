@@ -68,12 +68,13 @@ export default function BiometriaPage() {
   useEffect(() => { if (listaQ.isSuccess && credenciales.length === 0) marcarBiometriaActivada(false); }, [listaQ.isSuccess, credenciales.length]);
 
   return (
-    <UserModal title="Huella o rostro" subtitle="Entra a TrendPay sin escribir tu cédula ni tu PIN" size="md">
+    <UserModal title="Huella o rostro" subtitle="Entra a TrendPay sin escribir tu cédula ni tu PIN">
       <div className="tp-modal-content">
         {listaQ.data && !listaQ.data.disponible ? (
           <p className="tp-nota">Esta opción no está disponible para este tipo de cuenta.</p>
         ) : (
-          <>
+          <div className="tp-columnas">
+            <div className="tp-modal-content">
             <p className="tp-nota">
               Activa la huella o el rostro de este teléfono y en la pantalla de ingreso aparece el botón <strong>Entrar con huella o rostro</strong>.
               Tu huella y tu rostro nunca salen del teléfono. El PIN sigue funcionando como respaldo.
@@ -90,6 +91,8 @@ export default function BiometriaPage() {
             </ThemeButton>
             {lleno && <p className="tp-nota">Llegaste al máximo de {listaQ.data?.maximo} dispositivos. Quita uno para agregar otro.</p>}
 
+            </div>
+            <div className="tp-modal-content">
             <hr className="tp-divider" />
             <p className="tp-modal-label">Dispositivos con huella o rostro</p>
             {listaQ.isLoading ? <p className="tp-nota">Cargando…</p> : credenciales.length === 0 ? (
@@ -112,7 +115,8 @@ export default function BiometriaPage() {
                 ))}
               </div>
             )}
-          </>
+            </div>
+          </div>
         )}
       </div>
     </UserModal>

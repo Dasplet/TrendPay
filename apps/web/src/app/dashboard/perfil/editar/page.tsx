@@ -41,6 +41,7 @@ export default function EditarPerfilPage() {
   return (
     <UserModal title="Editar información" subtitle="Actualiza tus datos de contacto">
       <div className="tp-modal-content">
+        <div className="tp-campos">
         <label className="tp-form-field">
           <span>Nombre completo</span>
           <input value={nombre} onChange={(e) => setNombre(e.target.value)} placeholder="Tu nombre completo" />
@@ -63,6 +64,7 @@ export default function EditarPerfilPage() {
           <span>Ciudad</span>
           <input value={ciudad} onChange={(e) => setCiudad(e.target.value)} placeholder="Ej. Medellín" />
         </label>
+        </div>
         <ThemeButton disabled={guardarMutation.isPending} onClick={guardar}>
           <Save size={18} /> {guardarMutation.isPending ? 'Guardando…' : 'Guardar cambios'}
         </ThemeButton>

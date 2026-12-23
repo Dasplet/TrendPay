@@ -52,7 +52,7 @@ export default function NuevoBancoPage() {
   }
 
   return (
-    <UserModal title="Vincular nuevo banco" subtitle="Guarda una cuenta para usarla al retirar" size="lg">
+    <UserModal title="Vincular nuevo banco" subtitle="Guarda una cuenta para usarla al retirar">
       <div className="tp-modal-content">
         <BankAccountFields
           bancos={bancos || []}
