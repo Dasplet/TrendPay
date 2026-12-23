@@ -12,7 +12,8 @@ import { AreaChart, Area, XAxis, YAxis, CartesianGrid, Tooltip, Legend, Responsi
 // Periodos que se pueden ver (los mismos que entiende el servidor)
 const PERIODOS = [
   { clave: 'hoy', label: 'Hoy' }, { clave: 'ayer', label: 'Ayer' }, { clave: '7d', label: 'Últimos 7 días' }, { clave: '15d', label: 'Últimos 15 días' },
-  { clave: '1m', label: 'Último mes' }, { clave: '3m', label: 'Últimos 3 meses' }, { clave: '6m', label: 'Últimos 6 meses' },
+  { clave: 'mes', label: 'Este mes' }, { clave: 'mes_anterior', label: 'Mes anterior' },
+  { clave: '1m', label: 'Un mes hacia atrás' }, { clave: '3m', label: 'Últimos 3 meses' }, { clave: '6m', label: 'Últimos 6 meses' },
   { clave: '12m', label: 'Últimos 12 meses (año)' }, { clave: 'todo', label: 'Todas las operaciones' },
 ] as const;
 

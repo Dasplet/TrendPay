@@ -1,7 +1,7 @@
 import request from 'supertest';
 import app, { prisma } from '../index';
 import { limpiarBaseDeDatos, crearUsuarioDePrueba, tokenPara } from '../tests/testUtils';
-import { rangoDelPeriodo, construirSerie, granularidadPara, periodoDe } from '../utils/periodos';
+import { rangoDelPeriodo, construirSerie, granularidadPara, periodoDe, filtroDeFecha } from '../utils/periodos';
 
 // Miércoles 2026-11-18 15:30 en Colombia (20:30 UTC)
 const AHORA = new Date('2026-11-18T20:30:00.000Z');
@@ -31,6 +31,16 @@ describe('Periodos del dashboard (hora de Colombia)', () => {
   it('un mes atrás respeta los meses cortos (31 de marzo → 28 de febrero)', () => {
     const r = rangoDelPeriodo('1m', new Date('2027-03-31T15:00:00.000Z'));
     expect(r.desde).toEqual(bogota('2027-02-28T00:00:00'));
+  });
+
+  it('"este mes" va desde el día 1 y "mes anterior" es el mes completo, también al cambiar de año', () => {
+    const mes = rangoDelPeriodo('mes', AHORA);
+    expect([mes.desde, mes.hasta]).toEqual([bogota('2026-11-01T00:00:00'), AHORA]);
+    const anterior = rangoDelPeriodo('mes_anterior', AHORA);
+    expect(filtroDeFecha(anterior)).toEqual({ gte: bogota('2026-10-01T00:00:00'), lt: bogota('2026-11-01T00:00:00') });
+    expect(construirSerie(anterior, []).datos).toHaveLength(31);
+    expect(rangoDelPeriodo('mes_anterior', new Date('2027-01-01T03:00:00.000Z')).desde).toEqual(bogota('2026-11-01T00:00:00')); // 31-dic, 22:00 en Colombia
+    expect(rangoDelPeriodo('mes_anterior', new Date('2027-01-01T06:00:00.000Z')).desde).toEqual(bogota('2026-12-01T00:00:00'));
   });
 
   it('lo que no es un periodo válido se trata como todas las operaciones', () => {

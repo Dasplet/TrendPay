@@ -1,11 +1,11 @@
 // Periodos del dashboard del administrador. Todo se calcula en hora de Colombia (UTC−5, sin horario de verano):
 // "hoy" empieza a las 00:00 de Bogotá, no del servidor.
 
-export const PERIODOS = ['hoy', 'ayer', '7d', '15d', '1m', '3m', '6m', '12m', 'todo'] as const;
+export const PERIODOS = ['hoy', 'ayer', '7d', '15d', 'mes', 'mes_anterior', '1m', '3m', '6m', '12m', 'todo'] as const;
 export type Periodo = (typeof PERIODOS)[number];
 
 export const ETIQUETA_PERIODO: Record<Periodo, string> = {
-  hoy: 'Hoy', ayer: 'Ayer', '7d': 'Últimos 7 días', '15d': 'Últimos 15 días', '1m': 'Último mes',
+  hoy: 'Hoy', ayer: 'Ayer', '7d': 'Últimos 7 días', '15d': 'Últimos 15 días', mes: 'Este mes', mes_anterior: 'Mes anterior', '1m': 'Un mes hacia atrás',
   '3m': 'Últimos 3 meses', '6m': 'Últimos 6 meses', '12m': 'Últimos 12 meses (año)', todo: 'Todas las operaciones',
 };
 
@@ -31,6 +31,12 @@ function mesesAtras(inicioHoy: number, meses: number): number {
   return objetivo.getTime() + OFFSET_MS;
 }
 
+// Día 1 (medianoche de Colombia) del mes en curso, o de hace `atras` meses
+function inicioDeMes(inicioHoy: number, atras = 0): number {
+  const local = new Date(inicioHoy - OFFSET_MS);
+  return Date.UTC(local.getUTCFullYear(), local.getUTCMonth() - atras, 1) + OFFSET_MS;
+}
+
 export interface Rango { periodo: Periodo; desde: Date | null; hasta: Date; etiqueta: string }
 
 export function rangoDelPeriodo(periodo: Periodo, ahora: Date = new Date()): Rango {
@@ -43,6 +49,8 @@ export function rangoDelPeriodo(periodo: Periodo, ahora: Date = new Date()): Ran
     case 'ayer': desde = hoy - DIA; hasta = hoy; break;
     case '7d': desde = hoy - 6 * DIA; break;
     case '15d': desde = hoy - 14 * DIA; break;
+    case 'mes': desde = inicioDeMes(hoy); break;
+    case 'mes_anterior': desde = inicioDeMes(hoy, 1); hasta = inicioDeMes(hoy); break;
     case '1m': desde = mesesAtras(hoy, 1); break;
     case '3m': desde = mesesAtras(hoy, 3); break;
     case '6m': desde = mesesAtras(hoy, 6); break;
@@ -52,9 +60,9 @@ export function rangoDelPeriodo(periodo: Periodo, ahora: Date = new Date()): Ran
   return { periodo, desde: desde === null ? null : new Date(desde), hasta: new Date(hasta), etiqueta: ETIQUETA_PERIODO[periodo] };
 }
 
-// Filtro de Prisma para un campo de fecha: `hasta` es exclusivo cuando el periodo ya terminó (ayer) y "ahora" en los demás
+// Filtro de Prisma para un campo de fecha: `hasta` es exclusivo cuando el periodo ya terminó (ayer, mes anterior) y "ahora" en los demás
 export function filtroDeFecha(rango: Rango): { gte?: Date; lt?: Date; lte?: Date } {
-  return { ...(rango.desde ? { gte: rango.desde } : {}), ...(rango.periodo === 'ayer' ? { lt: rango.hasta } : { lte: rango.hasta }) };
+  return { ...(rango.desde ? { gte: rango.desde } : {}), ...(rango.periodo === 'ayer' || rango.periodo === 'mes_anterior' ? { lt: rango.hasta } : { lte: rango.hasta }) };
 }
 
 // ── Serie de la gráfica ──
