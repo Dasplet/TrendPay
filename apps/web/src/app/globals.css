@@ -633,7 +633,7 @@ a.tp-profile-option:hover { background: rgba(var(--adm-fg-rgb), .03); }
 .tp-teclado button:hover { background: var(--tp-alzado); }
 .tp-teclado button:active { transform: scale(.98); }
 .tp-teclado svg { stroke-width: 1.5; }
-.tp-acceso-error, .tp-acceso-ok { display: flex; align-items: flex-start; gap: 8px; font-size: 13px; line-height: 20px; color: var(--tp-danger); }
+.tp-acceso-error, .tp-acceso-ok { display: flex; align-items: flex-start; justify-content: center; gap: 8px; font-size: 13px; line-height: 20px; color: var(--tp-danger); }
 .tp-acceso-ok { color: var(--tp-success); }
 .tp-acceso-error svg, .tp-acceso-ok svg { flex: 0 0 auto; margin-top: 2px; }
 .tp-acceso .tp-codigo { font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size: 20px; text-align: center; letter-spacing: .3em; }
