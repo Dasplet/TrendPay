@@ -400,6 +400,23 @@ describe('Admin API', () => {
   });
 
   describe('Rentabilidad (comisión de TrendPay − lo que cobra Kushki)', () => {
+    it('con las tarifas de la oferta de Kushki (con IVA) suma también las tarjetas rechazadas y las devoluciones', async () => {
+      const admin = await crearUsuarioDePrueba({ rol: 'admin' });
+      const empresa = await crearUsuarioDePrueba({ saldo: 0 });
+      const mov = (codigo: string, categoria: string, monto: number, comision: number) => prisma.transaction.create({
+        data: { walletId: empresa.wallet!.id, userId: empresa.id, codigo, categoria, descripcion: 'x', montoBruto: monto, comisionValor: comision, montoNeto: monto - comision, saldoAntes: 0, saldoDespues: 0 },
+      });
+      await mov('DTF-OF1', 'datafono', 70_400, 2_914);
+      await mov('WEB-OF1', 'pago_web', 100_000, 3_950);
+      await mov('RDT-OF1', 'reembolso_datafono', 10_000, 0);
+      const t = await prisma.terminalKushki.create({ data: { titularId: empresa.id, serial: 'OFERTA1', alias: 'Caja' } });
+      for (const estado of ['rechazado', 'rechazado', 'aprobado']) await prisma.cobroDatafono.create({ data: { terminalId: t.id, userId: empresa.id, clientTransactionId: `of-${Math.random()}`, monto: 5_000, estado } });
+      const r = (await request(app).get('/api/admin/rentabilidad').set('Authorization', `Bearer ${tokenPara(admin)}`)).body;
+      const costo = (canal: string) => r.filas.find((f: any) => f.canal === canal)?.costo;
+      expect([costo('datafono'), costo('web'), costo('rechazadas'), costo('devoluciones')]).toEqual([2_630, 3_511, 881, 2_202]);
+      expect(r.totales).toMatchObject({ valor: 170_400, operaciones: 2, comision: 6_864, costo: 9_224, utilidad: -2_360 });
+    });
+
     it('calcula el costo de Kushki por canal con sus tarifas y avisa los canales sin tarifa', async () => {
       const admin = await crearUsuarioDePrueba({ rol: 'admin' });
       const empresa = await crearUsuarioDePrueba({ saldo: 500_000 });
@@ -412,7 +429,8 @@ describe('Admin API', () => {
       await prisma.withdrawal.create({ data: { userId: empresa.id, bancoNombre: 'Bancolombia', tipoCuenta: 'ahorros', nombreTitular: 'X', numeroCuenta: 'c', cedulaTitular: 'd', monto: 90_000, montoNeto: 90_000, status: 'procesado' } }); // a mano: no le cuesta a Kushki
       const auth = { Authorization: `Bearer ${tokenPara(admin)}` };
 
-      // Tarifas por defecto (propuesta de Kushki): Bre-B 0,5% + $500 · PayOut 0,2% + $2.500 · datáfono sin tarifa
+      // Bre-B 0,5% + $500 · PayOut 0,2% + $2.500 · datáfono sin tarifa · sin IVA en las ventas
+      await request(app).put('/api/admin/tarifas-kushki').set(auth).send({ breb: { pct: 0.5, fija: 500 }, pse: { pct: 0.5, fija: 500 }, datafono: null, tarjeta: null, payout: { pct: 0.2, fija: 2500 }, ivaPct: 0 });
       let r = (await request(app).get('/api/admin/rentabilidad').set(auth)).body;
       const fila = (canal: string) => r.filas.find((f: any) => f.canal === canal);
       expect(fila('qr')).toMatchObject({ operaciones: 1, valor: 100_000, comision: 4_000, costo: 1_000, utilidad: 3_000 });

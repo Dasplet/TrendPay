@@ -181,13 +181,16 @@ router.get('/rentabilidad', authenticate, requireAdmin, async (req: Request, res
     const sumar = (where: Prisma.TransactionWhereInput) => prisma.transaction.aggregate({
       where: { status: 'exitosa', createdAt: fecha, ...TX, ...where }, _count: { _all: true }, _sum: { montoBruto: true, comisionValor: true },
     });
-    const [qr, pse, recargaTarjeta, datafono, web, retiros] = await Promise.all([
+    const [qr, pse, recargaTarjeta, datafono, web, retiros, rechazadas, devoluciones] = await Promise.all([
       sumar({ categoria: 'consigna', descripcion: { startsWith: 'Cobro Bre-B' } }),
       sumar({ categoria: 'consigna', descripcion: { startsWith: 'Consignación PSE' } }),
       sumar({ categoria: 'consigna', descripcion: { startsWith: 'Consignación con tarjeta' } }),
       sumar({ categoria: 'datafono' }),
       sumar({ categoria: 'pago_web' }),
       prisma.withdrawal.aggregate({ where: { status: 'procesado', payoutTicket: { not: null }, createdAt: fecha, user: usuariosDe(ids) }, _count: { _all: true }, _sum: { monto: true } }),
+      // Kushki también cobra un fijo por cada tarjeta rechazada y por cada devolución
+      prisma.cobroDatafono.count({ where: { tipo: 'cobro', estado: 'rechazado', createdAt: fecha, user: usuariosDe(ids) } }),
+      prisma.transaction.count({ where: { categoria: { in: ['reembolso_datafono', 'reembolso_web'] }, status: 'exitosa', createdAt: fecha, ...TX } }),
     ]);
     const filaDe = (canal: string, etiqueta: string, tarifaDe: CanalKushki, operaciones: number, valor: number, comision: number) => {
       const tarifa = tarifas[tarifaDe];
@@ -202,8 +205,10 @@ router.get('/rentabilidad', authenticate, requireAdmin, async (req: Request, res
       filaDe('pse', 'Recargas por PSE', 'pse', ...agg(pse)),
       filaDe('tarjeta', 'Recargas con tarjeta', 'tarjeta', ...agg(recargaTarjeta)),
       filaDe('retiros', 'Retiros enviados por Kushki', 'payout', retiros._count._all, n(retiros._sum.monto), 0),
+      filaDe('rechazadas', 'Tarjetas rechazadas', 'rechazada', rechazadas, 0, 0),
+      filaDe('devoluciones', 'Devoluciones', 'devolucion', devoluciones, 0, 0),
     ].filter((f) => f.operaciones > 0);
-    const cobros = filas.filter((f) => f.canal !== 'retiros');
+    const cobros = filas.filter((f) => !['retiros', 'rechazadas', 'devoluciones'].includes(f.canal));
     const sinTarifa = filas.filter((f) => f.costo === null);
     const costo = filas.reduce((s, f) => s + (f.costo ?? 0), 0);
     const comision = cobros.reduce((s, f) => s + f.comision, 0);
@@ -223,11 +228,11 @@ router.get('/tarifas-kushki', authenticate, requireAdmin, async (_req: Request, 
 
 router.put('/tarifas-kushki', authenticate, requireAdmin, async (req: Request, res: Response) => {
   const tarifa = z.object({ pct: z.number().min(0).max(20), fija: z.number().min(0).max(100_000) }).nullable();
-  const parse = z.object({ breb: tarifa, pse: tarifa, datafono: tarifa, tarjeta: tarifa, payout: tarifa, ivaPct: z.number().min(0).max(30), ivaPayoutPct: z.number().min(0).max(30).optional() }).safeParse(req.body);
+  const parse = z.object({ breb: tarifa, pse: tarifa, datafono: tarifa, tarjeta: tarifa, payout: tarifa, rechazada: tarifa.optional(), devolucion: tarifa.optional(), ivaPct: z.number().min(0).max(30), ivaPayoutPct: z.number().min(0).max(30).optional() }).safeParse(req.body);
   if (!parse.success) return res.status(400).json({ ok: false, mensaje: 'Cada tarifa va entre 0% y 20% y el fijo entre $0 y $100.000; el IVA entre 0% y 30%' });
   const antes = await tarifasKushki();
-  // Una página abierta desde antes no manda el IVA de los retiros: se conserva el que había
-  const nuevas = { ...parse.data, ivaPayoutPct: parse.data.ivaPayoutPct ?? antes.ivaPayoutPct } as TarifasKushki;
+  // Una página abierta desde antes no manda los campos nuevos: se conserva lo que había
+  const nuevas = { ...antes, ...parse.data, ivaPayoutPct: parse.data.ivaPayoutPct ?? antes.ivaPayoutPct } as TarifasKushki;
   await guardarTarifasKushki(nuevas);
   await prisma.auditLog.create({ data: { userId: req.user!.id, accion: 'TARIFAS_KUSHKI_MODIFICADAS', tabla: 'configs', registroId: 'tarifas_kushki', ip: req.ip, datos: { antes, despues: nuevas } } }).catch(() => {});
   res.json({ ok: true, tarifas: await tarifasKushki() });

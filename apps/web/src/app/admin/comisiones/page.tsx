@@ -99,12 +99,14 @@ export default function ComisionesPage() {
 }
 
 // ── Tarifas de Kushki: lo que Kushki le cobra a TrendPay por operación (% + fijo). Con ellas el dashboard calcula la rentabilidad. ──
-const CANALES: { clave: 'datafono' | 'breb' | 'tarjeta' | 'pse' | 'payout'; label: string; ayuda: string }[] = [
-  { clave: 'datafono', label: 'Datáfono (tarjeta presente)', ayuda: 'Ventas con los datáfonos Kushki ONE' },
+const CANALES: { clave: 'datafono' | 'breb' | 'tarjeta' | 'pse' | 'payout' | 'rechazada' | 'devolucion'; label: string; ayuda: string }[] = [
+  { clave: 'datafono', label: 'Datáfono (tarjeta presente)', ayuda: 'Tarjetas nacionales. Amex y Diners: 2,7% + $450; internacionales: 3,9% + $1.800' },
   { clave: 'breb', label: 'Transfer In · Bre-B', ayuda: 'Cobros por QR Bre-B' },
-  { clave: 'tarjeta', label: 'Tarjeta en línea', ayuda: 'Página web, Smartlinks y recargas con tarjeta' },
+  { clave: 'tarjeta', label: 'Tarjeta en línea', ayuda: 'Página web, Smartlinks y recargas, con tarjetas nacionales' },
   { clave: 'pse', label: 'Transfer In · PSE', ayuda: 'Recargas por PSE' },
   { clave: 'payout', label: 'PayOut (retiros)', ayuda: 'Cada retiro enviado por Kushki' },
+  { clave: 'rechazada', label: 'Tarjeta rechazada', ayuda: 'Por cada venta con tarjeta rechazada' },
+  { clave: 'devolucion', label: 'Devolución', ayuda: 'Por cada reembolso' },
 ];
 
 function TarifasKushki() {

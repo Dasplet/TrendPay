@@ -3,23 +3,25 @@ import { prisma } from '../index';
 // Lo que Kushki le cobra a TrendPay por cada operación: un porcentaje del valor + un fijo en pesos, por canal. Sirve para calcular
 // la rentabilidad (comisión que cobra TrendPay − costo de Kushki). Se editan en Admin → Comisiones. Un canal sin tarifa (null)
 // todavía no se sabe cuánto cuesta: su costo no se calcula y la pantalla lo avisa.
-export type CanalKushki = 'breb' | 'pse' | 'datafono' | 'tarjeta' | 'payout';
+export type CanalKushki = 'breb' | 'pse' | 'datafono' | 'tarjeta' | 'payout' | 'rechazada' | 'devolucion';
 export type Tarifa = { pct: number; fija: number };
 export type TarifasKushki = Record<CanalKushki, Tarifa | null> & { ivaPct: number; ivaPayoutPct: number };
 
-export const CANALES_KUSHKI: CanalKushki[] = ['breb', 'pse', 'datafono', 'tarjeta', 'payout'];
+export const CANALES_KUSHKI: CanalKushki[] = ['breb', 'pse', 'datafono', 'tarjeta', 'payout', 'rechazada', 'devolucion'];
 const CLAVE = 'tarifas_kushki';
 
-// Propuesta de tarifas de Kushki (Transfer In Bre-B y PSE: 0,50% + $500; PayOut: 0,20% + $2.500). Datáfono y tarjeta en línea
-// no venían en la propuesta.
+// Oferta comercial de Kushki a TrendPay (sin IVA). Las de tarjeta son las nacionales: American Express y Diners pagan 2,7% + $450 y las
+// internacionales 3,9% + $1.800, pero las ventas guardadas no dicen de qué tarjeta son, así que el costo real puede ser algo mayor.
 export const TARIFAS_POR_DEFECTO: TarifasKushki = {
   breb: { pct: 0.5, fija: 500 },
   pse: { pct: 0.5, fija: 500 },
-  datafono: null,
-  tarjeta: null,
+  datafono: { pct: 2.5, fija: 450 },
+  tarjeta: { pct: 2.5, fija: 450 },
   payout: { pct: 0.2, fija: 2500 },
-  ivaPct: 0,
-  // Los retiros sí llevan 19% sobre la tarifa: así salen los nueve primeros en el reporte de la billetera de Kushki (dic-2026)
+  rechazada: { pct: 0, fija: 370 }, // cada venta con tarjeta rechazada
+  devolucion: { pct: 0, fija: 1850 }, // cada reembolso
+  ivaPct: 19,
+  // Los retiros llevan 19% sobre la tarifa: así salen los nueve primeros en el reporte de la billetera de Kushki (dic-2026)
   ivaPayoutPct: 19,
 };
 
