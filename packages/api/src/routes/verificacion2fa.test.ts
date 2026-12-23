@@ -240,6 +240,38 @@ describe('Verificación en dos pasos (2FA)', () => {
       expect(r.body.requiere2fa).toBe(true);
     });
 
+    it('cambiar el correo pide el PIN y un código enviado al correo actual', async () => {
+      const u = await conDosPasos();
+      const cambiar = (cuerpo: object) => request(app).put('/api/users/profile').set(auth(u)).send(cuerpo);
+      const correoDe = async () => (await prisma.user.findUniqueOrThrow({ where: { id: u.id } })).correo;
+      const sinPin = await cambiar({ correo: 'nuevo@prueba.com' });
+      expect(sinPin.status).toBe(400);
+      expect(sinPin.body.requierePin).toBe(true);
+      const sinCodigo = await cambiar({ correo: 'nuevo@prueba.com', pin: '1234' });
+      expect(sinCodigo.status).toBe(403);
+      expect(sinCodigo.body.requiere2fa).toBe(true);
+      expect(await correoDe()).toBe(u.correo);
+
+      const codigo = await pedirCodigoDeOperacion(u);
+      expect((sendOtpEmail as jest.Mock).mock.calls.at(-1)![0]).toBe(u.correo);
+      expect((await cambiar({ correo: 'nuevo@prueba.com', pin: '1234', codigo2fa: codigo })).status).toBe(200);
+      expect(await correoDe()).toBe('nuevo@prueba.com');
+    });
+
+    it('sin cambiar el correo, el perfil se guarda sin PIN ni código', async () => {
+      const u = await conDosPasos();
+      const r = await request(app).put('/api/users/profile').set(auth(u)).send({ correo: u.correo, ciudad: 'Cali' });
+      expect(r.status).toBe(200);
+    });
+
+    it('sin 2FA, cambiar el correo pide solo el PIN, y un PIN errado cuenta como fallo sin responder 401', async () => {
+      const u = await crearUsuarioDePrueba({ saldo: 0 });
+      const cambiar = (pin: string) => request(app).put('/api/users/profile').set(auth(u)).send({ correo: 'nuevo@prueba.com', pin });
+      expect((await cambiar('9999')).status).toBe(400);
+      expect((await prisma.user.findUniqueOrThrow({ where: { id: u.id } })).intentosPin).toBe(1);
+      expect((await cambiar('1234')).status).toBe(200);
+    });
+
     it('quien no tiene 2FA no ve ningún cambio: las operaciones funcionan como siempre', async () => {
       const u = await crearUsuarioDePrueba({ saldo: 50000 });
       const d = await destino();

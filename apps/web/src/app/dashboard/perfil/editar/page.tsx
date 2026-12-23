@@ -18,9 +18,11 @@ export default function EditarPerfilPage() {
   const [correo, setCorreo] = useState(user?.correo || '');
   const [celular, setCelular] = useState(user?.celular || '');
   const [ciudad, setCiudad] = useState(user?.ciudad || '');
+  const [pin, setPin] = useState('');
+  const cambiaCorreo = correo.trim() !== (user?.correo || '');
 
   const guardarMutation = useMutation({
-    mutationFn: () => usersApi.updateProfile({ nombre, correo, celular, ciudad }),
+    mutationFn: () => usersApi.updateProfile({ nombre, correo: correo.trim(), celular, ciudad, ...(cambiaCorreo ? { pin } : {}) }),
     onSuccess: async () => {
       await refreshUser();
       toast.success('Información actualizada');
@@ -32,6 +34,7 @@ export default function EditarPerfilPage() {
   function guardar() {
     if (!nombre.trim()) return toast.error('El nombre no puede estar vacío');
     if (!correo.trim()) return toast.error('El correo no puede estar vacío');
+    if (cambiaCorreo && pin.length !== 4) return toast.error('Ingresa tu PIN para cambiar el correo');
     guardarMutation.mutate();
   }
 
@@ -46,6 +49,12 @@ export default function EditarPerfilPage() {
           <span>Correo</span>
           <input value={correo} onChange={(e) => setCorreo(e.target.value)} type="email" placeholder="correo@ejemplo.com" />
         </label>
+        {cambiaCorreo && (
+          <label className="tp-form-field">
+            <span>Tu PIN, para confirmar el cambio de correo</span>
+            <input value={pin} onChange={(e) => setPin(e.target.value.replaceAll(/\D/g, '').slice(0, 4))} type="password" inputMode="numeric" maxLength={4} autoComplete="off" placeholder="••••" />
+          </label>
+        )}
         <label className="tp-form-field">
           <span>Celular</span>
           <input value={celular} onChange={(e) => setCelular(e.target.value.replaceAll(/\D/g, ''))} inputMode="numeric" placeholder="Ej. 3001234567" />

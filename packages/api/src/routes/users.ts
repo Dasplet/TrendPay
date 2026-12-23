@@ -1,9 +1,11 @@
-import { Router, Request, Response } from 'express';
+import { Router, Request, Response, NextFunction } from 'express';
 import { z } from 'zod';
 import { prisma } from '../index';
 import { authenticate } from '../middleware/auth';
 import { logger } from '../utils/logger';
 import { INCLUDE_BILLETERA, datosBilletera } from '../utils/cuentas';
+import { exigir2fa } from '../utils/verificacion2fa';
+import { pinValido } from './auth';
 
 const router = Router();
 
@@ -44,7 +46,26 @@ const updateProfileSchema = z.object({
   ciudad: z.string().max(80).optional().nullable(),
 });
 
-router.put('/profile', authenticate, async (req: Request, res: Response) => {
+// Al correo llegan los códigos de la verificación en dos pasos: cambiarlo pide el PIN y, si la verificación está encendida,
+// también un código enviado al correo actual. Los demás datos se guardan sin nada de esto.
+async function protegerCambioDeCorreo(req: Request, res: Response, next: NextFunction) {
+  const nuevo = req.body?.correo;
+  if (nuevo === undefined || !updateProfileSchema.safeParse(req.body).success) return next(); // datos inválidos: los rechaza la ruta
+  try {
+    const user = await prisma.user.findUnique({ where: { id: req.user!.id }, select: { correo: true } });
+    if (!user || user.correo === nuevo) return next();
+    if (!req.body?.pin) return res.status(400).json({ ok: false, requierePin: true, mensaje: 'Ingresa tu PIN para cambiar el correo' });
+    const pin = await pinValido(req.user!.id, req.body.pin);
+    // Nunca 401: la web lo toma como sesión vencida y repite la petición, y un solo PIN errado contaría dos veces
+    if (!pin.ok) return res.status(pin.status === 401 ? 400 : pin.status).json({ ok: false, requierePin: true, mensaje: pin.mensaje });
+    return exigir2fa(req, res, next);
+  } catch (err: any) {
+    logger.error('Error validando el cambio de correo', { err: err.message, userId: req.user?.id });
+    res.status(500).json({ ok: false, mensaje: 'Error actualizando perfil' });
+  }
+}
+
+router.put('/profile', authenticate, protegerCambioDeCorreo, async (req: Request, res: Response) => {
   const parse = updateProfileSchema.safeParse(req.body);
   if (!parse.success) return res.status(400).json({ ok: false, mensaje: 'Datos inválidos' });
 
