@@ -56,8 +56,7 @@ async function protegerCambioDeCorreo(req: Request, res: Response, next: NextFun
     if (!user || user.correo === nuevo) return next();
     if (!req.body?.pin) return res.status(400).json({ ok: false, requierePin: true, mensaje: 'Ingresa tu PIN para cambiar el correo' });
     const pin = await pinValido(req.user!.id, req.body.pin);
-    // Nunca 401: la web lo toma como sesión vencida y repite la petición, y un solo PIN errado contaría dos veces
-    if (!pin.ok) return res.status(pin.status === 401 ? 400 : pin.status).json({ ok: false, requierePin: true, mensaje: pin.mensaje });
+    if (!pin.ok) return res.status(pin.status).json({ ok: false, requierePin: true, mensaje: pin.mensaje });
     return exigir2fa(req, res, next);
   } catch (err: any) {
     logger.error('Error validando el cambio de correo', { err: err.message, userId: req.user?.id });

@@ -370,7 +370,7 @@ describe('Withdrawals API', () => {
           const sinPin = await pedir(user);
           expect(sinPin.status).toBe(400);
           expect(sinPin.body.requierePin).toBe(true);
-          expect((await pedir(user, { pin: '9999' })).status).toBe(401);
+          expect((await pedir(user, { pin: '9999' })).status).toBe(400); // no 401: la web repetiría la petición y contaría dos fallos
           expect(mockIniciar).not.toHaveBeenCalled();
           expect(await prisma.withdrawal.count({ where: { userId: user.id } })).toBe(0);
           expect(await saldoDe(user.id)).toBe(100000);

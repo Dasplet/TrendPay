@@ -51,7 +51,7 @@ describe('Verificación en dos pasos (2FA)', () => {
     it('no se enciende con el PIN equivocado, y los fallos cuentan para el bloqueo de la cuenta', async () => {
       const u = await crearUsuarioDePrueba();
       const r = await post(u, 'solicitar', { proposito: 'activar', pin: '0000' });
-      expect(r.status).toBe(401);
+      expect(r.status).toBe(400);
       expect(sendOtpEmail).not.toHaveBeenCalled();
       expect((await prisma.user.findUniqueOrThrow({ where: { id: u.id } })).intentosPin).toBe(1);
     });
@@ -67,10 +67,10 @@ describe('Verificación en dos pasos (2FA)', () => {
 
     it('para apagarla se pide el PIN y un código nuevo del correo', async () => {
       const u = await conDosPasos();
-      expect((await post(u, 'solicitar', { proposito: 'desactivar', pin: '9999' })).status).toBe(401);
+      expect((await post(u, 'solicitar', { proposito: 'desactivar', pin: '9999' })).status).toBe(400);
       expect((await post(u, 'solicitar', { proposito: 'desactivar', pin: '1234' })).status).toBe(200);
 
-      expect((await post(u, 'desactivar', { pin: '9999', codigo: ultimoCodigo() })).status).toBe(401);
+      expect((await post(u, 'desactivar', { pin: '9999', codigo: ultimoCodigo() })).status).toBe(400);
       expect(await estado(u.id)).toBe(true);
 
       const ok = await post(u, 'desactivar', { pin: '1234', codigo: ultimoCodigo() });

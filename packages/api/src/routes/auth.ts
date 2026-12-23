@@ -466,7 +466,8 @@ router.get('/2fa/estado', authenticate, async (req: Request, res: Response) => {
   } catch { res.status(500).json({ ok: false }); }
 });
 
-// Comprueba el PIN contando los fallos igual que el login (5 fallos bloquean la cuenta 30 minutos)
+// Comprueba el PIN contando los fallos igual que el login (5 fallos bloquean la cuenta 30 minutos).
+// Un PIN errado responde 400 y nunca 401: la web toma el 401 como sesión vencida y repite la petición, y el fallo contaría dos veces.
 export async function pinValido(userId: string, pin: unknown): Promise<{ ok: true } | { ok: false; status: number; mensaje: string }> {
   const parse = pinSchema.safeParse(pin);
   if (!parse.success) return { ok: false, status: 400, mensaje: 'Ingresa tu PIN de 4 dígitos' };
@@ -474,7 +475,7 @@ export async function pinValido(userId: string, pin: unknown): Promise<{ ok: tru
   if (!user) return { ok: false, status: 404, mensaje: 'Usuario no encontrado' };
   const bloqueo = checkAccountBlocked(user);
   if (bloqueo) return { ok: false, status: 423, mensaje: bloqueo };
-  if (!(await bcrypt.compare(parse.data, user.pinHash))) return { ok: false, status: 401, mensaje: await registerFailedPinAttempt(user.id, user.intentosPin) };
+  if (!(await bcrypt.compare(parse.data, user.pinHash))) return { ok: false, status: 400, mensaje: await registerFailedPinAttempt(user.id, user.intentosPin) };
   if (user.intentosPin > 0) await prisma.user.update({ where: { id: user.id }, data: { intentosPin: 0 } });
   return { ok: true };
 }

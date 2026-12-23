@@ -39,7 +39,9 @@ api.interceptors.response.use(
         return api(original);
       }
     }
-    if (error.response?.status === 401 && !original._retry) {
+    // Al iniciar sesión un 401 es un PIN o código errado, no una sesión vencida: repetirlo contaría dos fallos
+    const esIngreso = /^\/auth\/(passkey\/)?login/.test(original?.url ?? '');
+    if (error.response?.status === 401 && !original._retry && !esIngreso) {
       if (isRefreshing) {
         return new Promise((resolve, reject) => {
           failedQueue.push({ resolve, reject });
