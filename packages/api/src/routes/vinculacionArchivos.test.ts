@@ -44,6 +44,14 @@ describe('Documentos de vinculación guardados en la base de datos', () => {
     expect(decryptBuffer(guardado).equals(PDF)).toBe(true);
   });
 
+  it('conserva las tildes y las eñes del nombre del archivo', async () => {
+    const { token } = await solicitudConCedula();
+    const nombre = 'Cédula ñandú.pdf';
+    const subida = await request(app).post(`/api/vinculacion/${token}/documentos/cedula_rep_legal`).attach('archivo', PDF, nombre);
+    expect(subida.status).toBe(200);
+    expect((await prisma.vinculacionDocumento.findFirstOrThrow({ where: { tipo: 'cedula_rep_legal' } })).nombreOriginal).toBe(nombre);
+  });
+
   it('el administrador abre el documento con un enlace temporal y recibe el archivo original', async () => {
     const { auth, id, admin } = await solicitudConCedula();
     const enlace = await request(app).get(`/api/admin/vinculaciones/${id}/documentos/cedula_rep_legal/archivo`).set(auth);

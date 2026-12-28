@@ -11,7 +11,7 @@ import { hashToken, documentosConEstado, contratoPendiente, resumenContrato, gua
 const router = Router();
 
 const MAX_BYTES = 8 * 1024 * 1024;
-const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: MAX_BYTES, files: 1, fields: 4 } });
+const upload = multer({ storage: multer.memoryStorage(), defParamCharset: 'utf8', limits: { fileSize: MAX_BYTES, files: 1, fields: 4 } });
 
 // Rutas sin sesión: se limitan por IP para evitar abuso del enlace.
 const limitador = rateLimit({
