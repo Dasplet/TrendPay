@@ -2,6 +2,7 @@ import type { Prisma } from '@prisma/client';
 import { prisma } from '../index';
 import { filtroDeBusqueda, montoDeBusqueda, ticketDe } from './buscarTransacciones';
 import { motivoDe } from './rechazos';
+import { leerCliente, type ClienteWeb } from './clienteWeb';
 
 // ══════════════════════════════════════
 // TRANSACCIONES DEL PANEL DE ADMINISTRACIÓN, CON FILTROS COMBINADOS (fechas + tipo + estado + búsqueda)
@@ -125,19 +126,28 @@ export async function listarTransacciones(f: FiltrosTx) {
     dondeCobro ? prisma.cobroDatafono.count({ where: dondeCobro }) : 0,
   ]);
 
+  // Quién pagó cada venta en línea (está en el cobro al que apunta el movimiento)
+  const cobroDe = (t: (typeof txs)[number]) => (t.categoria === 'pago_web' ? (t.metadata as { cobroId?: string } | null)?.cobroId : undefined);
+  const idsWeb = txs.map(cobroDe).filter((id): id is string => !!id);
+  const clientes = new Map<string, ClienteWeb | null>();
+  for (let i = 0; i < idsWeb.length; i += 1000) {
+    const lote = await prisma.cobroDatafono.findMany({ where: { id: { in: idsWeb.slice(i, i + 1000) }, clienteCif: { not: null } }, select: { id: true, clienteCif: true } });
+    for (const c of lote) clientes.set(c.id, leerCliente(c.clienteCif));
+  }
+
   const filas = [
     ...txs.map((t) => ({
       id: t.id, comision_pct: Number(t.comisionPct), codigo: t.codigo, categoria: t.categoria, descripcion: t.descripcion,
       monto_neto: Number(t.montoNeto), monto_bruto: Number(t.montoBruto), comision_valor: Number(t.comisionValor),
       status: reversados.has(t.id) ? 'rechazada' : t.status, created_at: t.createdAt, usuario_nombre: t.user.nombre, usuario_cedula: t.user.cedula,
-      ticket: ticketDe(t.metadata), sin_movimiento: false, motivo: null as string | null,
+      ticket: ticketDe(t.metadata), sin_movimiento: false, motivo: null as string | null, cliente: clientes.get(cobroDe(t) ?? '') ?? null,
     })),
     // Intentos: el valor va en monto_bruto; monto_neto y comisión en 0 porque no movieron plata
     ...pagos.map((p) => ({
       id: p.id, comision_pct: 0, codigo: p.reference.slice(-8).toUpperCase(), categoria: 'consigna', descripcion: NOMBRE_METODO[p.metodo] ?? p.metodo,
       monto_neto: 0, monto_bruto: Number(p.monto), comision_valor: 0,
       status: p.estado === 'rechazado' ? 'rechazada' : 'pendiente', created_at: p.createdAt, usuario_nombre: p.user.nombre, usuario_cedula: p.user.cedula,
-      ticket: p.ticketNumber, sin_movimiento: true, motivo: p.estado === 'rechazado' ? motivoDe(p.metodo, p.motivoRechazo, p.estadoKushkiRechazo) : 'Esperando el pago',
+      ticket: p.ticketNumber, sin_movimiento: true, motivo: p.estado === 'rechazado' ? motivoDe(p.metodo, p.motivoRechazo, p.estadoKushkiRechazo) : 'Esperando el pago', cliente: null,
     })),
     ...cobros.map((c) => {
       const link = c.terminal.serial.startsWith('LINK-');
@@ -147,7 +157,7 @@ export async function listarTransacciones(f: FiltrosTx) {
         descripcion: `${link ? 'Pago por Smartlink' : web ? 'Pago en la página web' : 'Cobro con datáfono'} · ${c.terminal.alias}`,
         monto_neto: 0, monto_bruto: Number(c.monto), comision_valor: 0,
         status: ESTADOS_COBRO.pendiente.includes(c.estado) ? 'pendiente' : 'rechazada', created_at: c.createdAt, usuario_nombre: c.user.nombre, usuario_cedula: c.user.cedula,
-        ticket: c.ticketNumber, sin_movimiento: true, motivo: c.detalle ?? MOTIVO_COBRO[c.estado] ?? null,
+        ticket: c.ticketNumber, sin_movimiento: true, motivo: c.detalle ?? MOTIVO_COBRO[c.estado] ?? null, cliente: leerCliente(c.clienteCif),
       };
     }),
   ].sort((a, b) => b.created_at.getTime() - a.created_at.getTime()).slice(0, f.limite);

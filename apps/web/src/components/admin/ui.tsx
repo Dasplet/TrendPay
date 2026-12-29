@@ -197,9 +197,9 @@ export function SelectIcono({ icono, nombre, detalle, value, disabled, onChange,
   Readonly<{ icono: ReactNode; nombre: string; detalle?: string; value: string; disabled?: boolean; onChange: (valor: string) => void; children: ReactNode }>) {
   const ayuda = useAyuda();
   return (
-    <span className="adm-btn adm-btn-default adm-btn-icono adm-select-icono" onMouseDown={ayuda.ocultar} {...ayuda.eventos}>
+    <span className="adm-btn adm-btn-default adm-btn-icono adm-select-icono">
       {icono}<span className="adm-btn-texto">{nombre}</span>
-      <select value={value} disabled={disabled} aria-label={nombre} onChange={(e) => { ayuda.ocultar(); onChange(e.target.value); }}>{children}</select>
+      <select value={value} disabled={disabled} aria-label={nombre} onMouseDown={ayuda.ocultar} {...ayuda.eventos} onChange={(e) => { ayuda.ocultar(); onChange(e.target.value); }}>{children}</select>
       {ayuda.burbuja(nombre, detalle)}
     </span>
   );

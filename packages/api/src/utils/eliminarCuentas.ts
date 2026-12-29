@@ -115,6 +115,7 @@ export async function finalizarEliminacion(userId: string, adminId: string | nul
       data: { nombreTitular: '[eliminado]', numeroCuenta: anonimo, cedulaTitular: anonimo, tipoCuenta: '[eliminado]', bancoNombre: '[eliminado]', payoutRespuestas: Prisma.DbNull, notasAdmin: null, motivo: null, concepto: null },
     });
     await tx.transaction.updateMany({ where: { userId }, data: { metadata: Prisma.DbNull } });
+    await tx.cobroDatafono.updateMany({ where: { userId }, data: { clienteCif: null } });
 
     // Auditoría de la cuenta (lo que se hizo sobre ella): no queda nada de esta persona
     await tx.auditLog.deleteMany({ where: { tabla: 'users', registroId: userId } });

@@ -53,6 +53,48 @@ describe('Pagos de la página web (Kushki, tarjeta no presente) en la cuenta de 
     });
   });
 
+  describe('datos de quien pagó', () => {
+    const PSE = { payment_method: 'transfer', payment_submethod_type: 'TRANSFER IN', approval_code: '900000001', client_name: 'Ana Ficticia', document_number: '1000000001', email: 'ana@ejemplo.test', bank_name: 'NU' };
+    const CLIENTE = { nombre: 'Ana Ficticia', documento: '1000000001', correo: 'ana@ejemplo.test', banco: 'NU', cus: '900000001' };
+    const cobros = async (u: any) => (await request(app).get('/api/datafonos/cobros').set('Authorization', `Bearer ${tokenPara(u)}`)).body.cobros as any[];
+
+    it('se guardan cifrados y los ven la tienda web, la empresa y el administrador, no las otras tiendas', async () => {
+      const { e, sanJuan, web } = await cool();
+      const admin = await crearUsuarioDePrueba({ rol: 'admin' });
+      respuesta([pago(PSE)]);
+      await sincronizarEmpresa(web.id, { desdeMs: hace1h() });
+
+      const fila = await prisma.cobroDatafono.findFirstOrThrow();
+      expect(fila.clienteCif).toBeTruthy();
+      expect(fila.clienteCif).not.toContain('Ana');
+      expect((await cobros(web))[0].cliente).toEqual(CLIENTE);
+      expect((await cobros(e))[0].cliente).toEqual(CLIENTE);
+      expect(await cobros(sanJuan)).toHaveLength(0);
+      const r = await request(app).get('/api/admin/transactions').set('Authorization', `Bearer ${tokenPara(admin)}`);
+      expect(r.body.transacciones[0].cliente).toEqual(CLIENTE);
+    });
+
+    it('una venta ya registrada sin esos datos los recibe después, sin acreditarse otra vez', async () => {
+      const { e, web } = await cool();
+      const p = pago();
+      respuesta([p]);
+      await sincronizarEmpresa(web.id, { desdeMs: hace1h() });
+      const saldo = await saldoDe(e.id);
+      expect((await cobros(web))[0].cliente).toBeNull();
+      respuesta([{ ...p, ...PSE }]);
+      await sincronizarEmpresa(web.id, { desdeMs: hace1h() });
+      expect((await cobros(web))[0].cliente).toEqual(CLIENTE);
+      expect(await saldoDe(e.id)).toBe(saldo);
+      expect(await prisma.cobroDatafono.count()).toBe(1);
+    });
+
+    it('acepta camelCase, y con tarjeta muestra la aprobación en vez del CUS', () => {
+      expect(itemWebAAviso({ paymentMethod: 'card', approvalCode: '065738', cardHolderName: 'Luis Ficticio', issuingBank: 'Banco X', metadata: '{"email":"luis@ejemplo.test"}' }).cliente)
+        .toEqual({ nombre: 'Luis Ficticio', correo: 'luis@ejemplo.test', banco: 'Banco X', aprobacion: '065738' });
+      expect(itemWebAAviso({ ticket_number: '1', approval_code: '1' }).cliente).toBeNull();
+    });
+  });
+
   describe('sincronización', () => {
     it('cada pago aprobado de la web acredita la billetera de la empresa y queda SOLO en la cuenta web, con la comisión de datáfonos', async () => {
       const { e, sanJuan, web } = await cool();

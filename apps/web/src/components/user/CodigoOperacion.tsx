@@ -5,6 +5,7 @@ import { ShieldCheck } from 'lucide-react';
 import { authApi } from '@/lib/api';
 import { registrarPedirCodigo } from '@/lib/codigo2fa';
 import { ThemeButton } from '@/components/user/UserTheme';
+import { enfocar } from '@/lib/enfocar';
 
 // Ventana que pide el código de verificación (2FA) del correo cuando el usuario tiene la verificación encendida y hace una
 // operación sensible: enviar dinero, retirar, cambiar el PIN o manejar sus cuentas de banco. Vive en el layout del usuario.
@@ -57,7 +58,7 @@ export function CodigoOperacion() {
           <label className="tp-form-field">
             <span>Código de 6 dígitos</span>
             <input
-              autoFocus
+              ref={enfocar}
               value={codigo}
               onChange={(e) => setCodigo(e.target.value.replaceAll(/\D/g, '').slice(0, 6))}
               inputMode="numeric"

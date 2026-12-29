@@ -8,6 +8,7 @@ import { ShieldCheck, ShieldOff } from 'lucide-react';
 import { authApi } from '@/lib/api';
 import { useAuthStore } from '@/store/authStore';
 import { ThemeButton, UserModal } from '@/components/user/UserTheme';
+import { enfocar } from '@/lib/enfocar';
 
 type Paso = 'inicio' | 'codigo';
 
@@ -71,7 +72,7 @@ export default function Verificacion2faPage() {
             <div className="tp-modal-content">
             <label className="tp-form-field">
               <span>Código de 6 dígitos</span>
-              <input autoFocus value={codigo} onChange={(e) => setCodigo(e.target.value.replaceAll(/\D/g, '').slice(0, 6))} inputMode="numeric" autoComplete="one-time-code" placeholder="••••••" />
+              <input ref={enfocar} value={codigo} onChange={(e) => setCodigo(e.target.value.replaceAll(/\D/g, '').slice(0, 6))} inputMode="numeric" autoComplete="one-time-code" placeholder="••••••" />
             </label>
             <ThemeButton tone={activo ? 'danger' : 'primary'} disabled={codigo.length !== 6 || confirmar.isPending} onClick={() => confirmar.mutate()}>
               {confirmar.isPending ? 'Verificando…' : activo ? 'Desactivar verificación' : 'Activar verificación'}

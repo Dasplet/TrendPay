@@ -5,6 +5,7 @@ import { logger } from './logger';
 import { AMBIENTES_KUSHKI, KushkiError } from './kushki';
 import { businessCodeDeTitular } from './kushkiOne';
 import { procesarAvisoTerminal, terminalDelAviso, serialesDelAviso, claveDelAviso } from './ventasTerminal';
+import { completarCliente } from './clienteWeb';
 import { buscarTransaccionesWeb, itemWebAAviso, terminalWeb, terminalLink, esPagoPorLink } from './ventasWeb';
 import { identificarPendientesDeTodas } from './identificarDatafonos';
 import { emparejarMarcasDeTodas } from './marcasCaja';
@@ -210,6 +211,7 @@ export async function sincronizarEmpresa(duenoId: string, opciones: { desdeMs?: 
       // Una venta ya registrada se salta; un reembolso (que comparte el ticket de la venta que anula en su campo aparte) sigue su camino normal
       if ((clave && yaRegistradas.has(clave)) || (typeof item?.ticket_number === 'string' && ticketsRegistrados.has(item.ticket_number))) {
         resumen.repetidas += 1;
+        if (canalWeb) await completarCliente(item, claveDelAviso(item)).catch(() => {});
         // Un pago por link de pago que quedó registrado como "Página web" (antes de separarlos) se pasa a "Smartlink"
         if (canalWeb && esPagoPorLink(item)) await pasarALink(item, await (enlace.terminal ??= await terminalLink(titularId, sedeFija))).catch(() => {});
         continue;

@@ -2,8 +2,10 @@ import request from 'supertest';
 import app, { prisma } from '../index';
 import { limpiarBaseDeDatos, crearUsuarioDePrueba, crearSubcuentaDePrueba, tokenPara } from '../tests/testUtils';
 import { parsearCsvKushki, canalDeFila } from '../utils/importarVentas';
+import { leerCliente } from '../utils/clienteWeb';
 
 const URL = (id: string) => `/api/datafonos/admin/empresas/${id}/importar-ventas`;
+
 
 // Reporte real de Kushki de la página web (pagos en línea): una tarjeta aprobada, una tarjeta rechazada sin número de ticket,
 // un PSE aprobado y un PSE rechazado. Es el formato exacto de la consola: columnas separadas por "|" y metadata con comillas dentro.
@@ -64,6 +66,17 @@ describe('Importar el reporte de transacciones de Kushki (.csv)', () => {
     const res = await subir(token, web.id, reporteWeb);
     expect(res.status).toBe(200);
     expect(res.body.resumen).toMatchObject({ filas: 4, ventas: 2, ventasWeb: 2, ventasDatafono: 0, reembolsos: 0, errores: 0, montoVentas: 195460, ignoradas: 2 });
+
+    // Quién pagó, tal como lo trae el reporte. Volver a importarlo completa las ventas que no lo tenían.
+    const clientes = async () => (await prisma.cobroDatafono.findMany({ where: { estado: 'aprobado' }, orderBy: { createdAt: 'asc' } })).map((c) => leerCliente(c.clienteCif));
+    const esperados = [
+      { documento: '1152446854', correo: 'ihquezc@hotmail.com', cus: '854102555' },
+      { nombre: 'Sara Grisales', correo: 'sygalo98@gmail.com', banco: 'Bancolombia S.A.', aprobacion: '065738' },
+    ];
+    expect(await clientes()).toEqual(esperados);
+    await prisma.cobroDatafono.updateMany({ data: { clienteCif: null } });
+    expect((await subir(token, web.id, reporteWeb)).body.resumen).toMatchObject({ ventas: 0, repetidas: 2 });
+    expect(await clientes()).toEqual(esperados);
 
     // 65.300 − 4% (2.612) + 130.160 − 4% (5.206)
     expect(await saldoDe(e.id)).toBe(62688 + 124954);

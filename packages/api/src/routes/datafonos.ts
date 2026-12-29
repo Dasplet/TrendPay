@@ -20,6 +20,7 @@ import { terminalDelAviso, webhookSecretDeTitular, procesarAvisoTerminal, claveD
 import { encrypt } from '../utils/security';
 import { sincronizarEmpresa } from '../utils/sincronizarVentas';
 import { canalDeTerminal } from '../utils/ventasWeb';
+import { leerCliente } from '../utils/clienteWeb';
 import { identificarDatafonos, PREFIJO_SIN_IDENTIFICAR } from '../utils/identificarDatafonos';
 import { emparejarMarcas } from '../utils/marcasCaja';
 import { importarVentasCsv } from '../utils/importarVentas';
@@ -52,6 +53,7 @@ const mapCobro = (c: CobroConTerminal) => ({
   tipo: c.tipo,       // cobro | reembolso
   origen: c.origen,   // terminal (digitado en el datáfono) | trendpay
   canal: canalDeTerminal(c.terminal), // de dónde vino: un datáfono, la página web o un Smartlink
+  cliente: leerCliente(c.clienteCif), // quién pagó en línea (solo página web y Smartlinks)
   creado: c.createdAt,
 });
 

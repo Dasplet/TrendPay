@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { datafonosApi } from '@/lib/api';
 import { EmptyState, fmtCOP } from '@/components/user/UserTheme';
+import { ClientePago, type ClienteWeb } from '@/components/ClientePago';
 import { Opciones, Panel, PanelCabecera, fmtFecha } from '@/components/user/piezas';
 
 interface Fila { cobros: number; bruto: number; comision: number; neto: number }
@@ -12,7 +13,7 @@ interface Tienda extends Fila { empresa: string; sedeId: string | null; nombre: 
 interface Resumen { total: Fila; porCanal?: { datafono: Fila; web: Fila; link?: Fila; qr?: Fila }; tiendas: Tienda[] }
 interface Movimiento {
   id: string; estado: string; monto: number; neto?: number; terminal: string; tipo: 'cobro' | 'reembolso'; creado: string;
-  ticketNumber: string | null; canal?: CanalVenta;
+  ticketNumber: string | null; canal?: CanalVenta; cliente?: ClienteWeb | null;
 }
 
 type CanalVenta = 'datafono' | 'web' | 'link' | 'qr';
@@ -52,6 +53,7 @@ export default function MisVentasPage() {
 
   const resumen = resumenQ.data;
   const movimientos = (movimientosQ.data ?? []).filter((m) => m.estado === 'aprobado' || m.estado === 'reembolsado');
+  const hayClientes = movimientos.some((m) => m.cliente); // solo los pagos en línea traen los datos de quien pagó
   const hayComision = (resumen?.total.comision ?? 0) > 0;
   const plural = (n: number, uno: string, varios: string) => `${n} ${n === 1 ? uno : varios}`;
 
@@ -174,7 +176,7 @@ export default function MisVentasPage() {
             <div className="tp-desktop-table tp-tabla-ancha">
               <table className="tp-tabla">
                 <thead>
-                  <tr><th>Fecha</th><th>Punto de venta</th><th>Origen</th><th>Tipo</th><th>Ticket</th><th className="tp-num">Monto</th></tr>
+                  <tr><th>Fecha</th><th>Punto de venta</th><th>Origen</th><th>Tipo</th>{hayClientes && <th>Cliente</th>}<th>Ticket</th><th className="tp-num">Monto</th></tr>
                 </thead>
                 <tbody>
                   {movimientos.map((m) => {
@@ -186,6 +188,7 @@ export default function MisVentasPage() {
                         <td>{m.terminal}</td>
                         <td><Canal canal={m.canal} /></td>
                         <td>{reembolso ? 'Reembolso' : anulada ? 'Venta reembolsada' : 'Venta'}</td>
+                        {hayClientes && <td><ClientePago cliente={m.cliente} /></td>}
                         <td className="tp-ref">{m.ticketNumber ?? '—'}</td>
                         <td className="tp-num"><span className={claseMonto(m)}>{reembolso ? '−' : '+'}{fmtCOP(m.monto)}</span></td>
                       </tr>
@@ -214,6 +217,7 @@ export default function MisVentasPage() {
                       <span>{reembolso ? 'Reembolso' : anulada ? 'Venta reembolsada' : 'Venta'}</span>
                       {m.ticketNumber && <span className="tp-ref">Ticket {m.ticketNumber}</span>}
                     </div>
+                    {m.cliente && <ClientePago cliente={m.cliente} />}
                   </div>
                 );
               })}

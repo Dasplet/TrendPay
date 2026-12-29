@@ -3,6 +3,8 @@ function escapeCsvCell(value: unknown): string {
   if (value === null || value === undefined) str = '';
   else if (typeof value === 'object') str = JSON.stringify(value);
   else str = String(value as string | number | boolean | bigint);
+  // Un texto que empieza como fórmula (lo puede escribir un comprador en su nombre) se deja como texto: Excel no lo ejecuta
+  if (typeof value === 'string' && (/^[=@\t\r]/.test(str) || /^[+-](?![\d.,\s]*$)/.test(str))) str = `'${str}`;
   if (/[",\n]/.test(str)) return `"${str.replaceAll('"', '""')}"`;
   return str;
 }

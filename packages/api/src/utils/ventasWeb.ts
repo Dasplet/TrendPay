@@ -1,6 +1,7 @@
 import axios from 'axios';
 import { prisma } from '../index';
 import { AMBIENTES_KUSHKI, KushkiError } from './kushki';
+import { clienteDePago } from './clienteWeb';
 
 // ══════════════════════════════════════
 // PAGOS DE LA PÁGINA WEB (Kushki, tarjeta no presente)
@@ -84,6 +85,7 @@ export function itemWebAAviso(it: any): Record<string, any> {
     payment_brand: primero(it?.payment_brand, it?.paymentBrand),
     payment_method: primero(it?.payment_method, it?.paymentMethod),
     canal_kushki: primero(it?.channel, it?.channelName), // SHOPIFY (tienda en línea), WEBCHECKOUT (Smartlink / link de pago)…
+    cliente: clienteDePago(it),
   };
 }
 

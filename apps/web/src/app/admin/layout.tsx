@@ -99,7 +99,7 @@ export default function AdminLayout({ children }: Readonly<{ children: React.Rea
 
   return (
     <div className="adm-shell">
-      {menuAbierto && <div className="adm-backdrop" onClick={() => setMenuAbierto(false)} />}
+      {menuAbierto && <div className="adm-backdrop" onClick={() => setMenuAbierto(false)} aria-hidden="true" />}
 
       <aside className={`adm-sidebar${menuAbierto ? ' abierto' : ''}`}>
         <div className="tp-sidebar-logo">

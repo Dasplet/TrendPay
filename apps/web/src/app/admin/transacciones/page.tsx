@@ -4,6 +4,7 @@ import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { adminApi } from '@/lib/api';
 import { Panel, PanelHeader, Table, Tr, Td, StatusBadge, Btn, fmt, fmtDate, fmtFecha } from '@/components/admin/ui';
 import { Download, FileSpreadsheet, Search, SlidersHorizontal, X } from 'lucide-react';
+import { ClientePago } from '@/components/ClientePago';
 import { downloadCsv } from '@/lib/exportCsv';
 import { AYUDA_BUSQUEDA } from '@/lib/buscarTransacciones';
 
@@ -87,8 +88,8 @@ export default function TransaccionesPage() {
     setExportando(true); setErrorExportar('');
     try {
       const { data: todo } = await adminApi.transactions({ ...params, limit: 10_000 });
-      downloadCsv('transacciones', ['Referencia', 'Ticket', 'Descripción', 'Usuario', 'Valor', 'Monto', 'Comisión', 'Estado', 'Motivo', 'Fecha'],
-        todo.transacciones.map((t: any) => [t.codigo || '', t.ticket || '', t.descripcion || '', t.usuario_nombre || '', t.monto_bruto || 0, t.monto_neto || 0, t.comision_valor || 0, t.status || '', t.motivo || '', fmtDate(t.created_at)]));
+      downloadCsv('transacciones', ['Referencia', 'Ticket', 'Descripción', 'Usuario', 'Valor', 'Monto', 'Comisión', 'Estado', 'Motivo', 'Fecha', 'Cliente', 'Documento', 'Correo', 'Teléfono', 'Banco', 'CUS / aprobación'],
+        todo.transacciones.map((t: any) => [t.codigo || '', t.ticket || '', t.descripcion || '', t.usuario_nombre || '', t.monto_bruto || 0, t.monto_neto || 0, t.comision_valor || 0, t.status || '', t.motivo || '', fmtDate(t.created_at), t.cliente?.nombre || '', t.cliente?.documento || '', t.cliente?.correo || '', t.cliente?.telefono || '', t.cliente?.banco || '', t.cliente?.cus || t.cliente?.aprobacion || '']));
       if (todo.total > todo.transacciones.length) setErrorExportar(`El archivo trae las ${todo.transacciones.length.toLocaleString('es-CO')} más recientes de ${todo.total.toLocaleString('es-CO')}. Acorta las fechas para bajar el resto.`);
     } catch { setErrorExportar('No se pudo descargar el archivo. Inténtalo de nuevo.'); }
     setExportando(false);
@@ -100,11 +101,12 @@ export default function TransaccionesPage() {
   else if (isError) vacio = 'No se pudieron cargar las transacciones';
   else if (txs.length === 0) vacio = puestos.length || q ? 'Ninguna transacción cumple esos filtros' : 'Sin transacciones';
 
-  const rows = vacio ? <Tr><Td className="adm-vacio" colSpan={7}>{vacio}</Td></Tr> : txs.map((t:any) => (
+  const rows = vacio ? <Tr><Td className="adm-vacio" colSpan={8}>{vacio}</Td></Tr> : txs.map((t:any) => (
     <Tr key={t.id}>
       <Td className="adm-mono">{(t.codigo||'—').slice(0,16)}{t.ticket && <small>Ticket {t.ticket}</small>}</Td>
       <Td className="adm-corte">{t.descripcion}{t.motivo && <small>{t.motivo}</small>}</Td>
       <Td>{t.usuario_nombre||'—'}</Td>
+      <Td><ClientePago cliente={t.cliente} /></Td>
       <Td className="adm-monto"><span className={/^rechazad/.test(t.status) ? 'tp-monto-rechazado' : undefined}>{!t.sin_movimiento && Number.parseFloat(t.monto_neto)>0?'+':''}{fmt((t.sin_movimiento ? t.monto_bruto : t.monto_neto)||0)}</span></Td>
       <Td>{fmt(t.comision_valor||0)}{t.comision_valor > 0 && t.comision_pct != null ? <small>{Number(t.comision_pct)}%</small> : null}</Td>
       <Td><StatusBadge status={t.status} /></Td>
@@ -154,7 +156,7 @@ export default function TransaccionesPage() {
       {errorExportar && <p className="adm-filtros adm-gris" role="status">{errorExportar}</p>}
 
       <div style={{ opacity: isPlaceholderData ? .5 : 1 }}>
-        <Table headers={['Referencia','Descripción','Usuario','Monto','Comisión','Estado','Fecha']} numericas={['Monto','Comisión']}>
+        <Table headers={['Referencia','Descripción','Usuario','Cliente','Monto','Comisión','Estado','Fecha']} numericas={['Monto','Comisión']}>
           {rows}
         </Table>
       </div>

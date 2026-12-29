@@ -6,6 +6,7 @@ import { useAuthStore } from '@/store/authStore';
 import { AlertCircle, Delete, Fingerprint } from 'lucide-react';
 import { biometriaActivadaAqui, dispositivoSoportaBiometria } from '@/lib/biometria';
 import { ThemeToggle } from '@/components/ThemeToggle';
+import { enfocar } from '@/lib/enfocar';
 
 export default function LoginPage() {
   const router   = useRouter();
@@ -140,7 +141,7 @@ export default function LoginPage() {
                   className="tp-codigo"
                   type="tel"
                   inputMode="numeric"
-                  autoFocus
+                  ref={enfocar}
                   maxLength={6}
                   placeholder="000000"
                   value={otp}

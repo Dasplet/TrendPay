@@ -526,6 +526,8 @@ model CobroDatafono {
   detalle              String?
   transactionReference String?  @map("transaction_reference")
   ticketNumber         String?  @unique @map("ticket_number")
+  // Pagos en línea: quién pagó (nombre, documento, correo, banco, CUS), en JSON cifrado
+  clienteCif           String?  @map("cliente_cif")
   createdAt            DateTime @default(now()) @map("created_at")
   updatedAt            DateTime @updatedAt @map("updated_at")
 

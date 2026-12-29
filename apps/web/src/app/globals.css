@@ -432,6 +432,9 @@ input::placeholder { color: rgba(174,147,170,.5); }
 .tp-tabla tbody tr:last-child td { border-bottom: 0; }
 .tp-tabla tbody tr:hover { background: rgba(var(--adm-fg-rgb), .03); }
 .tp-tabla .tp-num { text-align: right; }
+.tp-cliente { display: grid; gap: 1px; min-width: 180px; overflow-wrap: anywhere; }
+.tp-cliente small { display: block; font-size: 12px; line-height: 16px; color: var(--adm-muted); }
+.tp-hist-card .tp-cliente { margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--tp-linea); font-size: 13px; }
 .tp-tabla td.tp-num { font-weight: 600; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .tp-tabla .tp-ref { font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size: 12px; line-height: 16px; color: var(--adm-muted); white-space: nowrap; }
 .tp-tabla .tp-desc { max-width: 360px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

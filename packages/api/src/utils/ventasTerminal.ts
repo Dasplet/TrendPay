@@ -5,6 +5,7 @@ import { genCodigo, decrypt } from './security';
 import { logger } from './logger';
 import { comisionDatafonoDeEmpresa } from './datafonos';
 import { comisionDatafono, comisionFijaPesos } from './comision';
+import { cifrarCliente } from './clienteWeb';
 import { pasarAlDatafono, PREFIJO_SIN_IDENTIFICAR } from './identificarDatafonos';
 
 // ══════════════════════════════════════
@@ -48,7 +49,7 @@ export function montoDelAviso(b: Aviso): number | null {
 // Cuándo se hizo la transacción según Kushki (no cuándo llegó a TrendPay): importa para los resúmenes por día y el orden del historial
 export function fechaDelAviso(b: Aviso): Date {
   const crudo = b?.created ?? b?.transaction_date;
-  let ms = NaN;
+  let ms = Number.NaN;
   if (typeof crudo === 'number') ms = crudo;
   else if (typeof crudo === 'string') ms = /^\d{10,13}$/.test(crudo) ? Number(crudo) : Date.parse(crudo);
   if (Number.isFinite(ms) && ms < 1e11) ms *= 1000; // segundos
@@ -114,7 +115,7 @@ async function registrarVenta(terminal: TerminalKushki, b: Aviso, clave: string,
       const cobro = await tx.cobroDatafono.create({
         data: {
           terminalId: terminal.id, userId, clientTransactionId: `terminal:${clave}`, monto, comisionPct: pct, comisionFija: fija, estado: 'aprobado',
-          estadoTerminal: 'APPROVAL', origen: 'terminal', tipo: 'cobro', createdAt: fecha,
+          estadoTerminal: 'APPROVAL', origen: 'terminal', tipo: 'cobro', createdAt: fecha, clienteCif: esWeb(terminal) ? cifrarCliente(b.cliente) : null,
           transactionReference: texto(b.transaction_reference) ?? clave, ticketNumber: texto(b.ticket_number, 40),
         },
       });
@@ -154,7 +155,7 @@ async function registrarRechazo(terminal: TerminalKushki, b: Aviso): Promise<Res
     await prisma.cobroDatafono.create({
       data: {
         terminalId: terminal.id, userId: terminal.sedeId ?? terminal.titularId, clientTransactionId: `terminal:${clave}`, monto, estado: 'rechazado',
-        estadoTerminal: 'DECLINED', origen: 'terminal', tipo: 'cobro', createdAt: fechaDelAviso(b),
+        estadoTerminal: 'DECLINED', origen: 'terminal', tipo: 'cobro', createdAt: fechaDelAviso(b), clienteCif: esWeb(terminal) ? cifrarCliente(b.cliente) : null,
         transactionReference: texto(b.transaction_reference) ?? clave, ticketNumber: texto(b.ticket_number, 40),
         // Lo que dijo Kushki o el banco, si lo trae (nunca datos de la tarjeta)
         detalle: texto(b.response_text) ?? texto(b.processor_response_text) ?? texto(b.message) ?? null,

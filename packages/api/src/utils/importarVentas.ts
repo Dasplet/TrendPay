@@ -1,8 +1,9 @@
 import { prisma } from '../index';
 import { logger } from './logger';
-import { procesarAvisoTerminal, fechaDelAviso, type OpcionesAviso } from './ventasTerminal';
+import { procesarAvisoTerminal, fechaDelAviso, claveDelAviso, type OpcionesAviso } from './ventasTerminal';
 import { terminalSinIdentificar } from './sincronizarVentas';
 import { terminalWeb } from './ventasWeb';
+import { clienteDePago, completarCliente } from './clienteWeb';
 
 // Importa un reporte de transacciones de la consola de Kushki (archivo .csv con columnas separadas por "|"): sirve para reflejar en
 // TrendPay lo que ya ocurrió y no se vio (antes de la sincronización, o porque se borró al limpiar).
@@ -50,6 +51,7 @@ function filaAAviso(f: Fila): (Record<string, any> & { canal: CanalFila }) | nul
     request_amount: Number(f.request_amount),
     created: f.created, merchant_id: f.merchant_id, merchant_name: f.merchant_name,
     payment_brand: f.payment_brand, masked_credit_card: f.masked_credit_card,
+    cliente: clienteDePago(f),
   };
 }
 
@@ -87,7 +89,10 @@ export async function importarVentasCsv(duenoId: string, texto: string, opciones
         resumen.ventas += 1; resumen.montoVentas += Number(aviso.approved_transaction_amount);
         if (canal === 'web') resumen.ventasWeb += 1; else resumen.ventasDatafono += 1;
       } else if (r.detalle.startsWith('reembolso aprobado')) { resumen.reembolsos += 1; resumen.montoReembolsos += Number(aviso.approved_transaction_amount); }
-      else if (r.detalle.includes('repetid')) resumen.repetidas += 1;
+      else if (r.detalle.includes('repetid')) {
+        resumen.repetidas += 1;
+        if (canal === 'web') await completarCliente(aviso, claveDelAviso(aviso)); // la venta ya estaba: solo se le agregan los datos del cliente
+      }
       else resumen.ignoradas += 1;
     } catch (err: any) {
       resumen.errores += 1;
