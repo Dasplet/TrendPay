@@ -9,6 +9,7 @@ import { completarCliente } from './clienteWeb';
 import { buscarTransaccionesWeb, itemWebAAviso, terminalWeb, terminalLink, esPagoPorLink } from './ventasWeb';
 import { identificarPendientesDeTodas } from './identificarDatafonos';
 import { emparejarMarcasDeTodas } from './marcasCaja';
+import { sinBarraFinal } from './url';
 
 // ══════════════════════════════════════
 // SINCRONIZAR LAS VENTAS DEL DATÁFONO (sin webhook)
@@ -31,7 +32,7 @@ const SOLAPE_MS = 15 * 60_000; // se vuelve a mirar un poco hacia atrás por si 
 // mirar 3 días hacia atrás en cada vuelta; lo que ya está registrado se salta sin tocar nada.
 const SOLAPE_WEB_MS = 3 * 86_400_000;
 
-const baseUrl = () => (process.env.KUSHKI_POS_BASE_URL || AMBIENTES_KUSHKI.produccion).replace(/\/+$/, '');
+const baseUrl = () => sinBarraFinal(process.env.KUSHKI_POS_BASE_URL || AMBIENTES_KUSHKI.produccion);
 
 export async function buscarTransaccionesPos(llavePrivada: string, desdeMs: number, hastaMs: number): Promise<any[]> {
   const items: any[] = [];

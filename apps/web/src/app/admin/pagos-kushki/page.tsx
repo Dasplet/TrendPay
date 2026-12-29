@@ -32,7 +32,7 @@ export default function PagosKushkiPage() {
     onSuccess: ({ data: res }) => {
       const r = res.resumen;
       toast.success(`Conciliación: ${r.revisados} revisados · ${r.completados} acreditados · ${r.rechazados} rechazados · ${r.pendientes} siguen pendientes${r.errores ? ` · ${r.errores} con error` : ''}`);
-      queryClient.invalidateQueries({ queryKey: ['admin-kushki-pagos'] });
+      void queryClient.invalidateQueries({ queryKey: ['admin-kushki-pagos'] });
     },
     onError: (err: any) => toast.error(err.response?.data?.mensaje || 'No se pudo conciliar'),
   });
@@ -47,7 +47,7 @@ export default function PagosKushkiPage() {
 
   const limpiar = useMutation({
     mutationFn: () => adminApi.kushkiLimpiarWebhooks(),
-    onSuccess: ({ data: res }) => { toast.success(`Registro limpiado (${res.eliminados} avisos eliminados)`); avisosQ.refetch(); },
+    onSuccess: ({ data: res }) => { toast.success(`Registro limpiado (${res.eliminados} avisos eliminados)`); void avisosQ.refetch(); },
     onError: (err: any) => toast.error(err.response?.data?.mensaje || 'No se pudo limpiar el registro'),
   });
 
@@ -72,7 +72,7 @@ export default function PagosKushkiPage() {
       const kushki = r.estadoKushki ? ` · Kushki dice: ${r.estadoKushki}` : '';
       if (r.antes !== 'completado' && r.ahora === 'completado') toast.success(`Kushki lo da por pagado: acreditado${r.acreditado ? ` ${fmt(r.acreditado)}` : ''}${kushki}`, { duration: 10000 });
       else toast(`Sigue ${r.ahora}${kushki}`, { duration: 10000 });
-      queryClient.invalidateQueries({ queryKey: ['admin-kushki-pagos'] });
+      void queryClient.invalidateQueries({ queryKey: ['admin-kushki-pagos'] });
     },
     onError: (err: any) => toast.error(err.response?.data?.mensaje || 'No se pudo consultar a Kushki'),
   });

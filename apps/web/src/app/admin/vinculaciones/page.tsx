@@ -53,8 +53,8 @@ export default function VinculacionesPage() {
   const contrato = detalle.data?.contrato;
 
   function refrescar() {
-    qc.invalidateQueries({ queryKey: ['admin-vinculaciones'] });
-    qc.invalidateQueries({ queryKey: ['admin-vinculacion'] });
+    void qc.invalidateQueries({ queryKey: ['admin-vinculaciones'] });
+    void qc.invalidateQueries({ queryKey: ['admin-vinculacion'] });
   }
 
   // Eliminar una solicitud (y todos sus documentos). Irreversible: se pide confirmación, y una solicitud en revisión pide una segunda.
@@ -155,7 +155,7 @@ export default function VinculacionesPage() {
 
   function cerrarNueva() { setNueva(false); setEnlace(null); setForm(VACIO); setCopiado(false); }
 
-  const formValido = form.razonSocial.trim().length >= 2 && form.contactoNombre.trim().length >= 2 && /\S+@\S+\.\S+/.test(form.contactoCorreo);
+  const formValido = form.razonSocial.trim().length >= 2 && form.contactoNombre.trim().length >= 2 && /^[^\s@]+@[^\s@.]+\.[^\s@]+$/.test(form.contactoCorreo.trim());
   const puedeAprobar = documentos.length > 0 && documentos.filter(d => d.requerido).every(d => d.estado === 'aprobado');
   const hayRechazados = documentos.some(d => d.estado === 'rechazado');
   const enRevision = sol?.estado === 'en_revision';

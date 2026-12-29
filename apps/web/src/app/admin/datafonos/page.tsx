@@ -55,8 +55,8 @@ export default function DatafonosAdminPage() {
   });
 
   const refrescar = () => {
-    queryClient.invalidateQueries({ queryKey: ['admin-datafonos'] });
-    queryClient.invalidateQueries({ queryKey: ['admin-datafonos-cobros'] });
+    void queryClient.invalidateQueries({ queryKey: ['admin-datafonos'] });
+    void queryClient.invalidateQueries({ queryKey: ['admin-datafonos-cobros'] });
   };
 
   const crear = useMutation({
@@ -79,7 +79,7 @@ export default function DatafonosAdminPage() {
   });
   const guardarComision = useMutation({
     mutationFn: (pct: number) => datafonosApi.admin.guardarConfig(pct),
-    onSuccess: ({ data }) => { toast.success(`Comisión de datáfono: ${data.comisionPct}%`); setComision(null); queryClient.invalidateQueries({ queryKey: ['admin-datafonos-config'] }); },
+    onSuccess: ({ data }) => { toast.success(`Comisión de datáfono: ${data.comisionPct}%`); setComision(null); void queryClient.invalidateQueries({ queryKey: ['admin-datafonos-config'] }); },
     onError: (err: any) => toast.error(err.response?.data?.mensaje || 'No se pudo guardar la comisión'),
   });
 

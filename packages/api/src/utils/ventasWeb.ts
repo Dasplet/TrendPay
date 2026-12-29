@@ -2,6 +2,7 @@ import axios from 'axios';
 import { prisma } from '../index';
 import { AMBIENTES_KUSHKI, KushkiError } from './kushki';
 import { clienteDePago } from './clienteWeb';
+import { sinBarraFinal } from './url';
 
 // ══════════════════════════════════════
 // PAGOS DE LA PÁGINA WEB (Kushki, tarjeta no presente)
@@ -16,7 +17,7 @@ import { clienteDePago } from './clienteWeb';
 const TAMANO_PAGINA = 100;
 const MAX_PAGINAS = 30;
 
-const baseUrl = () => (process.env.KUSHKI_WEB_BASE_URL || AMBIENTES_KUSHKI.produccion).replace(/\/+$/, '');
+const baseUrl = () => sinBarraFinal(process.env.KUSHKI_WEB_BASE_URL || AMBIENTES_KUSHKI.produccion);
 // La ruta se puede cambiar sin tocar el código si Kushki la modifica o si hay que usar la versión 1
 const rutaTransacciones = () => process.env.KUSHKI_WEB_TRANSACCIONES_PATH || '/analytics/v2/transactions-list';
 

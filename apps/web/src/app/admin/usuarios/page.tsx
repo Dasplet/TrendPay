@@ -102,14 +102,14 @@ export default function UsuariosPage() {
 
   const updateMut = useMutation({
     mutationFn: ({ id, data }: any) => adminApi.updateUser(id, data),
-    onSuccess: () => { refrescar(); toast.success('Usuario actualizado'); setShowEdit(null); },
+    onSuccess: () => { void refrescar(); toast.success('Usuario actualizado'); setShowEdit(null); },
     onError: (e:any) => toast.error(e.response?.data?.mensaje || 'Error'),
   });
 
   const deleteMut = useMutation({
     mutationFn: (id: string) => adminApi.deleteUser(id),
     onSuccess: ({ data: r }) => {
-      refrescar();
+      void refrescar();
       // Con saldo no se elimina al momento: queda un plazo de 7 días para que el cliente lo retire
       if (r.estado === 'programada') toast(r.mensaje, { duration: 9000 });
       else toast.success('Cuenta eliminada');
@@ -120,13 +120,13 @@ export default function UsuariosPage() {
 
   const cancelarEliminacion = useMutation({
     mutationFn: (id: string) => adminApi.cancelarEliminacion(id),
-    onSuccess: () => { refrescar(); toast.success('Eliminación cancelada'); },
+    onSuccess: () => { void refrescar(); toast.success('Eliminación cancelada'); },
     onError: (e:any) => toast.error(e.response?.data?.mensaje || 'No se pudo cancelar'),
   });
 
   const createMut = useMutation({
     mutationFn: (d: any) => adminApi.createUser(d),
-    onSuccess: ({ data: r }) => { refrescar(); toast.success(r.mensaje || 'Usuario creado'); cerrarNuevo(); },
+    onSuccess: ({ data: r }) => { void refrescar(); toast.success(r.mensaje || 'Usuario creado'); cerrarNuevo(); },
     onError: (e:any) => toast.error(e.response?.data?.mensaje || 'Error creando el usuario'),
   });
 
@@ -137,7 +137,7 @@ export default function UsuariosPage() {
       else if (r.brebHabilitado) toast.success('Guardado. Bre-B (QR) está activo en este Branch');
       else toast('Guardado, pero este Branch todavía no tiene Bre-B activo en Kushki');
       setBranchDe(null);
-      refrescar();
+      void refrescar();
     },
     onError: (err: any) => toast.error(err.response?.data?.mensaje || 'No se pudo guardar'),
   });
@@ -148,7 +148,7 @@ export default function UsuariosPage() {
       toast.success(r.firmaWebhook ? 'Firma de webhooks guardada' : 'Firma de webhooks quitada');
       setFirmaWebhook('');
       setBranchDe(null);
-      refrescar();
+      void refrescar();
     },
     onError: (err: any) => toast.error(err.response?.data?.mensaje || 'No se pudo guardar la firma'),
   });
@@ -165,13 +165,13 @@ export default function UsuariosPage() {
 
   const dispersionBranch = useMutation({
     mutationFn: ({ c, modo }: { c: Cuenta; modo: 'manual' | 'trendpay' | 'branch' }) => adminApi.kushkiDispersionComercio(c.userId, modo),
-    onSuccess: (_r, { c, modo }) => { toast.success(modo === 'manual' ? `${c.nombre}: los retiros vuelven a ser a mano` : `${c.nombre}: los retiros salen directo por Kushki (${modo === 'trendpay' ? 'cuenta de TrendPay' : 'Branch propio'})`); refrescar(); },
+    onSuccess: (_r, { c, modo }) => { toast.success(modo === 'manual' ? `${c.nombre}: los retiros vuelven a ser a mano` : `${c.nombre}: los retiros salen directo por Kushki (${modo === 'trendpay' ? 'cuenta de TrendPay' : 'Branch propio'})`); void refrescar(); },
     onError: (err: any) => toast.error(err.response?.data?.mensaje || 'No se pudo cambiar'),
   });
 
   const quitarBranch = useMutation({
     mutationFn: (c: Cuenta) => adminApi.kushkiQuitarComercio(c.userId),
-    onSuccess: () => { toast.success('Branch quitado'); refrescar(); },
+    onSuccess: () => { toast.success('Branch quitado'); void refrescar(); },
     onError: (err: any) => toast.error(err.response?.data?.mensaje || 'No se pudo quitar'),
   });
 

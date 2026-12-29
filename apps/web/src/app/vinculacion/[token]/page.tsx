@@ -181,7 +181,7 @@ function TarjetaDocumento({ doc, indice, editable, token, onCambio }: Readonly<{
             onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') inputRef.current?.click(); }}
             onDragOver={e => { e.preventDefault(); setArrastrando(true); }}
             onDragLeave={() => setArrastrando(false)}
-            onDrop={e => { e.preventDefault(); setArrastrando(false); const f = e.dataTransfer.files?.[0]; if (f) subir(f); }}
+            onDrop={e => { e.preventDefault(); setArrastrando(false); const f = e.dataTransfer.files?.[0]; if (f) void subir(f); }}
             role="button" tabIndex={0}
           >
             <span style={{ display: 'flex', justifyContent: 'center' }}><UploadCloud size={26} color="#852EC7" /></span>
@@ -191,7 +191,7 @@ function TarjetaDocumento({ doc, indice, editable, token, onCambio }: Readonly<{
         )}
 
         {puedeEditar && (
-          <input ref={inputRef} type="file" accept="application/pdf,image/jpeg,image/png" hidden onChange={e => { const f = e.target.files?.[0]; if (f) subir(f); }} />
+          <input ref={inputRef} type="file" accept="application/pdf,image/jpeg,image/png" hidden onChange={e => { const f = e.target.files?.[0]; if (f) void subir(f); }} />
         )}
         {error && <div className="vc-err"><AlertCircle size={16} style={{ flex: 'none', marginTop: 1 }} /> {error}</div>}
       </div>
@@ -290,14 +290,14 @@ function PasoContrato({ token, contrato, onCambio }: Readonly<{ token: string; c
               onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') inputRef.current?.click(); }}
               onDragOver={e => { e.preventDefault(); setArrastrando(true); }}
               onDragLeave={() => setArrastrando(false)}
-              onDrop={e => { e.preventDefault(); setArrastrando(false); const f = e.dataTransfer.files?.[0]; if (f) subir(f); }}
+              onDrop={e => { e.preventDefault(); setArrastrando(false); const f = e.dataTransfer.files?.[0]; if (f) void subir(f); }}
               role="button" tabIndex={0}
             >
               <span style={{ display: 'flex', justifyContent: 'center' }}><UploadCloud size={26} color="#852EC7" /></span>
               <div style={{ marginTop: 6, fontSize: 14 }}>{subiendo ? 'Cargando…' : <>Arrastra el contrato firmado aquí o <b>búscalo en tu equipo</b></>}</div>
               <small>PDF, JPG o PNG · máximo 8 MB</small>
             </div>
-            <input ref={inputRef} type="file" accept="application/pdf,image/jpeg,image/png" hidden onChange={e => { const f = e.target.files?.[0]; if (f) subir(f); }} />
+            <input ref={inputRef} type="file" accept="application/pdf,image/jpeg,image/png" hidden onChange={e => { const f = e.target.files?.[0]; if (f) void subir(f); }} />
             {error && <div className="vc-err"><AlertCircle size={16} style={{ flex: 'none', marginTop: 1 }} /> {error}</div>}
           </div>
         </div>
@@ -343,7 +343,7 @@ export default function VinculacionPage() {
     }
   }, [token]);
 
-  useEffect(() => { cargar(); }, [cargar]);
+  useEffect(() => { void cargar(); }, [cargar]);
 
   async function enviar() {
     setEnviando(true);

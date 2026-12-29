@@ -17,6 +17,7 @@ import { noEnDemo, esReferenciaDemo, PREFIJO_DEMO } from '../utils/esDemo';
 import { randomUUID } from 'node:crypto';
 import { rechazosDe, MINUTOS_COBRO_DOBLE } from '../utils/rechazos';
 import { PERIODOS_HISTORIAL, rangoHistorial, type PeriodoHistorial } from './wallet';
+import { sinBarraFinal } from '../utils/url';
 
 const router = Router();
 
@@ -331,7 +332,7 @@ router.get('/metodos', authenticate, conCuenta(), async (req: Request, res: Resp
     breb: req.cuenta!.esDemo ? true : comercio ? await brebHabilitado(comercio.cred) : false, // la cuenta demo simula el cobro por QR
     comisionBreb: { pct: await comisionBrebPct(), fija: await comisionFijaPesos() }, // se descuenta de cada cobro por QR
     publicMerchantId: global.publicId,
-    pruebas: global.baseUrl.replace(/\/+$/, '') !== AMBIENTES_KUSHKI.produccion.replace(/\/+$/, ''),
+    pruebas: sinBarraFinal(global.baseUrl) !== sinBarraFinal(AMBIENTES_KUSHKI.produccion),
   });
 });
 

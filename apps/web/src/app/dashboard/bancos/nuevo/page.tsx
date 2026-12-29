@@ -36,7 +36,7 @@ export default function NuevoBancoPage() {
       alias: alias || undefined,
     }),
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['bank-accounts'] });
+      void queryClient.invalidateQueries({ queryKey: ['bank-accounts'] });
       toast.success('Banco vinculado');
       router.push('/dashboard/bancos');
     },

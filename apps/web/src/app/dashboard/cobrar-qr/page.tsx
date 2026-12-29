@@ -50,8 +50,8 @@ export default function CobrarQrPage() {
           toast.success(`Pago recibido: ${breb.monto.toLocaleString('es-CO')} COP`, { duration: 8000 });
           setBreb(null);
           setBrebMonto('');
-          queryClient.invalidateQueries();
-          refreshUser();
+          void queryClient.invalidateQueries();
+          void refreshUser();
         } else if (data.estado === 'rechazado') {
           terminado = true;
           clearInterval(consulta);
@@ -62,7 +62,7 @@ export default function CobrarQrPage() {
     };
     const consulta = setInterval(consultar, 4000);
     // Con la pantalla apagada o la app en segundo plano el navegador frena los relojes: al volver se pregunta de una vez
-    const alVolver = () => { if (document.visibilityState === 'visible') { setAhora(Date.now()); consultar(); } };
+    const alVolver = () => { if (document.visibilityState === 'visible') { setAhora(Date.now()); void consultar(); } };
     document.addEventListener('visibilitychange', alVolver);
     window.addEventListener('focus', alVolver);
     return () => {
@@ -82,7 +82,7 @@ export default function CobrarQrPage() {
       .then(async ({ data }) => {
         if (data.estado === 'completado') {
           await refreshUser();
-          queryClient.invalidateQueries();
+          void queryClient.invalidateQueries();
           toast.success('El pago llegó justo al vencer el QR; tu saldo fue actualizado');
         } else if (breb) {
           setVerificando({ token: breb.token, monto: breb.monto, hasta: Date.now() + 90_000 });
@@ -104,7 +104,7 @@ export default function CobrarQrPage() {
         if (data.estado === 'completado') {
           setVerificando(null);
           await refreshUser();
-          queryClient.invalidateQueries();
+          void queryClient.invalidateQueries();
           toast.success(`Llegó un pago de ${verificando.monto.toLocaleString('es-CO')} COP de ese QR y ya quedó acreditado`, { duration: 10000 });
         }
       } catch { /* se reintenta */ }
@@ -131,7 +131,7 @@ export default function CobrarQrPage() {
       if (data.estado === 'completado') {
         // El banco alcanzó a aprobarlo antes de cancelar: ya se acreditó
         await refreshUser();
-        queryClient.invalidateQueries();
+        void queryClient.invalidateQueries();
         toast.success('El pago ya había sido aprobado; tu saldo fue actualizado');
       } else {
         toast.success('Código QR cancelado');

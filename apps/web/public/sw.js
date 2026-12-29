@@ -41,7 +41,7 @@ self.addEventListener('fetch', (event) => {
       const cached = await cache.match(event.request);
       if (cached) return cached;
       const response = await fetch(event.request);
-      if (response.ok) cache.put(event.request, response.clone());
+      if (response.ok) cache.put(event.request, response.clone()).catch(() => {}); // sin espacio para guardar: se usa igual
       return response;
     })
   );

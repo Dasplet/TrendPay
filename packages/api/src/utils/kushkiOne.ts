@@ -3,12 +3,13 @@ import { prisma } from '../index';
 import { KushkiError } from './kushki';
 import { prepararSolicitud } from './kushkiOneAuth';
 import { decrypt } from './security';
+import { sinBarraFinal } from './url';
 
 // Cliente de Kushki One (datáfonos Sunmi) por la nube de Kushki: TrendPay le manda al terminal, por su número de serie,
 // la orden de cobro; el resultado llega después por webhook (ver utils/datafonos.ts). Está en Beta en Colombia.
 
 export function baseUrlKushkiOne(): string {
-  return (process.env.KUSHKI_ONE_BASE_URL || 'https://cloudt.kushkipagos.com').replace(/\/+$/, '');
+  return sinBarraFinal(process.env.KUSHKI_ONE_BASE_URL || 'https://cloudt.kushkipagos.com');
 }
 
 // Business-Code de la empresa (el Private Merchant ID de su Branch de card present), guardado cifrado por el administrador.

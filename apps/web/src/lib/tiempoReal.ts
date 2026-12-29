@@ -32,7 +32,7 @@ export function useTiempoReal(activo: boolean): EstadoTiempoReal {
       const espera = ultimaActualizacion + MIN_ENTRE_ACTUALIZACIONES_MS - Date.now();
       if (espera <= 0) {
         ultimaActualizacion = Date.now();
-        cliente.current.invalidateQueries();
+        void cliente.current.invalidateQueries();
       } else if (!pendiente) {
         pendiente = setTimeout(() => { pendiente = null; actualizar(); }, espera);
       }
@@ -92,7 +92,7 @@ export function useTiempoReal(activo: boolean): EstadoTiempoReal {
     document.addEventListener('visibilitychange', alVolver);
     window.addEventListener('online', actualizar);
 
-    conectar();
+    void conectar();
     return () => {
       vivo = false;
       controlador?.abort();

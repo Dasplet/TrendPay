@@ -14,7 +14,7 @@ export async function registrarWebhook(
 ): Promise<void> {
   try {
     const cabeceras = {
-      nombres: Object.keys(req.headers).filter(n => !CABECERAS_OMITIDAS.has(n)).sort(),
+      nombres: Object.keys(req.headers).filter(n => !CABECERAS_OMITIDAS.has(n)).sort((a, b) => a.localeCompare(b)),
       conFirma: !!req.get('x-kushki-signature'),
       conFirmaSimple: !!req.get('x-kushki-simplesignature'),
       kushkiId: req.get('x-kushki-id') ?? null,

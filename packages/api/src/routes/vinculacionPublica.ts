@@ -10,7 +10,7 @@ import { hashToken, documentosConEstado, contratoPendiente, resumenContrato, gua
 
 const router = Router();
 
-const MAX_BYTES = 8 * 1024 * 1024;
+const MAX_BYTES = 8_000_000; // 8 MB
 const upload = multer({ storage: multer.memoryStorage(), defParamCharset: 'utf8', limits: { fileSize: MAX_BYTES, files: 1, fields: 4 } });
 
 // Rutas sin sesión: se limitan por IP para evitar abuso del enlace.
@@ -85,7 +85,7 @@ router.get('/:token', cargarVinculacion, (_req: Request, res: Response) => {
     vinculacion: { razonSocial: v.razonSocial, contactoNombre: v.contactoNombre, estado: v.estado, mensaje: v.mensaje, expiraAt: v.expiraAt, enviadaAt: v.enviadaAt },
     documentos: documentosConEstado(v.documentos),
     contrato: resumenContrato(v),
-    limiteMb: MAX_BYTES / (1024 * 1024),
+    limiteMb: MAX_BYTES / 1_000_000,
   });
 });
 
@@ -137,7 +137,7 @@ function subirArchivo(req: Request, res: Response, next: NextFunction) {
   upload.single('archivo')(req, res, (err: unknown) => {
     if (!err) return next();
     const excedido = err instanceof multer.MulterError && err.code === 'LIMIT_FILE_SIZE';
-    res.status(excedido ? 413 : 400).json({ ok: false, mensaje: excedido ? `El archivo supera el máximo de ${MAX_BYTES / (1024 * 1024)} MB` : 'No pudimos leer el archivo' });
+    res.status(excedido ? 413 : 400).json({ ok: false, mensaje: excedido ? `El archivo supera el máximo de ${MAX_BYTES / 1_000_000} MB` : 'No pudimos leer el archivo' });
   });
 }
 

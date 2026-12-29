@@ -47,13 +47,13 @@ export default function RetirosPage() {
 
   const approveMut = useMutation({
     mutationFn: ({ id, manual }: { id: string; manual?: boolean }) => adminApi.approveWD(id, manual),
-    onSuccess: (res) => { qc.invalidateQueries({ queryKey:['admin-retiros-pend'] }); qc.invalidateQueries({ queryKey:['admin-retiros-all'] }); toast.success(res.data?.mensaje || 'Retiro aprobado'); },
+    onSuccess: (res) => { void qc.invalidateQueries({ queryKey:['admin-retiros-pend'] }); void qc.invalidateQueries({ queryKey:['admin-retiros-all'] }); toast.success(res.data?.mensaje || 'Retiro aprobado'); },
     onError: (e:any) => toast.error(e.response?.data?.mensaje || 'Error'),
   });
 
   const rejectMut = useMutation({
     mutationFn: ({ id, motivo }:any) => adminApi.rejectWD(id, motivo),
-    onSuccess: () => { qc.invalidateQueries({ queryKey:['admin-retiros-pend'] }); qc.invalidateQueries({ queryKey:['admin-retiros-all'] }); toast.success('Retiro rechazado · Saldo revertido'); setShowReject(null); setMotivo(''); },
+    onSuccess: () => { void qc.invalidateQueries({ queryKey:['admin-retiros-pend'] }); void qc.invalidateQueries({ queryKey:['admin-retiros-all'] }); toast.success('Retiro rechazado · Saldo revertido'); setShowReject(null); setMotivo(''); },
     onError: (e:any) => toast.error(e.response?.data?.mensaje || 'Error'),
   });
 

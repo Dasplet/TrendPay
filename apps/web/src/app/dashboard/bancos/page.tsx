@@ -22,7 +22,7 @@ export default function BancosPage() {
   const eliminarMutation = useMutation({
     mutationFn: (id: string) => bankAccountsApi.remove(id),
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['bank-accounts'] });
+      void queryClient.invalidateQueries({ queryKey: ['bank-accounts'] });
       toast.success('Banco eliminado');
       setConfirmandoId(null);
     },

@@ -62,9 +62,9 @@ export default function RetirarBancoPage() {
     onSuccess: async ({ data }) => {
       setPin('');
       await refreshUser();
-      queryClient.invalidateQueries({ queryKey: ['retiro-modo'] });
-      queryClient.invalidateQueries({ queryKey: ['wallet-history-home'] });
-      queryClient.invalidateQueries({ queryKey: ['wallet-history-full'] });
+      void queryClient.invalidateQueries({ queryKey: ['retiro-modo'] });
+      void queryClient.invalidateQueries({ queryKey: ['wallet-history-home'] });
+      void queryClient.invalidateQueries({ queryKey: ['wallet-history-full'] });
       toast.success(data.mensaje || 'Solicitud de retiro creada');
       router.push('/dashboard/historial');
     },

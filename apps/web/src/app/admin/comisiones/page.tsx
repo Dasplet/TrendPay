@@ -24,8 +24,8 @@ export default function ComisionesPage() {
     onSuccess: ({ data: r }) => {
       toast.success(`Comisión guardada: ${r.comisionPct}% + ${fmt(r.comisionFija)}`);
       setEditado({});
-      queryClient.invalidateQueries({ queryKey:['admin-comision'] });
-      queryClient.invalidateQueries({ queryKey:['admin-metrics'] });
+      void queryClient.invalidateQueries({ queryKey:['admin-comision'] });
+      void queryClient.invalidateQueries({ queryKey:['admin-metrics'] });
     },
     onError: (e:any) => toast.error(e.response?.data?.mensaje || 'No se pudo guardar la comisión'),
   });
@@ -132,8 +132,8 @@ function TarifasKushki() {
     onSuccess: () => {
       toast.success('Tarifas de Kushki guardadas');
       setEscrito(null); setIva(null); setIvaRetiros(null);
-      queryClient.invalidateQueries({ queryKey: ['admin-tarifas-kushki'] });
-      queryClient.invalidateQueries({ queryKey: ['admin-rentabilidad'] });
+      void queryClient.invalidateQueries({ queryKey: ['admin-tarifas-kushki'] });
+      void queryClient.invalidateQueries({ queryKey: ['admin-rentabilidad'] });
     },
     onError: (e: any) => toast.error(e.response?.data?.mensaje || 'No se pudieron guardar las tarifas'),
   });

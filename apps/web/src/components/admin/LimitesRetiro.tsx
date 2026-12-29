@@ -21,7 +21,7 @@ export function LimitesRetiro() {
     onSuccess: (_r, { limite }) => {
       toast.success(limite === null ? 'La empresa vuelve a usar el límite general' : `Límite diario guardado: ${fmt(limite)}`);
       setEditando(null);
-      qc.invalidateQueries({ queryKey: ['admin-limites-retiro'] });
+      void qc.invalidateQueries({ queryKey: ['admin-limites-retiro'] });
     },
     onError: (e: any) => toast.error(e.response?.data?.mensaje || 'No se pudo guardar el límite'),
   });

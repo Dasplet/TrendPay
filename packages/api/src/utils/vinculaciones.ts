@@ -4,6 +4,7 @@ import { logger } from './logger';
 import { DOCUMENTOS_VINCULACION, detectarTipoArchivo } from './vinculacionDocs';
 import { guardarObjeto, borrarObjeto } from './storage';
 import { encrypt, decrypt } from './security';
+import { sinBarraFinal } from './url';
 
 export const DIAS_VIGENCIA_ENLACE = 30;
 
@@ -38,7 +39,7 @@ export function enlaceVinculacion(token: string): string {
   // En producción se ignora una FRONTEND_URL de desarrollo (localhost) para no enviar enlaces rotos al cliente
   const configurada = process.env.FRONTEND_URL?.trim();
   const esLocal = !!configurada && /^https?:\/\/(localhost|127\.0\.0\.1)/i.test(configurada);
-  const base = (!configurada || (esLocal && process.env.NODE_ENV === 'production') ? 'https://trendpay.com.co' : configurada).replace(/\/+$/, '');
+  const base = sinBarraFinal(!configurada || (esLocal && process.env.NODE_ENV === 'production') ? 'https://trendpay.com.co' : configurada);
   return `${base}/vinculacion/${token}`;
 }
 

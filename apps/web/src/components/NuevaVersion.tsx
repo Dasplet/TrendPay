@@ -32,9 +32,9 @@ export function NuevaVersion() {
       } catch { /* sin conexión: se revisa en la próxima vuelta */ }
     }
     const t = setInterval(revisar, REVISAR_CADA_MS);
-    const alVolver = () => { if (document.visibilityState === 'visible') revisar(); };
+    const alVolver = () => { if (document.visibilityState === 'visible') void revisar(); };
     document.addEventListener('visibilitychange', alVolver);
-    revisar();
+    void revisar();
     return () => { vivo = false; clearInterval(t); document.removeEventListener('visibilitychange', alVolver); };
   }, []);
 

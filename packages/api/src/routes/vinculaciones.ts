@@ -13,7 +13,7 @@ import { encrypt } from '../utils/security';
 const router = Router();
 router.use(authenticate, requireAdmin);
 
-const MAX_BYTES = 8 * 1024 * 1024;
+const MAX_BYTES = 8_000_000; // 8 MB
 const upload = multer({ storage: multer.memoryStorage(), defParamCharset: 'utf8', limits: { fileSize: MAX_BYTES, files: 1, fields: 2 } });
 
 const requeridos = DOCUMENTOS_VINCULACION.filter(d => d.requerido);

@@ -39,8 +39,8 @@ export default function SesionesPage() {
         router.push('/login');
         return;
       }
-      queryClient.invalidateQueries({ queryKey: ['auth-sessions'] });
-      queryClient.invalidateQueries({ queryKey: ['auth-sessions-count'] });
+      void queryClient.invalidateQueries({ queryKey: ['auth-sessions'] });
+      void queryClient.invalidateQueries({ queryKey: ['auth-sessions-count'] });
       toast.success('Sesión cerrada');
     },
     onError: (err: any) => toast.error(err.response?.data?.mensaje || 'No se pudo cerrar la sesión'),
@@ -49,8 +49,8 @@ export default function SesionesPage() {
   const revokeOthersMutation = useMutation({
     mutationFn: () => authApi.revokeOtherSessions(),
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['auth-sessions'] });
-      queryClient.invalidateQueries({ queryKey: ['auth-sessions-count'] });
+      void queryClient.invalidateQueries({ queryKey: ['auth-sessions'] });
+      void queryClient.invalidateQueries({ queryKey: ['auth-sessions-count'] });
       toast.success('Se cerraron las demás sesiones');
     },
     onError: (err: any) => toast.error(err.response?.data?.mensaje || 'No se pudo completar la acción'),

@@ -17,4 +17,7 @@ async function arrancar() {
   await import('./index');
 }
 
-arrancar();
+arrancar().catch((err: unknown) => {
+  console.error('No se pudo arrancar el servidor', err);
+  process.exit(1);
+});

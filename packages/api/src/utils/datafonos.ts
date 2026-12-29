@@ -7,6 +7,7 @@ import { randomBytes } from 'node:crypto';
 import { buscarTransaccion, businessCodeDeTitular } from './kushkiOne';
 import { comisionDatafono } from './comision';
 import { esSerialDemo, ticketDemo, ESPERA_PAGO_DEMO_MS, PREFIJO_DEMO } from './esDemo';
+import { sinBarraFinal } from './url';
 
 // ══════════════════════════════════════
 // COBROS CON DATÁFONO (Kushki One)
@@ -80,9 +81,9 @@ export function olvidarTokenWebhookEnMemoria(): void { tokenEnMemoria = null; }
 // Dirección pública del API (no es secreta). Se toma de la configuración, nunca de lo que mande quien hace la petición:
 // el aviso lleva el código secreto, y una dirección ajena lo filtraría.
 export function urlPublicaApi(): string | null {
-  const base = (process.env.KUSHKI_ONE_WEBHOOK_URL
+  const base = sinBarraFinal(process.env.KUSHKI_ONE_WEBHOOK_URL
     || (process.env.KUSHKI_WEBHOOK_URL || '').replace(/\/api\/kushki\/webhooks\/payout\/?$/, '')
-    || (process.env.NODE_ENV === 'production' ? 'https://trendpay-api-production.up.railway.app' : '')).replace(/\/+$/, '');
+    || (process.env.NODE_ENV === 'production' ? 'https://trendpay-api-production.up.railway.app' : ''));
   return /^https?:\/\//.test(base) ? base : null;
 }
 

@@ -210,6 +210,6 @@ process.on('uncaughtException', (err: Error) => {
 // En tests, supertest maneja el ciclo de vida del server directamente
 // contra `app` — no necesitamos (ni queremos) un listen() real en un puerto fijo.
 if (process.env.NODE_ENV !== 'test') {
-  start();
+  void start();
 }
 export default app;
