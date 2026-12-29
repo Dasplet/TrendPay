@@ -222,7 +222,7 @@ export default function DatafonosAdminPage() {
           {urlWebhook ? (
             <div className="adm-direccion">
               <code>{urlWebhook}</code>
-              <Btn onClick={() => { navigator.clipboard.writeText(urlWebhook); toast.success('Dirección copiada'); }}><Copy size={16} /> Copiar</Btn>
+              <Btn onClick={() => navigator.clipboard.writeText(urlWebhook).then(() => toast.success('Dirección copiada'), () => toast.error('No se pudo copiar. Selecciona la dirección y cópiala a mano'))}><Copy size={16} /> Copiar</Btn>
             </div>
           ) : <div className="adm-espera">Falta la dirección pública del API (arriba).</div>}
           <ol start={2}>
