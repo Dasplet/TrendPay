@@ -103,36 +103,73 @@ function Etiqueta({ doc, bloqueado }: Readonly<{ doc: Documento; bloqueado: bool
   return <span className="vc-pill pend"><Clock size={14} /> Pendiente</span>;
 }
 
-function TarjetaDocumento({ doc, indice, editable, token, onCambio }: Readonly<{ doc: Documento; indice: number; editable: boolean; token: string; onCambio: () => void }>) {
-  const [fecha, setFecha] = useState(doc.fechaExpedicion || '');
+// Carga de un archivo al portal: la usan los documentos y el contrato firmado
+function useSubida(ruta: string, mensajeError: string, onCambio: () => void) {
   const [subiendo, setSubiendo] = useState(false);
   const [error, setError] = useState('');
-  const [arrastrando, setArrastrando] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
+
+  async function subir(archivo: File, campos: Record<string, string> = {}) {
+    setError('');
+    setSubiendo(true);
+    try {
+      const form = new FormData();
+      form.append('archivo', archivo);
+      for (const [nombre, valor] of Object.entries(campos)) form.append(nombre, valor);
+      const res = await fetch(`${API_URL}/api/vinculacion/${ruta}`, { method: 'POST', body: form });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) { setError(data.mensaje || mensajeError); return; }
+      onCambio();
+    } catch {
+      setError('No pudimos conectar con el servidor. Revisa tu internet e intenta de nuevo.');
+    } finally {
+      setSubiendo(false);
+    }
+  }
+
+  return { subiendo, error, setError, inputRef, subir };
+}
+
+function ZonaCarga({ inputRef, subiendo, texto, onArchivo }: Readonly<{ inputRef: React.RefObject<HTMLInputElement>; subiendo: boolean; texto: string; onArchivo: (archivo: File) => void }>) {
+  const [arrastrando, setArrastrando] = useState(false);
+  return (
+    <div
+      className={`vc-drop ${arrastrando ? 'over' : ''}`}
+      onClick={() => inputRef.current?.click()}
+      onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') inputRef.current?.click(); }}
+      onDragOver={e => { e.preventDefault(); setArrastrando(true); }}
+      onDragLeave={() => setArrastrando(false)}
+      onDrop={e => { e.preventDefault(); setArrastrando(false); const f = e.dataTransfer.files?.[0]; if (f) onArchivo(f); }}
+      role="button" tabIndex={0}
+    >
+      <span style={{ display: 'flex', justifyContent: 'center' }}><UploadCloud size={26} color="#852EC7" /></span>
+      <div style={{ marginTop: 6, fontSize: 14 }}>{subiendo ? 'Cargando…' : <>{texto} o <b>búscalo en tu equipo</b></>}</div>
+      <small>PDF, JPG o PNG · máximo 8 MB</small>
+    </div>
+  );
+}
+
+// El campo de archivo va oculto: lo abren la zona de carga y el botón «Reemplazar». Se vacía al elegir para poder volver a escoger el mismo archivo
+function CampoArchivo({ inputRef, onArchivo }: Readonly<{ inputRef: React.RefObject<HTMLInputElement>; onArchivo: (archivo: File) => void }>) {
+  return <input ref={inputRef} type="file" accept="application/pdf,image/jpeg,image/png" hidden onChange={e => { const f = e.target.files?.[0]; e.target.value = ''; if (f) onArchivo(f); }} />;
+}
+
+function ErrorCarga({ children }: Readonly<{ children: string }>) {
+  return children ? <div className="vc-err"><AlertCircle size={16} style={{ flex: 'none', marginTop: 1 }} /> {children}</div> : null;
+}
+
+function TarjetaDocumento({ doc, indice, editable, token, onCambio }: Readonly<{ doc: Documento; indice: number; editable: boolean; token: string; onCambio: () => void }>) {
+  const [fecha, setFecha] = useState(doc.fechaExpedicion || '');
+  const { subiendo, error, setError, inputRef, subir } = useSubida(`${token}/documentos/${doc.tipo}`, 'No pudimos cargar el documento', onCambio);
   const hoy = new Date().toISOString().slice(0, 10);
 
   const aprobado = doc.estado === 'aprobado';
   const puedeEditar = editable && !aprobado;
   const clase = aprobado ? 'ok' : doc.estado === 'rechazado' ? 'bad' : '';
 
-  async function subir(archivo: File) {
-    setError('');
+  function cargarArchivo(archivo: File) {
     if (doc.pedirFecha && !fecha) { setError(`Indica la ${(doc.etiquetaFecha || 'fecha').toLowerCase()} antes de cargar el archivo`); return; }
-    setSubiendo(true);
-    try {
-      const form = new FormData();
-      form.append('archivo', archivo);
-      if (doc.pedirFecha) form.append('fechaExpedicion', fecha);
-      const res = await fetch(`${API_URL}/api/vinculacion/${token}/documentos/${doc.tipo}`, { method: 'POST', body: form });
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok) { setError(data.mensaje || 'No pudimos cargar el documento'); return; }
-      onCambio();
-    } catch {
-      setError('No pudimos conectar con el servidor. Revisa tu internet e intenta de nuevo.');
-    } finally {
-      setSubiendo(false);
-      if (inputRef.current) inputRef.current.value = '';
-    }
+    void subir(archivo, doc.pedirFecha ? { fechaExpedicion: fecha } : {});
   }
 
   return (
@@ -175,25 +212,11 @@ function TarjetaDocumento({ doc, indice, editable, token, onCambio }: Readonly<{
         )}
 
         {puedeEditar && !doc.subido && (
-          <div
-            className={`vc-drop ${arrastrando ? 'over' : ''}`}
-            onClick={() => inputRef.current?.click()}
-            onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') inputRef.current?.click(); }}
-            onDragOver={e => { e.preventDefault(); setArrastrando(true); }}
-            onDragLeave={() => setArrastrando(false)}
-            onDrop={e => { e.preventDefault(); setArrastrando(false); const f = e.dataTransfer.files?.[0]; if (f) void subir(f); }}
-            role="button" tabIndex={0}
-          >
-            <span style={{ display: 'flex', justifyContent: 'center' }}><UploadCloud size={26} color="#852EC7" /></span>
-            <div style={{ marginTop: 6, fontSize: 14 }}>{subiendo ? 'Cargando…' : <>Arrastra el archivo aquí o <b>búscalo en tu equipo</b></>}</div>
-            <small>PDF, JPG o PNG · máximo 8 MB</small>
-          </div>
+          <ZonaCarga inputRef={inputRef} subiendo={subiendo} texto="Arrastra el archivo aquí" onArchivo={cargarArchivo} />
         )}
 
-        {puedeEditar && (
-          <input ref={inputRef} type="file" accept="application/pdf,image/jpeg,image/png" hidden onChange={e => { const f = e.target.files?.[0]; if (f) void subir(f); }} />
-        )}
-        {error && <div className="vc-err"><AlertCircle size={16} style={{ flex: 'none', marginTop: 1 }} /> {error}</div>}
+        {puedeEditar && <CampoArchivo inputRef={inputRef} onArchivo={cargarArchivo} />}
+        <ErrorCarga>{error}</ErrorCarga>
       </div>
     </div>
   );
@@ -202,10 +225,7 @@ function TarjetaDocumento({ doc, indice, editable, token, onCambio }: Readonly<{
 // Paso final: el cliente descarga el contrato que le envió TrendPay, lo firma y sube el PDF firmado.
 function PasoContrato({ token, contrato, onCambio }: Readonly<{ token: string; contrato: Contrato; onCambio: () => void }>) {
   const [abriendo, setAbriendo] = useState(false);
-  const [subiendo, setSubiendo] = useState(false);
-  const [arrastrando, setArrastrando] = useState(false);
-  const [error, setError] = useState('');
-  const inputRef = useRef<HTMLInputElement>(null);
+  const { subiendo, error, setError, inputRef, subir } = useSubida(`${token}/contrato-firmado`, 'No pudimos cargar el contrato', onCambio);
   const devuelto = contrato.estado === 'rechazado';
 
   async function descargar() {
@@ -226,23 +246,7 @@ function PasoContrato({ token, contrato, onCambio }: Readonly<{ token: string; c
     }
   }
 
-  async function subir(archivo: File) {
-    setError('');
-    setSubiendo(true);
-    try {
-      const form = new FormData();
-      form.append('archivo', archivo);
-      const res = await fetch(`${API_URL}/api/vinculacion/${token}/contrato-firmado`, { method: 'POST', body: form });
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok) { setError(data.mensaje || 'No pudimos cargar el contrato'); return; }
-      onCambio();
-    } catch {
-      setError('No pudimos conectar con el servidor. Revisa tu internet e intenta de nuevo.');
-    } finally {
-      setSubiendo(false);
-      if (inputRef.current) inputRef.current.value = '';
-    }
-  }
+  const cargarContrato = (archivo: File) => { void subir(archivo); };
 
   return (
     <>
@@ -284,21 +288,9 @@ function PasoContrato({ token, contrato, onCambio }: Readonly<{ token: string; c
             </div>
           </div>
           <div className="vc-body">
-            <div
-              className={`vc-drop ${arrastrando ? 'over' : ''}`}
-              onClick={() => inputRef.current?.click()}
-              onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') inputRef.current?.click(); }}
-              onDragOver={e => { e.preventDefault(); setArrastrando(true); }}
-              onDragLeave={() => setArrastrando(false)}
-              onDrop={e => { e.preventDefault(); setArrastrando(false); const f = e.dataTransfer.files?.[0]; if (f) void subir(f); }}
-              role="button" tabIndex={0}
-            >
-              <span style={{ display: 'flex', justifyContent: 'center' }}><UploadCloud size={26} color="#852EC7" /></span>
-              <div style={{ marginTop: 6, fontSize: 14 }}>{subiendo ? 'Cargando…' : <>Arrastra el contrato firmado aquí o <b>búscalo en tu equipo</b></>}</div>
-              <small>PDF, JPG o PNG · máximo 8 MB</small>
-            </div>
-            <input ref={inputRef} type="file" accept="application/pdf,image/jpeg,image/png" hidden onChange={e => { const f = e.target.files?.[0]; if (f) void subir(f); }} />
-            {error && <div className="vc-err"><AlertCircle size={16} style={{ flex: 'none', marginTop: 1 }} /> {error}</div>}
+            <ZonaCarga inputRef={inputRef} subiendo={subiendo} texto="Arrastra el contrato firmado aquí" onArchivo={cargarContrato} />
+            <CampoArchivo inputRef={inputRef} onArchivo={cargarContrato} />
+            <ErrorCarga>{error}</ErrorCarga>
           </div>
         </div>
       </div>
